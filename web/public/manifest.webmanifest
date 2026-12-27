@@ -1,0 +1,16 @@
+{
+  "name": "唱到 - 基督教诗歌",
+  "short_name": "唱到",
+  "description": "像电影评级一样给敬拜诗歌评分：神学性、旋律、传唱性、喜爱度。",
+  "id": "/web/",
+  "start_url": "/web/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#121212",
+  "theme_color": "#121212",
+  "lang": "zh-Hans",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,103 @@
+---
+// 首页经文金句（D-56）：诗歌出处里引用最多的经文，构建时放 30 节，浏览器按日期挑一节，「换一节」轮下一节。
+import { goldenVerses, verseText } from '../lib/verses';
+import { bookUrl } from '../lib/songs';
+import { parseChineseRef } from '../lib/bible';
+import T from './T.astro';
+import { refEn } from '../lib/i18n';
+
+const pool = goldenVerses.slice(0, 30);
+const top = goldenVerses.slice(0, 8); // 卡片下方「引用最多的经文」列表
+---
+{pool.length > 0 && (
+  <section class="gv card" id="gv">
+    <div class="gv-head">
+      <h2><T zh="诗歌里的经文" en="Scripture behind the songs" /></h2>
+      <a class="small" href="/verses"><T zh={`全部 ${goldenVerses.length > 100 ? 100 : goldenVerses.length} 节 →`} en="All verses →" /></a>
+    </div>
+    {pool.map((g, i) => {
+      const code = parseChineseRef(g.ref);
+      const shown = g.songs.slice(0, 3);
+      return (
+        <figure class="gv-item" data-i={i} hidden={i > 0}>
+          <blockquote class="title-font"><T zh={`「${verseText(g.p.zh)}」`} en={g.p.en.length ? `“${verseText(g.p.en)}”` : ''} /></blockquote>
+          <figcaption>
+            <span class="ref">— {code ? <a href={bookUrl(code)}><T zh={g.ref} en={refEn(g.ref) || g.ref} /></a> : g.ref}</span>
+            <span class="small muted from">
+              <T zh={`${g.songs.length} 首诗歌出自这节经文：`} en={`${g.songs.length} songs draw on this verse: `} />
+              {shown.map((s, j) => <>{j > 0 && '、'}<a href={`/song/${s.id}`}>《{s.title}》</a></>)}
+              {g.songs.length > shown.length && <T zh=" 等" en=" and more" />}
+            </span>
+          </figcaption>
+        </figure>
+      );
+    })}
+    {pool.length > 1 && <button type="button" class="btn gv-next"><T zh="换一节" en="Another verse" /></button>}
+    <div class="gv-list">
+      <h3 class="small muted"><T zh="诗歌引用最多的经文" en="Most-cited verses" /></h3>
+      <ol>
+        {top.map((g, i) => (
+          <li>
+            <a href={`/verses#v${i + 1}`}>
+              <span class="n">{i + 1}</span>
+              <span class="r"><T zh={g.ref} en={refEn(g.ref) || g.ref} /></span>
+              <span class="t muted"><T zh={verseText(g.p.zh)} en={g.p.en.length ? verseText(g.p.en) : ''} /></span>
+              <span class="c small muted"><T zh={`${g.songs.length} 首`} en={`${g.songs.length}`} /></span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </section>
+)}
+
+<script>
+  import { onPage } from '../scripts/page';
+
+  onPage('#gv', (_el, signal) => {
+    const box = document.getElementById('gv');
+    if (box) {
+      const items = [...box.querySelectorAll<HTMLElement>('.gv-item')];
+      let cur = 0;
+      const show = (i: number) => { items[cur].hidden = true; cur = i % items.length; items[cur].hidden = false; };
+      // 每天换一节（按本地日期），同一天打开看到的是同一节
+      const d = new Date();
+      show(Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) % items.length);
+      box.querySelector('.gv-next')?.addEventListener('click', () => show(cur + 1));
+    }
+  });
+</script>
+
+<style>
+  .gv { position: relative; padding: 26px 26px 20px; overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--brand-gold-400) 45%, var(--border));
+    background:
+      radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--brand-gold-300) 22%, transparent), transparent 60%),
+      radial-gradient(120% 120% at 0% 100%, color-mix(in srgb, var(--brand-secondary-700) 10%, transparent), transparent 60%),
+      var(--surface); }
+  .gv::before { content: '“'; position: absolute; top: -28px; left: 14px; font: 700 9rem/1 Georgia, serif;
+    color: color-mix(in srgb, var(--brand-gold-500) 22%, transparent); pointer-events: none; }
+  .gv-head { position: relative; display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+  .gv-head h2 { margin: 0; font-size: 1rem; color: var(--brand-gold-700); letter-spacing: .08em; }
+  [data-theme="dark"] .gv-head h2 { color: var(--brand-gold-300); }
+  .gv-item { position: relative; margin: 0; }
+  blockquote { margin: 0 0 14px; font-size: 1.75rem; line-height: 1.55; }
+  figcaption { display: grid; gap: 6px; }
+  .ref { font-weight: 600; font-size: 1.0625rem; }
+  .gv-next { margin-top: 16px; }
+  .gv-list { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--divider); }
+  .gv-list h3 { margin: 0 0 8px; font-weight: 600; }
+  .gv-list ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .gv-list a { display: grid; grid-template-columns: 1.5em auto minmax(0, 1fr) auto; gap: 10px; align-items: baseline;
+    padding: 7px 8px; border-radius: 8px; color: inherit; }
+  .gv-list a:hover { background: var(--surface-soft); text-decoration: none; }
+  .gv-list .n { color: var(--brand-gold-600); font-weight: 700; text-align: right; }
+  .gv-list .r { font-weight: 600; white-space: nowrap; color: var(--link); }
+  .gv-list .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  @media (max-width: 520px) {
+    .gv { padding: 22px 16px 16px; }
+    blockquote { font-size: 1.375rem; }
+    .gv-list a { grid-template-columns: 1.5em minmax(0, 1fr) auto; }
+    .gv-list .t { grid-column: 2 / 4; grid-row: 2; }
+  }
+</style>

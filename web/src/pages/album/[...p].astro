@@ -1,0 +1,8 @@
+---
+// 专辑页 /album/<短码>/（D-420，跟安卓 D-418；原 D-67 静态版在分支 worktree-album-page）。同 /topic/：打开时才生成（D-132），版面和数据见 components/ListPage.astro。
+import ListPage from '../../components/ListPage.astro';
+import { listPaths } from '../../lib/ssr/list-view';
+export const getStaticPaths = () => listPaths('album');
+const { view } = Astro.props;
+---
+<ListPage view={view} />

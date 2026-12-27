@@ -1,0 +1,46 @@
+---
+// 「我的」→ 屏蔽的用户（O-133，同安卓 ui/Blocking.kt BlockedUsersScreen）
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+<Base title="屏蔽的用户" titleEn="Blocked users" description="唱到：你屏蔽的用户。" noindex>
+  <div data-page="blocked" class="wrap narrow">
+    <p class="small muted kicker"><a href="/me"><T zh="我的" en="Me" /></a></p>
+    <h1><T zh="屏蔽的用户" en="Blocked users" /></h1>
+    <p class="muted"><T zh="屏蔽的人发的异议、帖子、公开歌单、动态你都看不到，对方不会知道。" en="You won’t see objections, posts, public playlists or activity from people you block, and they aren’t told." /></p>
+    <ul class="bl-list" id="bl-list"><li class="muted"><T zh="正在读取…" en="Loading…" /></li></ul>
+  </div>
+</Base>
+
+<script>
+  import { onPage } from '../scripts/page';
+  import { h } from '../scripts/i18n';
+  import { getUser, onAuthChange } from '../scripts/auth';
+  import { esc } from '../scripts/lyrics';
+  import { blocked, loadBlocks, unblock } from '../scripts/blocks';
+
+  onPage('[data-page="blocked"]', (_page, signal) => {
+    const list = document.getElementById('bl-list')!;
+    const draw = () => {
+      if (!getUser()) { list.innerHTML = `<li class="muted">${h('先登录才能看。', 'Sign in to see this.')}</li>`; return; }
+      const l = blocked();
+      list.innerHTML = l.map((b, i) => `<li><span>${b.code ? `<a href="/u/${b.code}">${esc(b.name)}</a>` : esc(b.name)}</span><button type="button" class="linkbtn" data-i="${i}">${h('取消屏蔽', 'Unblock')}</button></li>`).join('')
+        || `<li class="muted">${h('没有屏蔽的用户', 'No blocked users')}</li>`;
+    };
+    list.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-i]');
+      const x = b && blocked()[Number(b.dataset.i)];
+      if (!b || !x) return;
+      b.disabled = true; await unblock(x); b.disabled = false;
+    }, { signal });
+    window.addEventListener('tovcore:blocks', draw, { signal });
+    window.addEventListener('tovcore:lang', draw, { signal });
+    onAuthChange(() => { void loadBlocks().then(draw); }, signal);
+  });
+</script>
+
+<style>
+  .kicker { margin: 0; }
+  .bl-list { list-style: none; padding: 0; margin: 12px 0; }
+  .bl-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--divider); }
+</style>

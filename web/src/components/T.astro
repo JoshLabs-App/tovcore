@@ -1,0 +1,16 @@
+---
+// 中英文字（D-43）：两种都输出，顶栏语言开关（单选）用 CSS 只显示一种。
+// 纯文字：<T zh="评级" en="Ratings" />；带链接等 HTML：<T><Fragment slot="zh">…</Fragment><Fragment slot="en">…</Fragment></T>
+// block：整段文字用 div
+interface Props { zh?: string; en?: string; block?: boolean }
+const { zh = '', en = '', block = false } = Astro.props;
+const Tag = block ? 'div' : 'span';
+const slots = Astro.slots.has('zh');
+const zhHtml = slots ? await Astro.slots.render('zh') : '';
+const enHtml = slots && Astro.slots.has('en') ? await Astro.slots.render('en') : '';
+---
+{slots
+  ? <><Tag class="i-zh" lang="zh-Hans" set:html={zhHtml} /><Tag class="i-en" lang="en" set:html={enHtml} /></>
+  : en && en !== zh
+    ? <><Tag class="i-zh" lang="zh-Hans">{zh}</Tag><Tag class="i-en" lang="en">{en}</Tag></>
+    : <Fragment>{zh}</Fragment>}

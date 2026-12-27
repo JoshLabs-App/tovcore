@@ -1,0 +1,90 @@
+---
+import T from './T.astro';
+---
+<section class="listening" data-listening-shelf aria-label="为你而留 / Your listening">
+  <div class="listening-heading"><h2><T zh="接着听" en="Continue listening" /></h2><a href="/playlists"><T zh="我的歌单 →" en="Your library →" /></a></div>
+  <div class="listen-shortcuts"></div>
+  <div class="resume-card" hidden></div>
+  <div class="listen-recent" hidden>
+    <div class="recent-heading"><h3><T zh="最近听过" en="Recently played" /></h3><button type="button" class="clear-history"><T zh="清除记录" en="Clear history" /></button></div>
+    <p class="small muted recent-note"><T zh="云端画像实时同步 · 跨设备接着听" en="Cloud taste profile synced in real time · Pick up on any device" /></p>
+    <div class="recent-tracks"></div>
+  </div>
+</section>
+<script>
+  import { onPage } from '../scripts/page';
+  import { t, h, onLang } from '../scripts/i18n';
+  import { marked, playlists, plName, isBlocked } from '../scripts/store';
+  import { listeningHistory, clearListeningHistory } from '../scripts/listening-history';
+  import * as P from '../scripts/player';
+  import { isCustomTrackId, isOriginalId, isYtExtId, ytExtVid } from '../lib/ext-tracks';
+
+  onPage('[data-listening-shelf]', (root, signal) => {
+    const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+    const curTitleHtml = (cur: P.Track) => {
+      if (isOriginalId(cur.id)) return `<a href="/o/${encodeURIComponent(cur.id.slice(2))}">${esc(cur.t)}</a>`;
+      if (isYtExtId(cur.id)) return `<a href="https://www.youtube.com/watch?v=${encodeURIComponent(ytExtVid(cur.id))}" target="_blank" rel="noopener">${esc(cur.t)}</a>`;
+      if (isCustomTrackId(cur.id)) return `<b>${esc(cur.t)}</b>`;
+      return `<a href="/song/${encodeURIComponent(cur.id)}">${esc(cur.t)}</a>`;
+    };
+    const paint = () => {
+      const lists = [...playlists()].sort((a, b) => b.updated - a.updated).slice(0, 3);
+      root.querySelector('.listen-shortcuts')!.innerHTML =
+        `<a class="listen-shortcut saved-shortcut" href="/playlists#saved"><span class="shortcut-icon" aria-hidden="true">♥</span><span><b>${h('收藏的诗歌', 'Saved songs')}</b><small>${esc(t(`${marked('saved').length} 首诗歌`, `${marked('saved').length} songs`))}</small></span><span aria-hidden="true">›</span></a>` +
+        lists.map((p) => `<a class="listen-shortcut" href="/playlists#${encodeURIComponent(p.id)}"><span class="shortcut-icon" aria-hidden="true">♫</span><span><b>${esc(plName(p.name))}</b><small>${esc(t(`${p.songs.length} 首诗歌`, `${p.songs.length} songs`))}</small></span><span aria-hidden="true">›</span></a>`).join('');
+      const resume = root.querySelector<HTMLElement>('.resume-card')!;
+      const cur = P.current();
+      resume.hidden = !cur || isBlocked(cur.a);
+      resume.innerHTML = cur ? `<span class="resume-icon" aria-hidden="true">♫</span><span class="resume-copy"><small>${h(P.isPlaying() ? '正在播放' : '上次听到这里', P.isPlaying() ? 'Now playing' : 'Pick up where you left off')}</small>${curTitleHtml(cur)}<span>${esc(cur.a)}</span></span><button type="button" class="btn btn--primary" data-resume>${h(P.isPlaying() ? '暂停' : '继续播放', P.isPlaying() ? 'Pause' : 'Resume')}</button><button type="button" class="resume-open" data-listen-open>${h('播放队列', 'Queue')} →</button>` : '';
+      const recent = listeningHistory().filter((x) => !isCustomTrackId(x.id) && !isBlocked(x.a) && P.playable(x.id)).slice(0, 6);
+      root.querySelector<HTMLElement>('.listen-recent')!.hidden = !recent.length;
+      root.querySelector('.recent-tracks')!.innerHTML = recent.map((x) => `<div class="recent-track"><a href="/song/${encodeURIComponent(x.id)}"><span class="recent-art" aria-hidden="true">${esc(Array.from(x.t)[0] || '♫')}</span><span><b>${esc(x.t)}</b><small>${esc(x.a)}</small></span></a><button type="button" data-play-ids="${esc(x.id)}" aria-label="${esc(t(`播放 ${x.t}`, `Play ${x.t}`))}"><i class="i-play" aria-hidden="true"></i></button></div>`).join('');
+    };
+    root.addEventListener('click', (e) => {
+      const el = (e.target as Element).closest('button');
+      if (el?.matches('[data-resume]')) P.toggle();
+      if (el?.matches('[data-listen-open]')) document.querySelector<HTMLButtonElement>('[data-pl-open]')?.click();
+      if (el?.matches('.clear-history')) clearListeningHistory();
+    }, { signal });
+    for (const ev of ['tovcore:player', 'tovcore:store', 'tovcore:history']) window.addEventListener(ev, paint, { signal });
+    onLang(paint, signal);
+    paint();
+  });
+</script>
+<style>
+  .listening { display: grid; gap: 16px; }
+  .listening-heading, .recent-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  h2, h3 { margin: 0; }
+  .listening-heading > a, .clear-history { font-size: .875rem; white-space: nowrap; }
+  .listen-shortcuts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .listen-shortcuts :global(.listen-shortcut) { display: flex; gap: 12px; align-items: center; min-width: 0; padding: 10px 14px 10px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: inherit; text-decoration: none; transition: background .15s; }
+  .listen-shortcuts :global(.listen-shortcut:hover) { background: var(--surface-soft); border-color: var(--link); }
+  .listen-shortcuts :global(.shortcut-icon) { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 8px; background: linear-gradient(135deg,var(--surface-soft),var(--divider)); color: var(--link); font-size: 1.5rem; }
+  .listen-shortcuts :global(.saved-shortcut .shortcut-icon) { background: linear-gradient(135deg,#6943a5,#b394cd); color: #fff; }
+  .listen-shortcuts :global(.listen-shortcut > span:nth-child(2)) { display: grid; flex: 1; min-width: 0; }
+  .listen-shortcuts :global(b), .recent-tracks :global(b) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .listen-shortcuts :global(small), .recent-tracks :global(small) { color: var(--text-secondary); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .resume-card { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 18px; background: var(--surface-soft); border: 1px solid var(--border); border-radius: 16px; }
+  .resume-card[hidden], .listen-recent[hidden] { display: none; }
+  .resume-card :global(.resume-icon) { font-size: 2rem; color: var(--link); }
+  .resume-card :global(.resume-copy) { display: grid; flex: 1; min-width: 150px; }
+  .resume-card :global(.resume-copy a), .resume-card :global(.resume-copy b) { color: inherit; font-weight: 700; }
+  .resume-card :global(.resume-copy small), .resume-card :global(.resume-copy > span) { color: var(--text-secondary); font-size: .8rem; }
+  .resume-card :global(.resume-open), .clear-history { border: 0; background: transparent; color: var(--link); padding: 6px 0; cursor: pointer; }
+  .recent-note { margin: 2px 0 10px; }
+  .recent-tracks { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+  .recent-tracks :global(.recent-track) { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); min-width: 0; }
+  .recent-tracks :global(.recent-track > a) { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; color: inherit; text-decoration: none; }
+  .recent-tracks :global(.recent-track a > span:last-child) { display: grid; min-width: 0; }
+  .recent-tracks :global(.recent-art) { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 8px; background: var(--surface-soft); color: var(--link); font-family: serif; font-size: 1.25rem; }
+  .recent-tracks :global(button) { width: 36px; height: 36px; flex: none; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-soft); color: var(--link); cursor: pointer; }
+  @media(max-width:640px) {
+    .listen-shortcuts { grid-template-columns: minmax(0,1fr); }
+    .listen-shortcuts :global(.listen-shortcut:nth-child(n+3)) { display: none; }
+    .recent-tracks { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .recent-tracks :global(.recent-track) { padding: 8px; gap: 4px; }
+    .recent-tracks :global(.recent-art) { display: none; }
+    .resume-card { gap: 10px; padding: 14px; }
+    .resume-card :global(.resume-open) { width: 100%; text-align: right; }
+  }
+</style>

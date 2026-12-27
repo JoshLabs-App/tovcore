@@ -1,0 +1,8 @@
+---
+// 分类页 /topic/<名字>/（大列表分页 /topic/<名字>/2/）。D-132：打开时才生成，版面和数据见 components/ListPage.astro。
+import ListPage from '../../components/ListPage.astro';
+import { listPaths } from '../../lib/ssr/list-view';
+export const getStaticPaths = () => listPaths('topic');
+const { view } = Astro.props;
+---
+<ListPage view={view} />

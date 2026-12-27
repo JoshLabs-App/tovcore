@@ -1,0 +1,50 @@
+---
+// 自制封面试做页（不进导航）：O-39 / D-68。以歌为单位生成，另附歌单封面样张。
+import Base from '../../layouts/Base.astro';
+import { songs } from '../../lib/songs';
+import { coverOf } from '../../lib/covers';
+import { genCover, playlistCover } from '../../lib/genCover';
+
+// 均匀抽 30 首，中英文都有
+const zh = songs.filter((s) => s.lang === 'zh'), en = songs.filter((s) => s.lang === 'en');
+const every = <T,>(a: T[], n: number) => a.filter((_, i) => i % Math.max(1, Math.floor(a.length / n)) === 0).slice(0, n);
+const pickSongs = [...every(zh, 18), ...every(en, 12)].map((s) => ({
+  s, orig: coverOf(s)?.url ?? '', svg: genCover(s.title, s.artist), mid: genCover(s.title, s.artist, 'title'), tiny: genCover(s.title, s.artist, 'art'),
+}));
+// 歌单封面样张：前 4 首拼 2×2 + 歌单名
+const lists = [['主日敬拜 10/12', '恩典堂敬拜团'], ['我最爱的诗歌', 'JOSHUA'], ['Christmas Eve Set', 'Grace Church'], ['十字架', '青年团契'], ['Morning Worship', 'Sarah'], ['安静等候', '小组']]
+  .map(([n, a], i) => ({ n, a, svg: playlistCover(n, a, pickSongs.slice(i * 4, i * 4 + 4).map((c) => c.s), 8 + i * 3) }));
+---
+<Base noindex title="封面试做" titleEn="Cover lab" description="自制封面试做">
+  <div class="wrap">
+    <h1>封面试做（方案二：同色系渐变）</h1>
+    <h2>歌单封面样张</h2>
+    <div class="lists">{lists.map((l) => <div class="gen" set:html={l.svg} />)}</div>
+    <h2>歌曲封面</h2>
+    <p class="muted">每组：原专辑封面（有的话）/ 生成大图 / 96px 只留歌名 / 48px 不放字。</p>
+    <div class="grid">
+      {pickSongs.map((c) => (
+        <figure>
+          <div class="pair">
+            {c.orig ? <img src={c.orig} alt="" loading="lazy" decoding="async" /> : <div class="none small muted">无原封面</div>}
+            <div class="gen" set:html={c.svg} />
+          </div>
+          <div class="small-row"><div class="gen s96" set:html={c.mid} /><div class="gen s48" set:html={c.tiny} /></div>
+          <figcaption class="small muted">{c.s.artist} · {c.s.title}</figcaption>
+        </figure>
+      ))}
+    </div>
+  </div>
+</Base>
+
+<style>
+  .lists { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; margin-top: 16px; }
+  figure { margin: 0; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pair img, .none, .gen :global(svg) { width: 100%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 8px; object-fit: cover; background: var(--surface-soft); }
+  .small-row { display: flex; gap: 8px; align-items: end; margin-top: 8px; }
+  .s96 :global(svg) { width: 96px; }
+  .s48 :global(svg) { width: 48px; border-radius: 4px; }
+  figcaption { margin-top: 6px; }
+</style>

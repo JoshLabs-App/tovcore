@@ -1,0 +1,65 @@
+---
+// 管理员：举报处理（D-478，同安卓 ReportAdminScreen；原 D-381 只有社区帖子 / 回复）：全部 9 种举报，被举报的内容直接显示，
+// 下架（可撤销）/ 没问题 / 停用账号（再确认一次）
+import Base from '../../layouts/Base.astro';
+import T from '../../components/T.astro';
+---
+<Base title="举报处理" titleEn="Reports" description="唱到管理员：举报处理。" noindex>
+  <div data-page="admin-reports" class="wrap narrow">
+    <p class="small muted kicker"><a href="/me"><T zh="我的" en="Me" /></a></p>
+    <h1><T zh="举报处理" en="Reports" /></h1>
+    <ul class="ad-list" id="ad-list"><li class="muted"><T zh="正在读取…" en="Loading…" /></li></ul>
+  </div>
+</Base>
+
+<script>
+  import { onPage } from '../../scripts/page';
+  import { h } from '../../scripts/i18n';
+  import { esc } from '../../scripts/lyrics';
+  import { toast } from '../../scripts/store';
+  import { adminGate } from '../../scripts/adminpage';
+  import { allReports, reportAct, banReported, reportKindName, postError, postUrl, type Report } from '../../scripts/posts';
+
+  onPage('[data-page="admin-reports"]', (_page, signal) => {
+    const list = document.getElementById('ad-list')!;
+    let rows: Report[] = [];
+    const draw = () => {
+      list.innerHTML = rows.map((r, i) => {
+        const [zh, en] = reportKindName(r.kind);
+        const reasons = (r.reasons ?? []).filter(Boolean) as string[];
+        const open = r.post ? `<a href="${postUrl(r.post)}">${h('看帖子', 'Open')}</a>` : r.song ? `<a href="/song/${esc(r.song)}/">${h('看歌曲', 'Open')}</a>` : '';
+        return `<li><p class="small muted"><b class="ad-k">${h(zh, en)}</b> · ${h(`被举报 ${r.n} 次`, `${r.n} reports`)} · ${esc(r.author ?? '?')}${r.banned ? h(' · 已停用', ' · banned') : ''}${r.hidden ? h(' · 已下架', ' · hidden') : ''}</p>
+          <p class="ad-b">${esc(r.body || h('（内容已删除）', '(content deleted)'))}</p>${reasons.length ? `<p class="small muted">${h('理由：', 'Reasons: ')}${reasons.map(esc).join(' / ')}</p>` : ''}
+          <p class="ad-acts">${open}<span></span>${r.author_id && !r.banned ? `<button type="button" class="linkbtn danger" data-i="${i}" data-a="ban">${h('停用账号', 'Ban')}</button>` : ''}<button type="button" class="linkbtn" data-i="${i}" data-a="ignore">${h('没问题', 'Keep')}</button><button type="button" class="btn danger-btn" data-i="${i}" data-a="hide">${h('下架', 'Take down')}</button></p></li>`;
+      }).join('') || `<li class="muted">${h('没有待处理的举报。', 'No pending reports.')}</li>`;
+    };
+    const load = async () => { try { rows = await allReports(); draw(); } catch (x) { list.innerHTML = `<li class="muted">${esc(postError(x))}</li>`; } };
+    list.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-a]'), r = b && rows[Number(b.dataset.i)];
+      if (!b || !r) return;
+      const a = b.dataset.a!;
+      if (a === 'ban' && !confirm(h(`停用「${r.author}」的账号？他以后不能再发内容，他改过的歌曲资料全部作废；这条也一起下架。`, `Ban ${r.author}? They can no longer post, all their edits are voided, and this item is taken down.`))) return;
+      b.disabled = true;
+      try {
+        if (a === 'ban') await banReported(r); else await reportAct(r, a as 'hide' | 'ignore');
+        if (a === 'hide') toast(h('已下架', 'Taken down'));
+      } catch (x) { toast(postError(x)); }
+      await load();
+    }, { signal });
+    window.addEventListener('tovcore:lang', draw, { signal });
+    adminGate(list, signal, load);
+  });
+</script>
+
+<style>
+  .kicker { margin: 0; }
+  .ad-list { list-style: none; padding: 0; margin: 12px 0; }
+  .ad-list > li { padding: 12px 0; border-bottom: 1px solid var(--divider); }
+  .ad-list p { margin: 4px 0; }
+  .ad-k { color: var(--accent, #6c4bd4); }
+  .ad-b { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ad-acts { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .ad-acts span { flex: 1; }
+  .danger { color: var(--admin); }
+  .danger-btn { background: var(--admin); color: #fff; border: 0; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+</style>

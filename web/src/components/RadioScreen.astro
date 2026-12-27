@@ -1,0 +1,662 @@
+---
+// 我的电台（个性化推荐网站版，D-268 / D-270 / D-274 / D-277，同 iOS Screens/Radio.swift、安卓 ui/Radio.kt）：
+// 头图 → 慢歌 / 快歌 → 当前这首 + 播放 / 下一首 → 调整电台框（节奏 + 语言 / 音源，点开原地展开，D-350）→ 节奏投票 → 这首歌的神学评分评论（原「接下来 10 首」，JOSHUA 2026-10-12）+ 换一批。
+// 页面是静态外壳，内容全在浏览器里按播放器状态画（scripts/player.ts 的 radio()、scripts/reco.ts）。
+import Base from '../layouts/Base.astro';
+import MiniPlayerButton from './MiniPlayerButton.astro';
+interface Props { training?: boolean }
+const { training = false } = Astro.props;
+import T from '../components/T.astro';
+import { ia } from '../lib/i18n';
+import { seekHTML } from '../lib/player-controls';
+import { recoPool } from '../lib/recopool';
+import { STYLES, SOUNDS } from '../lib/style';
+import { VIDEO_FORMS as FORMS } from '../lib/style-names';
+import { FOCUS } from '../lib/focus';
+import { ERAS, VIDEO_ERAS } from '../lib/era';
+import { RECO_MIN_THEOLOGY, RF_THEO_STEPS, theoOk } from '../lib/reco';
+
+// 「年代」「风格」两组（D-297）：只列推荐池里有歌的选项，带首数；一首都没标的那组整组不出。
+// D-465 起推荐池收全部有音源的歌，这里照旧按默认门槛 7 分数（打开「显示首数」后按现在选的门槛实时数）
+const pool7 = recoPool.filter((s) => theoOk(s, RECO_MIN_THEOLOGY));
+const n = (k: 'style' | 'era', v: string) => pool7.filter((s) => (k === 'style' ? s.styles?.includes(v) : s.era === v)).length;  // 风格多个时含就算（D-319）
+const styles = STYLES.map((x) => ({ ...x, n: n('style', x.code) })).filter((x) => x.n);
+const veras = VIDEO_ERAS.map((x) => ({ ...x, n: pool7.filter((s) => s.vera === x.key).length })).filter((x) => x.n);  // 视频上传年份（D-436）
+const eras = ERAS.map((x) => ({ code: x.key, zh: x.zh, en: x.en, n: n('era', x.key) })).filter((x) => x.n);
+
+---
+<Base title={training ? "训练电台" : "我的电台"} titleEn={training ? "Train radio" : "My radio"} description="唱到我的电台：按你的口味一直放下去，只放神学分 7 分以上的诗歌，越听越懂你。">
+  <div data-page="radio" data-training={training || undefined} class="wrap">
+    {training && <header class="rd-train-head"><a class="btn btn--ghost" href="/radio"><T zh="‹ 电台" en="‹ Radio" /></a><h1><T zh="训练电台" en="Train radio" /></h1></header>}
+    {training && <p class="rd-train-empty muted"><T zh="先开始放电台，这里就能告诉电台正在放的歌是什么样的" en="Start the radio, then tell it about the song that’s playing" /></p>}
+    <!-- 放 YouTube 时视频框贴在这里、滚动钉顶（D-324）；在电台页最上面，手机上铺满屏宽、紧贴站点头部（D-375，同 iOS / 安卓）。
+         在放电台就一直有这个框（D-410）：放音频时是同样大小的框 + 一行「音频 · 偏慢 · 神学分 ≥ 7 / 1:1」，切音频 / 视频布局不跳。
+         音频时框和这一行用同一条墨蓝→紫渐变融成一整块（D-416）；框里：有对得上的 LRC 滚歌词（D-414），没有就静态诗句，再没有就封面 + 歌名；最下面一行「为什么放这首」 -->
+    <!-- 视频槽（D-324）+ 下面一栏（D-447，同安卓 RadioHero / HeroBar）：在放电台就一直有这个框（D-410），放视频时视频框（player.ts）贴在槽顶，放音频时是同样大小的框。
+         音频时框和栏是同一条墨蓝→紫渐变（D-416）；框里：有对得上的 LRC 滚歌词（D-414），没有就静态诗句，再没有就封面 + 歌名。
+         栏：「我的电台」+ 一行小字为什么放这首（D-442，点了弹解释），右边只有 1:1；放 YouTube 有同步歌词时歌词顶替「我的电台」那块（D-440）。整块底部两个圆角 34 -->
+    <div class="rd-feed">
+    <div class="rd-swipe" role="button" tabindex="0" {...ia('aria-label', '轻点播放或暂停，上下划换歌，向左划进入音乐人主页', 'Tap to play or pause, swipe vertically to change song, swipe left for artist')}><span class="rd-pause-hint" aria-hidden="true"><i class="i-play"></i><i class="i-pause"></i></span></div>
+    <div class="rd-vslot" data-yt-slot={!training || undefined}>
+      <div class="rd-afr">
+        <div class="rd-afv"><div class="rd-lrc" aria-hidden="true" hidden></div><div class="rd-stage" hidden></div></div>
+      </div>
+      <div class="rd-bar">
+        <span class="rd-bt"><b><T zh="我的电台" en="My radio" /></b><button type="button" class="rd-bw small"></button></span>
+        <div class="rd-ytl" aria-hidden="true" hidden><p class="m"></p><p class="tr"></p></div>
+        <MiniPlayerButton />
+        <button type="button" class="rd-ic rd-tvcast" data-rd-tvcast {...ia('aria-label', '播放到电视', 'Play on TV')}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span class="rd-ratio-label"><T zh="电视" en="TV" /></span></button>
+        <button type="button" class="rd-sqb" data-rd-sq><i aria-hidden="true"></i></button>
+        <button type="button" class="rd-ic rd-fs" data-rd-fs {...ia('aria-label', '横屏全屏', 'Full screen')}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
+    </div>
+    <div class="rd-rail" hidden>
+      <button type="button" class="rd-ic rd-repeat" data-rd-repeat aria-pressed="false" {...ia('aria-label', '单曲循环', 'Repeat song')}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/><path d="m10 10 2-1v6"/></svg><span class="rd-ratio-label"><T zh="循环" en="Repeat" /></span></button>
+      <button type="button" class="rd-ic" data-rd-preferences {...ia('aria-label', '电台偏好', 'Radio preferences')}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><path d="M8 3v6M16 9v6M9 15v6"/></svg></button>
+    </div>
+    <Fragment set:html={seekHTML({ kind: 'range', cls: 'rd-progress', time: true, label: ['播放进度', 'Playback position'] })} />
+    <dialog class="rd-preferences" aria-label="电台偏好 / Radio preferences"><header><b><T zh="电台偏好" en="Radio preferences" /></b><button type="button" data-rd-close><T zh="完成" en="Done" /></button></header><div class="rd-side-song"><b></b><button type="button" class="linkbtn" data-add=""><T zh="加入歌单 / 选歌单" en="Add to playlist" /></button></div><button type="button" class="linkbtn rd-lyrics-toggle" data-rd-lyrics></button><div class="rd-pref-tools"></div><div class="rd-preferences-body"></div></dialog>
+    </div>
+    <dialog class="rd-comments" aria-label="歌曲留言 / Song comments"><header><b><T zh="留言" en="Comments" /></b><button type="button" data-rd-comments-close><T zh="完成" en="Done" /></button></header><p class="rd-comments-song"></p><div class="rd-comments-list" aria-live="polite"></div><form><textarea rows="3" maxlength="5000" required {...ia('aria-label', '写下留言', 'Write a comment')} {...ia('placeholder', '写下你的留言…', 'Write a comment…')}></textarea><p class="rd-comments-error" role="alert" hidden></p><button type="submit" class="btn"><T zh="发布" en="Post" /></button></form></dialog>
+    <!-- 头图只在没在放时出（D-447，同安卓 HeroInfo）；右边白圈：在放 = 换一批，没在放 = 开始放，电波从它后面扩散（D-370） -->
+    <section class="rd-hero" data-rd-hero>
+      <span class="rwaves" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="rd-lglow" aria-hidden="true"></span><!-- 白圈背后一点这位音乐人的光谱色光（D-391），没光谱 / 没在放不亮 -->
+      <button type="button" class="rd-hb"></button>
+      <p class="small rd-kick">((·)) <T zh="为你推荐" en="For you" /></p>
+      <h1><T zh="我的电台" en="My radio" /></h1>
+      <button type="button" class="linkbtn" data-rd-preferences><T zh="电台偏好" en="Radio preferences" /></button>
+      <p class="rd-sub"><T zh="按你的口味一直放下去：神学分 7 分以上的歌（还没评的也放），越听越懂你" en="Plays on to your taste — songs rated 7+ for theology (unrated ones too)" /></p>
+      <div class="rd-hero-links">
+        <a class="rd-hero-cta" href="/web/"><T zh="打开网页版 App" en="Open Web App" /></a>
+        <a href="/download"><T zh="下载 App" en="Download" /></a>
+        <a href="https://askbible.me/"><T zh="AskBible 平台" en="AskBible Platform" /></a>
+      </div>
+    </section>
+
+    <!-- 定义电台（JOSHUA 2026-10-11，改 D-350）：节奏 / 音源 / 语言（简写 + 首数）一排小标签自动换行，「更多」原地展开年代 / 风格 / 声音；不写说明。
+         点了马上生效（D-335），只换后面的歌、不进长期口味；音源 / 语言每组至少留一个（D-327）。
+         在放时排在「为什么放这首」下面，没在放时排在「开始播放」上面（paint 里挪） -->
+    <div class="rd-adjbox">
+      <!-- 听别人的电台 →「回到我的电台」；套用了别人的风格 →「换回我原来的」（D-445，同安卓 StyleOfBanner） -->
+      <p class="small rd-of" hidden><span></span><button type="button"></button></p>
+      <!-- 收藏电台（D-448，同安卓 FavRadio）：D-453 改成左右两块——左「收藏」点一下开关，右「歌单」点了弹出勾选框（可多选），两边可同时开；
+           开着时下面列出选的歌、点哪首从哪首放，「想听什么」那些收起来；听别人的电台时不显示 -->
+      <div class="rd-sv">
+        <p class="rd-dt"><T zh="我的收藏 · 歌单" en="Saved · Playlists" /></p>
+        <div class="rd-sv-two" hidden><button type="button" class="rd-pb" data-rd-favonly aria-pressed="false"></button><button type="button" class="rd-pb" data-rd-lists aria-pressed="false" aria-haspopup="dialog"></button></div>
+        <div class="rd-sv-pls" hidden></div>
+        <button type="button" class="rd-nosaved rd-sv-timed" aria-pressed="false" hidden></button>
+        <p class="small muted rd-sv-empty" hidden><T zh="在歌曲页或电台点「收藏」，或在歌单页建歌单，就能在这里只放它们" en="Save songs or make playlists to play only them here" /></p>
+        <ul class="rd-sv-list" hidden></ul>
+        <button type="button" class="rd-sv-all" hidden></button>
+        <dialog class="rd-ls-dlg" aria-labelledby="rd-ls-h">
+          <div class="rd-ls-top"><h3 id="rd-ls-h"><T zh="电台放哪些歌单" en="Playlists for radio" /></h3><button type="button" class="linkbtn rd-ls-allsel"></button></div>
+          <div class="rd-ls-body"></div>
+          <button type="button" class="btn rd-ls-go"></button>
+          <p class="rd-ls-cancel"><button type="button" class="linkbtn"><T zh="取消" en="Cancel" /></button></p>
+        </dialog>
+      </div>
+      <!-- 「显示首数」开关（JOSHUA 2026-10-14 先给管理员，D-465 起所有人都有、默认开，同安卓 RadioDefine）：开了每颗标签带首数，只在本机记 -->
+      <div class="rd-whatrow">
+        <p class="rd-dt rd-what"><T zh="想听什么" en="What to play" /></p>
+        <label class="rd-adm"><input type="checkbox" data-rd-admcnt checked /> <T zh="显示首数" en="Show counts" /></label>
+      </div>
+      <!-- 现在电台池里有 N 首，M 首对上你选的（D-464，所有人都看得到）；开着显示首数时多一个推荐池总数 -->
+      <p class="rd-cnt" hidden></p>
+      <!-- 节奏 | 音源 | 歌词 | 更多：放不下自动换行，不左右滑（D-463 补，JOSHUA 2026-10-14，改 2026-10-12 的一行左右滑） -->
+      <div class="rd-filt rd-row1">
+        <div class="rd-chips" data-k="lane" role="group" {...ia('aria-label', '节奏', 'Tempo')}>
+          <!-- 慢 / 快可多选，两个都选 = 原来的「平衡」路线（D-370） -->
+          <button type="button" data-lane="s" aria-pressed="true"><T zh="偏慢歌" en="Slower" /></button>
+          <button type="button" data-lane="f" aria-pressed="false"><T zh="偏快歌" en="Upbeat" /></button>
+        </div>
+        <span class="rd-sep" aria-hidden="true"></span>
+        <!-- 音源不带首数（JOSHUA 2026-10-12） -->
+        <div class="rd-chips" data-k="sources" role="group" {...ia('aria-label', '音源', 'Source')}>
+          <button type="button" data-v="youtube"><T zh="视频" en="Video" /></button>
+          <button type="button" data-v="audio"><T zh="音频" en="Audio" /></button>
+        </div>
+        <!-- 歌词（D-463；D-465「字幕歌词改为歌词」）：只放带时间轴歌词的，和下面的语言叠着用；清单先拉到再换歌 -->
+        <div class="rd-chips" data-k="timed" role="group">
+          <button type="button" data-rd-timed aria-pressed="false"><T zh="滚动歌词" en="Synced lyrics" /></button>
+        </div>
+        <span class="rd-sep" aria-hidden="true"></span>
+        <button type="button" class="rd-mt" data-rd-adjust aria-expanded="false"></button>
+      </div>
+      <!-- 语言单独一行、不换行，放不下左右滑；英文排最前、韩语最后（JOSHUA 2026-10-12） -->
+      <div class="rd-filt rd-langs">
+        <div class="rd-chips" data-k="langs" role="group" {...ia('aria-label', '语言', 'Language')}>
+          <button type="button" data-v="en"><T zh="英" en="EN" /></button>
+          <button type="button" data-v="zh"><T zh="中" en="ZH" /></button>
+          <button type="button" data-v="yue"><T zh="粤" en="YUE" /></button>
+          <button type="button" data-v="ja"><T zh="日" en="JA" /></button>
+          <button type="button" data-v="ko"><T zh="韩" en="KO" /></button>
+        </div>
+      </div>
+      <!-- 歌词焦点（D-429）：放在外面一级（JOSHUA 2026-10-14「要放出来在一级可选」），多选，不带首数（同光谱） -->
+      <div class="rd-filt rd-lean">
+        <span class="rd-rl"><T zh="焦点" en="Focus" /></span>
+        <div class="rd-chips" data-k="focus" role="group" {...ia('aria-label', '歌词焦点', 'Lyrics focus')}>
+          {FOCUS.map((x) => <button type="button" data-v={x.code}><T zh={x.zh} en={x.en} /></button>)}
+        </div>
+      </div>
+      <!-- 神学分门槛（D-465，JOSHUA「神学分放出来让自己选，不限制 7 分以上」）：单选，默认 7 分以上；「不限」连没评的也放 -->
+      <div class="rd-filt rd-theo">
+        <span class="rd-rl"><T zh="神学分" en="Theology" /></span>
+        <div class="rd-chips" data-k="theo" role="group" {...ia('aria-label', '神学分', 'Theology score')}>
+          {RF_THEO_STEPS.map((v) => <button type="button" data-v={String(v)}>{v > 0 ? <T zh={`${v} 分以上`} en={`${v}+`} /> : <T zh="不限" en="Any" />}</button>)}
+        </div>
+      </div>
+      <div class="rd-more" hidden>
+        {eras.length > 0 && <div class="rd-mrow"><span class="rd-rl"><T zh="年代" en="Era" /></span>
+          <div class="rd-chips" data-k="era">{eras.map((x) => <button type="button" data-v={x.code}><T zh={x.zh} en={x.en} /> {x.n}</button>)}</div></div>}
+        <!-- 视频上传年份（D-436）：和歌曲年代分开——这是视频哪年传的，不是歌哪年写的 -->
+        {veras.length > 0 && <div class="rd-mrow"><span class="rd-rl"><T zh="视频年份" en="Video year" /></span>
+          <div class="rd-chips" data-k="vera">{veras.map((x) => <button type="button" data-v={x.key}><T zh={x.zh} en={x.en} /> {x.n}</button>)}</div></div>}
+        {styles.length > 0 && <div class="rd-mrow"><span class="rd-rl"><T zh="风格" en="Style" /></span>
+          <div class="rd-chips" data-k="style">{styles.map((x) => <button type="button" data-v={x.code}><T zh={x.zh} en={x.en} /> {x.n}</button>)}</div></div>}
+        <!-- 视频类型（D-383）：纯歌词 / 现场 / MV，按用户票；叫「视频类型」免得和上面音源的「视频」混 -->
+        <div class="rd-mrow"><span class="rd-rl"><T zh="视频类型" en="Video type" /></span>
+          <div class="rd-chips" data-k="form">{FORMS.map((x) => <button type="button" data-v={x.code}><T zh={x.zh} en={x.en} /><span class="rd-n"></span></button>)}</div></div>
+        <div class="rd-mrow"><span class="rd-rl"><T zh="声音" en="Sound" /></span>
+          <div class="rd-chips" data-k="sound">{SOUNDS.map((x) => <button type="button" data-v={x.code}><T zh={x.zh} en={x.en} /><span class="rd-n"></span></button>)}</div>
+          <button type="button" class="rd-mt" data-rd-reset><T zh="恢复按口味" en="Reset" /></button>
+          <a class="rd-mt" href="/radio/learned"><T zh="学到了什么" en="What it learned" /> ›</a><!-- 同安卓（D-302） -->
+        </div>
+      </div>
+    </div>
+
+    <section class="rd-off" hidden>
+      <p class="muted"><T zh="现在没在放电台" en="Radio isn’t playing" /></p>
+      <button type="button" class="btn btn--primary" data-rd-start><i class="i-play" aria-hidden="true"></i> <T zh="开始播放我的电台" en="Start my radio" /></button>
+    </section>
+
+    <section class="rd-on" hidden>
+      <!-- 当前这首（D-447，同安卓）：不是卡片；正在播放 + 宋体歌名 + 音乐人 + 神学评分胶囊，点了打开正在播放；右边定时月亮 -->
+      <div class="rd-cur">
+        <button type="button" class="rd-info" data-rd-now>
+          <span class="small rd-kick2"><T zh="正在播放" en="Now playing" /></span>
+          <span class="rd-t title-font"></span>
+          <span class="rd-ar"><span class="small muted rd-a"></span><span class="rd-th small" hidden></span></span>
+        </button>
+        <!-- 播放 / 上一首 / 下一首只在底部播放条（JOSHUA 2026-10-10「电台里也有播放键就重复了，只保留底栏」，三端同） -->
+        <div class="rd-ctl">
+          <!-- 定时关闭（D-351 补，JOSHUA 2026-10-13「在电台及播放页，需要有定时功能」）：同播放页的月亮，共用 player.ts 的定时 -->
+          <span class="rd-slp">
+            <button type="button" class="ib rd-sl-b" aria-haspopup="menu" aria-expanded="false" {...ia('aria-label', '定时关闭', 'Sleep timer')}><i class="i-bedtime" aria-hidden="true"></i><span class="rd-sl-left small"></span></button>
+            <span class="rd-sl-menu card" role="menu" hidden>
+              <span class="small muted rd-sl-h"><T zh="定时关闭" en="Sleep timer" /></span>
+              {[15, 30, 45, 60, 90].map((m) => <button type="button" role="menuitem" data-rd-sleep={m}><T zh={`${m} 分钟`} en={`${m} min`} /></button>)}
+              <button type="button" role="menuitem" data-rd-sleep="song"><T zh="放完这首" en="End of song" /></button>
+              <button type="button" role="menuitem" data-rd-sleep="off" class="rd-sl-off" hidden><T zh="关闭定时" en="Turn off timer" /></button>
+            </span>
+          </span>
+        </div>
+      </div>
+      <!-- 和播放页同一排极简图标（D-384，同安卓 NowSongIcons）：收藏 / 选入歌单 / 多听这位音乐人 / 不再推荐 / ⋯（复制链接、标记用途、屏蔽…）；一样大一样灰，点亮变主色 -->
+      <div class="rd-icons" role="group">
+        <button type="button" class="rd-ic rd-like" aria-pressed="false" {...ia('aria-label', '点赞，多推荐类似的歌', 'Like, recommend similar songs')}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg></button>
+        <button type="button" class="rd-ic rd-fav" aria-pressed="false" {...ia('aria-label', '收藏', 'Save')}><i class="i-fav" aria-hidden="true"></i></button>
+        <button type="button" class="rd-ic" data-rd-comments {...ia('aria-label', '留言', 'Comments')}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-2 2V11.5a9.5 9.5 0 0 1 19 0Z"/></svg></button>
+        <button type="button" class="rd-ic rd-add" data-add="" {...ia('aria-label', '选入歌单', 'Add to playlist')}><i class="i-pladd" aria-hidden="true"></i></button>
+        <button type="button" class="rd-ic rd-ma" aria-pressed="false" {...ia('aria-label', '收藏这个乐团', 'Save this artist')}><i class="i-person" aria-hidden="true"></i></button>
+        <button type="button" class="rd-ic rd-skip" aria-pressed="false" {...ia('aria-label', '不再推荐这首', 'Don’t recommend')}><i class="i-block" aria-hidden="true"></i></button>
+        <span class="rd-icm">
+          <button type="button" class="rd-ic rd-more-b" aria-haspopup="menu" aria-expanded="false" {...ia('aria-label', '更多', 'More')}><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+          <span class="rd-sl-menu card rd-more-m" role="menu" hidden>
+            <button type="button" role="menuitem" data-rd-copy><T zh="复制链接" en="Copy link" /></button>
+            <button type="button" role="menuitem" class="rd-stag" data-season-tag=""><T zh="标记歌曲用途" en="Mark song use" /></button>
+            <button type="button" role="menuitem" data-rd-block><T zh="屏蔽…" en="Block…" /></button>
+          </span>
+        </span>
+      </div>
+
+    </section>
+
+    <section class="rd-stations" aria-label="电台 / Stations">
+      <h2 class="rd-dt"><T zh="电台" en="Stations" /></h2>
+      <div class="rd-station-mine"><button type="button" class="rd-station" data-rd-station="mine"><i class="i-radio" aria-hidden="true"></i><span><b><T zh="我的电台" en="My radio" /></b><small><T zh="按你的口味一直放" en="Plays to your taste" /></small></span><span class="rd-selected" aria-hidden="true">✓</span></button><button type="button" class="rd-nosaved" aria-pressed="false"><T zh="不放收藏" en="No saved" /></button></div>
+      <button type="button" class="rd-station" data-rd-station="saved"><i class="i-fav" aria-hidden="true"></i><span><b><T zh="收藏电台" en="Saved stations" /></b><small class="rd-saved-sub"></small></span><span class="rd-selected" aria-hidden="true">✓</span></button>
+      <!-- 我的歌单 / 我的选歌（同安卓，JOSHUA 2026-10-27）：点一下把这一组全部当电台连续放；「挑选」打开原来的勾选框只放某几张 -->
+      <div class="rd-station-mine"><button type="button" class="rd-station" data-rd-station="listen"><i class="i-pladd" aria-hidden="true"></i><span><b><T zh="我的歌单" en="My playlists" /></b><small class="rd-listen-sub"></small></span><span class="rd-selected" aria-hidden="true">✓</span></button><button type="button" class="rd-nosaved rd-choose" data-rd-choose><T zh="挑选" en="Choose" /></button></div>
+      <div class="rd-station-mine"><button type="button" class="rd-station" data-rd-station="sets"><i class="i-pladd" aria-hidden="true"></i><span><b><T zh="我的选歌" en="My setlists" /></b><small class="rd-sets-sub"></small></span><span class="rd-selected" aria-hidden="true">✓</span></button><button type="button" class="rd-nosaved rd-choose" data-rd-choose><T zh="挑选" en="Choose" /></button></div>
+      <div class="rd-other-stations"></div>
+      <div class="rd-station-songs"></div>
+    </section>
+    <a class="rd-train-entry" href="/radio/train"><span><b><T zh="训练电台" en="Train radio" /></b><small><T zh="给正在放的歌标语言、节奏、风格，看评鉴和歌词，遥控电视" en="Tag the song, see its review and lyrics, cast to TV" /></small></span><span aria-hidden="true">›</span></a>
+    <section class="rd-training">
+      <!-- 定义这首歌（JOSHUA 2026-10-11）：语言 / 节奏 / 风格 / 声音小标签放一起，标题和说明都藏掉（D-222 / D-306 / D-352） -->
+      <div class="rd-song">
+        <p class="rd-dt"><T zh="帮电台认识这首歌" en="Help radio know this song" /></p>
+        <span class="rd-lang" hidden></span>
+        <div class="rd-tempo"></div>
+      </div>
+      <!-- 原「接下来」的位置改放这首歌的神学评分和评论，和播放页一致（JOSHUA 2026-10-12，三端同）；后面的歌底部播放条点开能看 -->
+      <!-- 改成「神学评鉴」默认收起、弱化成一行灰字，下面放歌词（点开才取）、收藏、选入歌单（JOSHUA 2026-10-12，同 iOS RadioSongSection / 安卓 RadioSongBlock） -->
+      <!-- 遥控电视（D-397 补，同安卓 TvRemoteEntry）：在放时在这首歌标签下面，没在放时挪到最下面（paint 里挪） -->
+
+      <section class="rd-this" hidden {...ia('aria-label', '这首歌', 'This song')}>
+        <p class="rd-dt"><T zh="这首歌" en="This song" /></p>
+        <details class="rd-rev"><summary><span class="rd-rev-h"><T zh="神学评鉴" en="Theology review" /></span><span class="rd-rev-s"></span></summary><div class="rd-rev-b"></div><a class="lk rd-rev-more" href="#"><T zh="评分明细" en="Score breakdown" /><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:3px" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></details>
+        <details class="rd-ly"><summary><T zh="歌词" en="Lyrics" /></summary><div class="rd-ly-b"></div></details>
+        <div class="rd-acts">
+          <button type="button" class="rd-ab rd-fav2"><i class="i-fav" aria-hidden="true"></i> <span></span></button>
+          <button type="button" class="rd-ab rd-add2" data-add=""><i class="i-pladd" aria-hidden="true"></i> <T zh="选入歌单" en="Add to playlist" /></button>
+        </div>
+      </section>
+      <a class="rd-tv" href="/remote"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 20h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span><T zh="遥控电视" en="Control the TV" /></span><span class="rd-tv-g" aria-hidden="true">›</span></a>
+    </section>
+
+  </div>
+</Base>
+
+<script>
+  import './RadioScreen/client';
+</script>
+
+<style>
+  [hidden] { display: none !important; }
+  .rd-feed { position: relative; }
+  [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-feed { min-height: 480px; }
+  [data-page='radio']:not([data-training]) { max-width: 420px; }
+  [data-page='radio']:not([data-training]) .rd-feed.portrait { width: 100%; margin-inline: auto; }
+  .rd-feed .rd-vslot { position: relative; margin: 0; border-radius: 0; }
+  .rd-rail { position: absolute; right: 4px; top: 8px; width: 56px; display: flex; flex-direction: column; align-items: center; gap: 0; z-index: 47; }
+  .rd-rail[hidden] { display: none; }
+  .rd-rail .rd-icons { display: flex; flex-direction: column; margin: 0; padding: 0; gap: 0; }
+  .rd-rail .rd-ic, .rd-rail .rd-sqb, .rd-rail .rd-sl-b { width: 48px; min-height: 44px; color: #fff; }
+  .rd-rail .rd-sqb { font-size: 12px; }
+  .rd-rail .rd-sl-menu { right: 54px; top: 0; }
+  .rd-feed .rd-afr.portrait { width: 100%; margin: 0; }
+  .rd-feed .rd-afr.sq { width: 100%; margin: 0; }
+  .rd-afr.portrait .rd-afv { aspect-ratio: 9 / 16; }
+  .rd-pause-hint { display: none; }
+  .rd-paused .rd-pause-hint, .rd-pause-feedback .rd-pause-hint { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #fff; font-size: 16px; pointer-events: none; }
+  .rd-pause-hint i { font-size: 72px; opacity: .5; }
+  .rd-pause-hint .i-pause, .rd-pause-feedback .rd-pause-hint .i-play { display: none; }
+  .rd-pause-feedback .rd-pause-hint .i-pause { display: block; }
+  .rd-swipe { display: none; }
+  :global(html.yt-slot:not(.yt-full):not(.tv)) .rd-feed .rd-swipe { display: block; position: absolute; top: 0; left: 0; right: 0; height: var(--yt-h); z-index: 46; }
+  :global(html.pl-open) .rd-rail, :global(html.yt-full) .rd-rail, :global(html.tv) .rd-rail { visibility: hidden; }
+  :global(html.tv) [data-page='radio'] .rd-feed { padding-right: 0 !important; min-height: 0 !important; }
+  .rd-rail .rd-sl-b { background: none; border: 0; }
+  [data-training] .rd-swipe { display: none !important; }
+  @media (max-width: 640px) {
+    [data-page='radio']:not([data-training]) { max-width: none; }
+    [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-feed { width: auto; margin: 0 -16px 12px; }
+  }
+  @media (min-width: 641px) {
+    :global(body:has([data-page='radio']:not([data-training])) .top),
+    :global(body:has([data-page='radio']:not([data-training])) .foot) { display: none; }
+    :global(body:has([data-page='radio']:not([data-training])) main) { padding-top: 0; }
+    [data-page='radio']:not([data-training]) .rd-feed { width: auto; margin-inline: -16px; }
+    [data-page='radio']:not([data-training]) .rd-feed.portrait { width: auto; margin-inline: -16px; }
+    :global(body:has([data-page='radio']:not([data-training])) .pl) { width: 420px; left: 50%; right: auto; transform: translateX(-50%); bottom: 56px; }
+    :global(body:has([data-page='radio']:not([data-training])) .mini) { margin: 0; padding: 8px 10px; gap: 2px; border-radius: 0; }
+    :global(body:has([data-page='radio']:not([data-training])) .mini .ib) { width: 40px; }
+    :global(body:has([data-page='radio']:not([data-training])) .tabbar) { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); position: fixed; width: 420px; left: 50%; transform: translateX(-50%); bottom: 0; z-index: 30; min-height: 56px; background: var(--surface); border-top: 1px solid var(--border); }
+    :global(body:has([data-page='radio']:not([data-training])) .tabbar a) { display: flex; justify-content: center; align-items: center; color: var(--text-secondary); text-decoration: none; }
+    :global(body:has([data-page='radio']:not([data-training])) .tabbar a.on) { color: var(--link); }
+  }
+  .rd-sv > .rd-dt, .rd-sv-two, .rd-sv-empty { display: none; }
+  [data-page='radio']:not([data-training]) .rd-training { display: none; }
+  [data-training] .rd-feed, [data-training] .rd-vslot, [data-training] .rd-hero, [data-training] .rd-adjbox,
+  [data-training] .rd-off, [data-training] .rd-icons, [data-training] .rd-ctl,
+  [data-training] .rd-stations, [data-training] .rd-train-entry { display: none !important; }
+  .rd-train-head { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+  .rd-train-head h1 { margin: 0; font-size: 1.4rem; }
+  [data-training] .rd-song .rd-dt { display: block; }
+  [data-training] .rd-cur { margin-bottom: 16px; }
+  .rd-stations { margin-top: 20px; }
+  .rd-station-mine { display: flex; align-items: center; gap: 8px; }
+  :global(.rd-station) { flex: 1; width: 100%; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 12px 8px; border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+  :global(.rd-station > span:first-of-type), .rd-train-entry > span:first-child { flex: 1; min-width: 0; }
+  :global(.rd-station b), .rd-train-entry b { display: block; font-size: 15px; font-weight: 600; }
+  :global(.rd-station small), .rd-train-entry small { display: block; font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+  :global(.rd-station i) { flex: none; color: var(--text-secondary); }
+  :global(.rd-station[aria-pressed='true'] b), :global(.rd-station[aria-pressed='true'] i) { color: var(--link); }
+  :global(.rd-selected) { visibility: hidden; color: var(--link); }
+  :global(.rd-station)[aria-pressed='true'] :global(.rd-selected) { visibility: visible; }
+  .rd-nosaved { flex: none; padding: 8px 10px; min-height: 44px; border: 1px solid var(--border); border-radius: 999px; background: none; font: inherit; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+  .rd-nosaved[aria-pressed='true'] { color: var(--link); border-color: var(--link); }
+  .rd-train-entry { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; color: var(--text-primary); text-decoration: none; }
+  .rd-station-songs { padding: 0 8px; }
+
+  .rd-hero { --rw-x: 48px; position: relative; overflow: hidden; isolation: isolate; color: #fff; border-radius: 22px; padding: 22px 20px; margin: 8px 0 16px;
+    background: linear-gradient(135deg, #5b3fd0, #8e5be8 60%, #b57ae6); }
+  .rd-hero h1 { color: #fff; margin: 4px 0; }
+  /* 在放电台时头图不出，只留黑框 + 栏（D-447，同安卓） */
+  [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-hero { display: none; }
+  .rd-hb { position: absolute; right: 22px; top: 50%; translate: 0 -50%; width: 52px; height: 52px; border: 0; border-radius: 50%; background: #fff; color: #5b3fd0; font-size: 1.6rem; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+  .rd-sep { width: 1px; height: 18px; background: var(--border, #ddd); margin: 0 4px; }
+  .rd-kick, .rd-sub { color: rgb(255 255 255 / 0.85); margin: 0; padding-right: 72px; }
+  .rd-hero-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; padding-right: 72px; font-size: .875rem; }
+  .rd-hero-links a { color: inherit; text-decoration: none; border-bottom: 1px solid color-mix(in srgb, currentColor 45%, transparent); }
+  .rd-hero-links a.rd-hero-cta { border-bottom: 0; padding: 5px 12px; border-radius: 999px; font-weight: 600; background: color-mix(in srgb, currentColor 20%, transparent); }
+  /* 定义电台 / 这首歌（JOSHUA 2026-10-11）：小标题 + 一排排小标签，少留白、不写说明 */
+  .rd-adjbox, .rd-song { margin: 12px 0 4px; }
+  /* 收藏电台（D-448）：开着时「想听什么」整块收起，只留收藏 */
+  .rd-adjbox.fav > :not(.rd-sv):not(.rd-of):not(.rd-row1):not(.rd-langs) { display: none; }
+  .rd-adjbox.fav .rd-row1 > :not([data-k="sources"]) { display: none; }
+  .rd-sv { margin-bottom: 12px; }
+  /* D-453 左右两块：一样大；选中淡紫底 + 1.5px 边框，深色换亮紫（深底上 #5b3fd0 只有约 2.7:1） */
+  .rd-sv { --pick: #5b3fd0; }
+  :global(:root[data-theme='dark']) .rd-sv { --pick: #a88bff; }
+  @media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .rd-sv { --pick: #a88bff; } }
+  .rd-sv-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .rd-pb { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: none; color: var(--text-primary); font: inherit; font-size: 0.92rem; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rd-pb span { color: var(--text-secondary); }
+  .rd-pb[aria-pressed='true'] { border: 1.5px solid var(--pick); background: color-mix(in srgb, var(--pick) 18%, transparent); color: var(--pick); font-weight: 600; }
+  .rd-pb[aria-pressed='true'] span { color: var(--pick); }
+  .rd-sv-pls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .rd-sv-pls :global(button) { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 10px; border: 1px solid var(--pick); border-radius: 999px; background: color-mix(in srgb, var(--pick) 18%, transparent); color: var(--pick); font: inherit; font-size: 0.8rem; cursor: pointer; }
+  .rd-sv-empty { margin: 6px 0 0; }
+  .rd-ls-dlg { max-width: min(440px, calc(100vw - 32px)); width: 100%; max-height: min(80vh, 640px); border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text-primary); padding: 16px; }
+  .rd-ls-dlg[open] { display: flex; flex-direction: column; }
+  .rd-ls-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rd-ls-top h3 { margin: 0; font-size: 1.05rem; }
+  .rd-ls-body { overflow-y: auto; margin: 8px 0 12px; }
+  .rd-ls-body :global(.rd-ls-g) { margin: 10px 0 2px; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); }
+  .rd-ls-body :global(.rd-ls-row) { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .rd-ls-body :global(.rd-ls-row span:first-of-type) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rd-ls-body :global(input) { accent-color: var(--pick); width: 18px; height: 18px; }
+  .rd-ls-go { width: 100%; min-height: 44px; background: #5b3fd0; color: #fff; border: 0; }
+  .rd-ls-go:disabled { opacity: 0.5; }
+  .rd-ls-cancel { margin: 8px 0 0; text-align: center; }
+  .rd-sv-list { list-style: none; margin: 6px 0 0; padding: 0; }
+  .rd-sv-list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .rd-sv-list button:hover:not(:disabled) { background: var(--soft, rgb(0 0 0 / 0.04)); }
+  .rd-sv-list button.cur { background: rgb(91 63 208 / 0.10); }
+  .rd-sv-list button.cur b { font-weight: 700; }
+  .rd-sv-list button:disabled { cursor: default; opacity: 0.6; }
+  .rd-sv-i { color: var(--pick); width: 16px; text-align: center; font-size: 0.85rem; }
+  .rd-sv-tx { display: flex; flex-direction: column; min-width: 0; }
+  .rd-sv-tx b { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rd-sv-tx span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rd-sv-all { border: 0; background: none; color: #5b3fd0; font: inherit; font-size: 0.85rem; padding: 6px 8px; cursor: pointer; }
+  .rd-dt { margin: 0 0 6px; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); }
+  .rd-off { text-align: center; padding: 24px; }
+  .rd-cur { display: flex; align-items: center; gap: 8px; padding: 8px 0 0; }
+  /* 光谱色（D-376 补 11）：左边一道光边 + 同色柔光，颜色 = 音乐人在神学光谱上的位置 */
+  /* 光谱色只用光（D-395）：左边原来 4px 实色竖条换成一团竖着的椭圆光，外面一圈淡光 */
+  .rd-cur { position: relative; }
+  .rd-cur.has-lean { box-shadow: 0 8px 28px color-mix(in srgb, var(--lean) 28%, transparent); transition: box-shadow .4s ease; }
+  .rd-cur.has-lean::before { content: ''; position: absolute; left: -8px; top: 12%; bottom: 12%; width: 22px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(ellipse at center, color-mix(in srgb, var(--lean) 70%, transparent), transparent 70%); filter: blur(3px); }
+  .rd-vslot { display: none; position: sticky; top: 0; z-index: 1; margin-bottom: 12px; border-radius: 0 0 34px 34px; overflow: hidden; }
+  [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-vslot { display: block; }
+  :global(html.yt-on) .rd-vslot { padding-top: var(--yt-h, 0px); }
+  /* 电台页视频槽里：视频框自己那行（出处 / 收起 / 1:1 / 全屏）让给下面的紫色极简行（D-394） */
+  :global(html.yt-slot:has([data-page='radio']:not([data-training])) .ytbox-h) { display: none; }
+  /* 黑框下面那一栏（D-447，同安卓 HeroBar）：「我的电台」17 半粗 + 一行小字，右边只有 1:1 图标；放视频时紫底上叠一层黑→透明 */
+  .rd-bar { display: flex; align-items: center; gap: 4px; padding: 10px 12px 12px 20px; color: #fff; min-height: 64px; box-sizing: border-box; }
+  :global(html.yt-on) .rd-vslot { background: #6c4bd4; }
+  :global(html.yt-on) .rd-bar { background: linear-gradient(#000, rgb(0 0 0 / 0)); }
+  .rd-bt { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+  .rd-bt b { font-size: 17px; font-weight: 600; line-height: 1.3; }
+  .rd-bw { max-width: 100%; border: 0; background: none; padding: 0; margin-top: 2px; font: inherit; font-size: 12px; color: rgb(255 255 255 / 0.75); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .rd-bw:disabled { cursor: default; color: rgb(255 255 255 / 0.75); }
+  .rd-bar:has(.rd-ytl:not([hidden])) .rd-bt { display: none; }
+  /* 1:1 图标：宽屏时画一个方框（点了变正方形），正方形时画一个 16:9 框 */
+  .rd-sqb { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: #fff; cursor: pointer; display: grid; place-items: center; }
+  .rd-sqb i { width: 15px; height: 15px; border: 1.8px solid currentColor; border-radius: 3px; }
+  .rd-sqb.sq i { width: 19px; height: 11px; }
+  .rd-sqb:hover { background: rgb(255 255 255 / 0.12); }
+  .rd-bar .rd-fs, .rd-bar .rd-tvcast { display: none; } /* 只在右边那列（非训练页）出现 */
+  .rd-tvcast { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 16px; line-height: 1; border: 0; background: none; cursor: pointer; }
+  .rd-tvcast .rd-ratio-label { font-size: 10px; }
+  /* 白圈背后的光谱色光（D-391）：径向渐变 45% 淡到透明，换歌颜色渐变过去 */
+  .rd-lglow { position: absolute; z-index: -1; right: calc(22px + 26px - 56px); top: 50%; width: 112px; height: 112px; translate: 0 -50%; border-radius: 50%; opacity: 0; transition: opacity .6s ease, background .6s ease; pointer-events: none; }
+  .rd-hero.has-lean .rd-lglow { opacity: 1; background: radial-gradient(circle, color-mix(in srgb, var(--lean) 45%, transparent), transparent 70%); }
+  /* 放音频的黑框（D-410）：大小和视频框一样（16:9 / 1:1），放视频时让给视频框 */
+  :global(html.yt-on) .rd-afr { display: none; }
+  .rd-afv { aspect-ratio: 16 / 9; }
+  .rd-afr.sq .rd-afv { aspect-ratio: 1; }
+  /* 带时间轴歌词（D-414，样式 D-415 同安卓）：墨蓝底、宋体 Regular 三层渐隐、整组缓动平移；不能手动滑。行是脚本建的，样式要 :global */
+  /* 音频时框 + 下面那行一整块底（D-416，同安卓 audioStageBackground）：墨蓝→品牌紫一条竖向渐变 + 右下一团淡紫光，不画分割线 */
+  .rd-vslot { background: radial-gradient(circle 220px at 88% 80%, rgb(195 105 255 / 0.22), transparent),
+    linear-gradient(#000 0%, #111027 35%, #1a1235 55%, #29194d 70%, #432579 84%, #5832a7 94%, #6c4bd4 100%); }
+  .rd-afv { position: relative; overflow: hidden; --rd-in: 420ms; }
+  /* 切歌：旧的 160ms 淡出，新的从下方轻移淡入（--rd-in：第一次 420ms，之后 260ms） */
+  .rd-afv.out .rd-lrc, .rd-afv.out .rd-stage { opacity: 0; transition: opacity 160ms ease-out; }
+  .rd-lrc { position: absolute; inset: 0; overflow: hidden; pointer-events: none; transition: opacity 0.5s ease; }
+  .rd-lrc.gone { opacity: 0; }
+  .rd-lrc :global(.rd-lrc-in) { padding: 0 12px; text-align: center; font-family: var(--font-sans, system-ui, sans-serif); font-weight: 600;
+    transition: transform 360ms cubic-bezier(0.22, 0.61, 0.36, 1); animation: rd-lrc-in var(--rd-in) cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+  .rd-lrc :global(.rd-lrc-in p) { margin: 0; padding: 2px 0; font-size: 14px; line-height: 22px; color: #aaa2c1; opacity: 0; letter-spacing: 0.05px;
+    transition: opacity 300ms ease, font-size 280ms ease, line-height 280ms ease, color 300ms ease;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .rd-lrc :global(.rd-lrc-in p.has-tr) { -webkit-line-clamp: 4; }
+  .rd-lrc :global(.rd-lrc-in p .tr) { display: block; font-size: 0.72em; line-height: 1.4; color: #aaa2c1; letter-spacing: 0.15px; }
+  .rd-lrc :global(.rd-lrc-in p.d2) { opacity: 0.48; }
+  .rd-lrc :global(.rd-lrc-in p.d1) { font-size: 17px; line-height: 26px; color: #d8d1e8; opacity: 0.82; letter-spacing: 0.05px; }
+  .rd-lrc :global(.rd-lrc-in p.d0) { font-size: 24px; line-height: 36px; color: #fbf8ff; opacity: 1; letter-spacing: 0.15px; }
+  .rd-lrc :global(.rd-lrc-in p.en.d0) { letter-spacing: 0.1px; }
+  .rd-lrc.dim :global(.rd-lrc-in p.d0) { opacity: 0.45; }
+  @keyframes rd-lrc-in { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+  /* 没时间轴：静态诗句 / 封面 + 歌名（D-416），不滚动；黑框歌词 D-449 起宋体改黑体 600（同 App） */
+  .rd-stage { position: absolute; inset: 0; padding: 0 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    font-family: var(--font-sans, system-ui, sans-serif); font-weight: 600; animation: rd-lrc-in var(--rd-in) cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+  .rd-stage[hidden] { display: none; }
+  .rd-stage :global(p) { margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .rd-stage :global(.rd-rule) { width: 24px; height: 1px; background: rgb(108 75 212 / 0.75); margin-bottom: 14px; }
+  /* 两行一组（D-419）：第一行 24、第二行 21，换组旧的淡出、新的从下方轻移淡入 */
+  .rd-ex :global(.rd-exc) { animation: rd-lrc-in 420ms cubic-bezier(0.22, 0.61, 0.36, 1) both; transition: opacity 320ms ease-out; }
+  .rd-ex :global(.rd-exc.out) { opacity: 0; }
+  .rd-ex :global(p.m) { font-size: 24px; line-height: 36px; letter-spacing: 0.15px; color: #fbf8ff; }
+  .rd-ex :global(p.s) { font-size: 21px; line-height: 32px; letter-spacing: 0.15px; color: #d8d1e8; }
+  .rd-ex :global(p.en) { letter-spacing: 0.1px; }
+  .rd-id :global(.rd-id-cv) { width: 64px; height: 64px; border-radius: 10px; overflow: hidden; flex: none; }
+  .rd-id :global(p.m) { font-size: 21px; line-height: 30px; letter-spacing: 0.15px; color: #fbf8ff; margin-top: 12px; }
+  .rd-id :global(p.a) { font: 13px/1.4 var(--font-sans, system-ui, sans-serif); color: #b8b0c9; margin-top: 4px; }
+  /* YouTube 歌词带（D-421）：顶替栏里「我的电台」那块（D-440），高 52；黑体加粗（D-439/D-442，同 App），换句 160ms 淡出 / 淡入 */
+  .rd-ytl { flex: 1; min-width: 0; height: 52px; padding: 0 4px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    font-family: var(--font-sans, system-ui, sans-serif); font-weight: 600; transition: opacity 160ms ease; }
+  .rd-ytl[hidden] { display: none; }
+  .rd-ytl.out { opacity: 0; }
+  .rd-ytl p { margin: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rd-ytl .m { font-size: 19px; line-height: 26px; letter-spacing: 0.1px; color: #fbf8ff; }
+  .rd-ytl .tr { font-size: 18px; line-height: 24px; letter-spacing: 0.15px; color: #d8d1e8; }
+  .rd-ytl .tr:empty { display: none; }
+  @media (min-width: 701px) { .rd-afr.sq { width: min(100%, 45vh); margin: 0 auto; } }
+  @media (max-width: 640px) {
+    .rd-vslot { margin: 0 -16px 12px; }
+    :global(main:has([data-page='radio']:not([data-training]) .rd-on:not([hidden]))) { padding-top: 0; }
+  }
+  /* 当前这首（D-447，同安卓）：整块可点（打开正在播放），宋体 26 半粗最多两行，音乐人 + 神学评分浅紫胶囊 */
+  .rd-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; border: 0; background: none; padding: 6px 4px 6px 8px; border-radius: 16px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .rd-info:hover { background: rgb(127 127 127 / 0.08); }
+  .rd-kick2 { color: #5b3fd0; font-weight: 500; }
+  .rd-t { font-size: 26px; line-height: 1.3; font-weight: 600; color: var(--text-primary); margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .rd-ar { display: flex; align-items: center; gap: 8px; max-width: 100%; margin-top: 4px; }
+  .rd-a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .rd-th { flex: none; white-space: nowrap; font-weight: 600; color: #5436b5; background: rgb(91 63 208 / 0.12); border-radius: 999px; padding: 3px 8px; }
+  .rd-th[hidden] { display: none; }
+  /* 遥控电视一行（D-447，同安卓 TvRemoteEntry） */
+  .rd-tv { display: flex; align-items: center; gap: 8px; padding: 14px 0; color: #5b3fd0; font-weight: 500; text-decoration: none; }
+  .rd-tv span:first-of-type { flex: 1; }
+  .rd-tv-g { color: var(--text-secondary); font-size: 1.1rem; }
+  /* 「这首歌」下面收藏 / 选入歌单两个描边按钮（D-447，同安卓 RadioSongBlock） */
+  .rd-acts { display: flex; gap: 10px; padding: 8px 0; }
+  .rd-ab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--border, #ddd); background: none; border-radius: 999px; padding: 9px 12px; font: inherit; color: #5b3fd0; cursor: pointer; }
+  .rd-rev-s { display: inline-flex; align-items: center; gap: 6px; }
+  .rd-ctl { display: flex; align-items: center; gap: 8px; }
+  .rd-slp { position: relative; }
+  .rd-sl-b { width: auto; min-width: 40px; gap: 4px; font-size: 1.15rem; color: var(--text-secondary); }
+  .rd-sl-b.on { color: var(--accent, #5b3fd0); }
+  .rd-sl-left { font-variant-numeric: tabular-nums; font-size: 0.85rem; }
+  .rd-sl-menu { position: absolute; right: 0; top: 100%; z-index: 5; display: flex; flex-direction: column; min-width: 150px; padding: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+  .rd-sl-menu[hidden] { display: none; }
+  .rd-sl-h { padding: 4px 10px; }
+  .rd-sl-menu button { border: 0; background: none; font: inherit; color: inherit; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .rd-sl-menu button:hover { background: rgb(127 127 127 / 0.12); }
+  .rd-sl-off { color: #d33 !important; }
+  .rd-this { margin-top: 16px; }
+  .rd-this summary { cursor: pointer; padding: 10px 0; display: flex; align-items: center; gap: 8px; }
+  .rd-rev summary { color: var(--text-secondary); font-size: .875rem; }   /* 神学评鉴弱化：一行灰字，默认收起 */
+  .rd-rev-h { flex: 1; }
+  .rd-ly summary { font-weight: 600; }
+  .rd-ly-t { white-space: pre-line; line-height: 1.8; margin: 0 0 8px; }
+  .rd-icons { display: flex; margin: 4px 0 6px; }
+  .rd-icons > * { flex: 1; display: flex; justify-content: center; }
+  .rd-ic { border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 1.4rem; line-height: 1; padding: 10px; cursor: pointer; border-radius: 10px; }
+  .rd-ic[hidden] { display: none; }
+  .rd-ic[aria-pressed='true'] { color: var(--accent, #5b3fd0); }
+  .rd-icm { position: relative; }
+  .rd-more-m { right: 0; left: auto; }
+  .rd-rev-b { line-height: 1.6; }
+  .rd-rev-more { display: inline-block; margin-top: 8px; }
+  .rd-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  /* 小标签放不下自动换行（JOSHUA 2026-10-11） */
+  .rd-filt, .rd-mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; }
+  .rd-filt .rd-chips, .rd-mrow .rd-chips { display: contents; }
+  .rd-langs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .rd-lean { align-items: center; }
+  /* 光谱色（D-376 补 4）：选中不填实色，只用光谱色描边 + 很淡的同色底 + 同色字（D-447，同安卓） */
+  .rd-filt.rd-lean .rd-chips button { color: var(--text-primary); }
+  .rd-lean [data-v='cha'][aria-pressed='true'] { --lc: #E57633; }
+  .rd-lean [data-v='con'][aria-pressed='true'] { --lc: #0F4C5C; }
+  .rd-lean [data-v='mid'][aria-pressed='true'] { --lc: #B7C99A; }  /* 光谱线正中（同 Spectrum.color(50)） */
+  /* 团队光谱色带：三段连成一条，选中满色、没选淡色（同安卓 / iOS，色值 = 光谱线 100→67 / 67→33 / 33→0） */
+  .rd-bar { gap: 0 !important; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; flex-wrap: nowrap; }
+  .rd-filt.rd-lean .rd-bar button { border: 0; border-radius: 0; margin: 0; color: var(--text-primary); position: relative; isolation: isolate; background: none; }
+  .rd-bar button::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0.28; }
+  .rd-bar [data-v='cha']::before { background: linear-gradient(90deg, #E57633, #E0B977); }
+  .rd-bar [data-v='mid']::before { background: linear-gradient(90deg, #E0B977, #5A958F); }
+  .rd-bar [data-v='con']::before { background: linear-gradient(90deg, #5A958F, #0F4C5C); }
+  .rd-filt.rd-lean .rd-bar button[aria-pressed='true'] { background: none; border: 0; color: #fff; font-weight: 600; }
+  .rd-filt.rd-lean .rd-bar [data-v='mid'][aria-pressed='true'] { color: #223322; }
+  .rd-bar button[aria-pressed='true']::before { opacity: 1; }
+  .rd-lean [data-v='none'][aria-pressed='true'] { --lc: var(--text-secondary); }
+  .rd-lean .rd-chips button[aria-pressed='true'] { background: color-mix(in srgb, var(--lc) 10%, transparent); border: 1.5px solid var(--lc); color: var(--lc); font-weight: 600; }
+  .rd-lk { font-size: 0.8rem; color: var(--text-secondary); text-decoration: none; padding: 6px; }
+  .rd-row1::-webkit-scrollbar, .rd-langs::-webkit-scrollbar { display: none; }
+  .rd-row1 button, .rd-row1 .rd-sep, .rd-langs button { flex: none; }
+  .rd-rl { font-size: 0.8rem; color: var(--text-secondary); }
+  .rd-adm { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-secondary); }
+  .rd-whatrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rd-whatrow .rd-what { margin-bottom: 6px; }
+  .rd-theo { align-items: center; }
+  .rd-adm[hidden], .rd-cnt[hidden], .rd-none[hidden] { display: none; }
+  .rd-cnt { margin: 0; font-size: 0.8rem; font-weight: 500; color: #5436b5; }
+  .rd-n2 { opacity: 0.7; }
+  .rd-untag { align-self: center; font-size: 12px; color: var(--text-tertiary); padding: 0 2px; }
+  .rd-filt .rd-chips button, .rd-mrow .rd-chips button, .rd-mt, .rd-song :global(.srcf button) { white-space: nowrap; padding: 3px 10px; font-size: 0.85rem; color: var(--text-secondary); }
+  .rd-chips button { border: 1px solid var(--border, #ddd); background: none; color: inherit; border-radius: 999px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  .rd-chips button[aria-pressed='true'] { border-color: #5b3fd0; background: rgb(91 63 208 / 0.12); color: #5b3fd0; font-weight: 600; }
+  .rd-mt { border: 1px solid var(--border, #ddd); background: none; border-radius: 999px; font: inherit; cursor: pointer; text-decoration: none; }
+  .rd-mt.hint, a.rd-mt { color: #5b3fd0; }
+  .rd-mt:disabled { opacity: 0.5; cursor: default; }
+  /* 这首歌：歌曲页取来的节奏 / 风格 / 声音卡去掉外框、标题状态和说明，只留标签；风格 / 声音前面一个灰色小字 */
+  .rd-song { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .rd-song .rd-dt { flex-basis: 100%; }
+  .rd-tempo { display: contents; }
+  .rd-song :global(.card) { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; }
+  .rd-song :global(.tempo) { display: contents; }
+  .rd-song :global(.tempo h2), .rd-song :global(.tempo-tip), .rd-song :global(.tv-tip), .rd-song :global(.tv-st), .rd-song :global(.tagv h2 .small) { display: none; }
+  .rd-song :global(.tagv) { flex-basis: 100%; display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; }
+  .rd-song :global(.tagv > p) { grid-column: 1 / -1; margin: 4px 0 0; } /* 「大家一起维护」那段（D-382）占整行，别挤进标题列把标签列压窄 */
+  .rd-song :global(.tagv h2) { margin: 0; font-size: 0.8rem; font-weight: 400; color: var(--text-secondary); }
+  .rd-song :global(.srcf) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+  .rd-song :global(.srcf button) { border: 1px solid var(--border, #ddd); background: none; border-radius: 999px; font: inherit; cursor: pointer; }
+  .rd-song :global(.srcf button[aria-pressed='true']) { border-color: #5b3fd0; background: rgb(91 63 208 / 0.12); color: #5b3fd0; font-weight: 600; }
+  /* 听别人的电台 / 套用提示（D-445） */
+  .rd-of { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; background: var(--surface-soft); }
+  .rd-of span { flex: 1; }
+  .rd-of button { border: 0; background: none; color: var(--link); font-weight: 600; cursor: pointer; padding: 0; }
+  /* 沉浸电台：媒体、歌名和动作都在同一屏，底部只保留 App 导航。 */
+  .rd-preferences { width: min(420px, calc(100vw - 24px)); max-height: 85dvh; padding: 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text-primary); }
+  .rd-preferences > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .rd-side-song { display: none; }
+  .rd-preferences.has-song .rd-side-song { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px 0 12px; }
+  .rd-side-song b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rd-preferences > header button { min-height: 44px; border: 0; background: none; color: var(--link); font: inherit; }
+  .rd-pref-tools { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+  .rd-pref-tools .rd-sqb { color: var(--text-primary); width: auto; min-width: 44px; font: inherit; }
+  [data-page='radio']:not([data-training]) { --radio-stage-h: calc(100dvh - 56px - env(safe-area-inset-bottom, 0px)); }
+  :global(html:has([data-page='radio']:not([data-training]))),
+  :global(body:has([data-page='radio']:not([data-training]))) { background: #000; }
+  :global(body:has([data-page='radio']:not([data-training])) .top),
+  :global(body:has([data-page='radio']:not([data-training])) .foot) { display: none !important; }
+  :global(body:has(.rd-live) main) { padding: 0 !important; min-height: 0 !important; }
+  :global(body:has(.rd-live)), :global(html.has-player:has(.rd-live) body) { padding-bottom: 0 !important; }
+  :global(body:has(.rd-live) .pl .mini) { display: none !important; }
+  :global(body:has(.rd-live) .tabbar) { background: #000 !important; border-top: 0; }
+  .rd-live { padding: 0; width: min(100%, 420px); min-width: 0; margin-inline: auto; }
+  :global(body:has(.rd-live) .tabbar) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(100%, 420px); left: 50%; right: auto; transform: translateX(-50%); }
+  :global(html:has(.rd-live)) { --radio-video-h: max(80px, calc(100dvh - 56px - env(safe-area-inset-bottom, 0px) - clamp(180px, 36dvh, 288px))); }
+  :global(html:has(.rd-live.rd-lyrics-hidden)) { --radio-video-h: max(80px, calc(100dvh - 56px - env(safe-area-inset-bottom, 0px) - 120px)); }
+  .rd-lyrics-toggle { min-height: 44px; text-align: left; }
+  .rd-live.rd-lyrics-hidden .rd-ytl, .rd-live.rd-lyrics-hidden .rd-lrc, .rd-live.rd-lyrics-hidden .rd-stage { display: none !important; }
+  .rd-live .rd-feed, .rd-live .rd-feed.portrait { width: 100% !important; height: var(--radio-stage-h); min-height: 0 !important; margin: 0 !important; overflow: hidden; background: #000; }
+  .rd-live .rd-feed .rd-vslot { height: 100%; padding-top: 0 !important; margin: 0; background: #000; border-radius: 0; }
+  .rd-motion-bg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  :global(html.yt-on) .rd-motion-bg { display: none; }
+  .rd-live .rd-afr, .rd-live .rd-afr.sq, .rd-live .rd-afr.portrait, .rd-live .rd-afv { width: 100%; height: 100%; aspect-ratio: auto; }
+  .rd-live .rd-afr.sq, .rd-live .rd-afr.portrait { position: absolute; top: 50%; transform: translateY(-50%); height: auto; }
+  .rd-live .rd-afr.sq .rd-afv { height: auto; aspect-ratio: 1; }
+  .rd-live .rd-afr.portrait .rd-afv { height: auto; aspect-ratio: 9 / 16; max-height: var(--radio-stage-h); }
+  .rd-live .rd-vslot > .rd-bar { display: none; }
+  .rd-live .rd-swipe { display: block; position: absolute; inset: 0; height: 100% !important; z-index: 46; }
+  .rd-live .rd-rail { top: 8px; bottom: 104px; right: 8px; gap: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .rd-live .rd-rail .rd-icons { gap: 8px; flex: none; }
+  .rd-live .rd-rail > button { flex: none; }
+  .rd-live .rd-more-m { position: fixed; right: max(72px, calc((100vw - 420px) / 2 + 72px)); top: max(8px, calc(50dvh - 70px)); z-index: 60; }
+  .rd-live .rd-rail .rd-ic, .rd-live .rd-rail .rd-sqb { width: 48px; height: 56px; min-height: 56px; padding: 6px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 24px; line-height: 1; }
+  .rd-live .rd-rail :global(i), .rd-live .rd-rail :global(svg) { width: 24px; height: 24px; flex: none; }
+  .rd-live .rd-rail :global(.rd-ratio-label) { font-size: 11px; line-height: 14px; }
+  .rd-live .rd-cur { position: absolute; z-index: 47; bottom: 24px; left: 16px; right: 72px; padding: 0; background: none; box-shadow: none !important; }
+  .rd-live .rd-cur::before { display: none; }
+  .rd-live .rd-info { padding: 0; border-radius: 0; color: #fff; }
+  .rd-live .rd-info:hover { background: none; }
+  .rd-live .rd-kick2, .rd-live .rd-th { display: none; }
+  .rd-live .rd-t { color: #fff; font-family: var(--font-sans, system-ui, sans-serif); font-size: 21px; }
+  .rd-live .rd-a { color: #d8d1e8; }
+  .rd-live .rd-on, .rd-live > .rd-training { display: none !important; }
+  .rd-live .rd-lrc { right: 0; }
+  .rd-live .rd-stage { padding-inline: 20px; }
+  /* 视频下方预留歌词区；下半部继续留给歌名、操作和进度条。 */
+  .rd-live .rd-ytl { position: absolute; left: 20px; right: 20px; top: var(--radio-video-h); height: 108px; padding: 8px 0; box-sizing: border-box; z-index: 46; text-align: center; pointer-events: none; }
+  .rd-live .rd-ytl .m, .rd-live .rd-ytl .tr { white-space: normal; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  :global(html.yt-slot:not(.yt-full):not(.tv):has(.rd-live) .ytbox) { height: var(--radio-video-h); border-radius: 0; box-shadow: none; background: #000; }
+  :global(html.yt-slot:not(.yt-full):not(.tv):has(.rd-live) .ytbox .ytbox-v) { width: 100%; height: 100%; aspect-ratio: auto; flex: 1; }
+  :global(html.yt-slot:not(.yt-full):not(.tv):has(.rd-live) .ytbox .ytbox-v iframe) { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: none; }
+  :global(html.yt-slot:not(.yt-full):not(.tv):has(.rd-live) .ytbox.portrait .ytbox-v iframe) { left: 50%; width: calc(var(--radio-video-h) * 16 / 9); min-width: 100%; transform: translateX(-50%); }
+  :global(html.yt-slot:not(.yt-full):not(.tv):has(.rd-live) .ytbox) { justify-content: center; }
+  :global(html.yt-slot:not(.yt-full):not(.tv):has(.rd-live) .ytbox.sq .ytbox-v) { height: auto; max-height: 100%; aspect-ratio: 1; flex: none; }
+  :global(html.yt-slot:not(.yt-full):not(.tv):has(.rd-live) .ytbox.sq .ytbox-v iframe) { left: -38.89%; width: 177.78%; height: 100%; transform: none; }
+  @media (min-width: 641px) { .rd-live { width: 420px; } }
+  .rd-repeat[aria-pressed='true'] { color: var(--link) !important; }
+  .rd-live .rd-rail .rd-like[aria-pressed='true'] { color: #ff405f; }
+  .rd-live .rd-swipe { touch-action: manipulation; }
+  .rd-live .rd-lrc :global(.rd-lrc-in p.d0) { font-weight: 800; }
+  .rd-live .rd-lrc :global(.rd-lrc-in p.d2) { font-size: 18px; line-height: 28px; opacity: .6; }
+  .rd-live .rd-lrc :global(.rd-lrc-in p.d3) { font-size: 17px; line-height: 27px; opacity: .4; }
+  .rd-live .rd-lrc :global(.rd-lrc-in p.d4) { font-size: 16px; line-height: 26px; opacity: .23; }
+  .rd-live .rd-ex :global(p.m), .rd-live .rd-ex :global(p.s) { font-weight: 800; }
+  .rd-live .rd-ex :global(p.context) { font-size: 18px; line-height: 29px; margin: 8px 0; font-weight: 500; color: #b8b0c9; }
+  .rd-live .rd-ytl .m { font-weight: 800; }
+  /* 全屏时字幕由 FullLayer 画，这里的歌词带藏起来 */
+  :global(html.yt-full) .rd-ytl { display: none !important; }
+  :global(body:has(.rd-live) .pl::before) { display: none !important; }
+  :global(body:has(.rd-live) .tabbar) { box-shadow: none !important; }
+  :global(.rd-progress) { display: none; }
+  :global(.rd-live .rd-progress) { display: block; position: absolute; z-index: 48; left: 0; right: 0; bottom: 0; height: 32px; --progress: 0%; }
+  :global(.rd-progress input) { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 32px; margin: 0; padding: 0 8px; border: 0; background: transparent; touch-action: none; cursor: pointer; }
+  :global(.rd-progress input::-webkit-slider-runnable-track) { height: 3px; background: linear-gradient(to right, #fff var(--progress), rgb(255 255 255 / .3) var(--progress)); border-radius: 2px; }
+  :global(.rd-progress input::-webkit-slider-thumb) { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6.5px; border: 0; border-radius: 50%; background: #fff; }
+  :global(.rd-progress input::-moz-range-track) { height: 3px; background: rgb(255 255 255 / .3); }
+  :global(.rd-progress input::-moz-range-progress) { height: 3px; background: #fff; }
+  :global(.rd-progress input::-moz-range-thumb) { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; }
+  :global(.rd-progress output) { position: absolute; bottom: 32px; left: 12px; color: #fff; font-size: 14px; pointer-events: none; }
+  .rd-comments { width: min(420px, 100vw); max-height: 80dvh; margin: auto auto 0; padding: 18px; border: 1px solid var(--border); border-radius: 18px 18px 0 0; background: var(--surface); color: var(--text-primary); }
+  .rd-comments > header { display: flex; align-items: center; justify-content: space-between; }
+  .rd-comments > header button { min-height: 44px; border: 0; background: none; color: var(--link); font: inherit; }
+  .rd-comments-list { max-height: 35dvh; overflow-y: auto; margin-block: 12px; }
+  .rd-comments-list :global(article) { padding-block: 12px; border-bottom: 1px solid var(--border); }
+  .rd-comments-list :global(p) { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rd-comments textarea { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 16px; color: inherit; background: var(--surface); }
+  .rd-comments form > button { margin-top: 8px; }
+  .rd-comments-error { color: var(--danger, #c0392b); }
+</style>

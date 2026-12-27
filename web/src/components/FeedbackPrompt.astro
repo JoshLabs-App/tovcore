@@ -1,0 +1,16 @@
+---
+import T from './T.astro';
+---
+<a class="feedback-prompt" href="/feedback">
+  <span><strong><T zh="反馈与建议" en="Feedback & suggestions" /></strong><span class="feedback-purpose"><T zh="帮助我们把软件做得更好" en="Help us make the app better" /></span><span class="feedback-reward"><T zh="提交反馈，贡献分 +1" en="Submit feedback, earn +1 contribution point" /></span></span>
+  <span class="feedback-action"><T zh="说说你的想法" en="Share your thoughts" /><span aria-hidden="true"> ›</span></span>
+</a>
+<style>
+.feedback-prompt { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:8px 0 20px; padding:18px; border:1px solid var(--link); border-radius:16px; background:color-mix(in srgb,var(--link) 8%,var(--surface)); color:var(--text-primary); text-decoration:none; }
+.feedback-prompt strong { display:block; font-size:1.1rem; }
+.feedback-purpose { display:block; margin-top:5px; color:var(--text-secondary); font-size:.9rem; }
+.feedback-reward { display:block; margin-top:6px; color:var(--link); font-weight:600; font-size:.9rem; }
+.feedback-action { color:var(--link); font-weight:600; flex-shrink:0; }
+.feedback-prompt:focus-visible { outline:2px solid var(--link); outline-offset:3px; }
+@media(max-width:420px) { .feedback-prompt { align-items:flex-start; flex-direction:column; gap:10px; } }
+</style>

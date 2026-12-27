@@ -1,0 +1,310 @@
+---
+// 选歌 /pick（D-302，同安卓 ui/Pick.kt）：标题 → 搜索框（歌名、音乐人，或经文如「罗马书 8」）→ 我的选歌单 → 主题一行 → 场景一行 → 评分排行四档 → 全部播放 → 歌。
+// 页面是静态外壳，数据在 /pick-data.json（只收已评鉴的歌）；选歌单就是名字叫「选歌单 M/d」的歌单（存在 scripts/store.ts，登录后跟着同步、有歌就自动公开）。
+// 跟安卓的差别：选歌行不放一句评语（几千首的评语太大）；分数用紫色「★ 9.2」小标签（D-300）。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+import PickSwitch from '../components/PickSwitch.astro';
+import ImportSongsPanel from '../components/ImportSongsPanel.astro';
+import { ia } from '../lib/i18n';
+import { TIERS } from '../lib/tier';
+---
+<Base title="选歌" titleEn="Pick songs" description="唱到 - 基督教诗歌选歌：挑歌先看神学评鉴，按主题、场景、评分排行找歌，选好的歌单分享给大家。">
+  <div data-page="pick" class="wrap">
+    <PickSwitch on="pick" />
+    <h1><T zh="选歌" en="Pick songs" /></h1>
+    <p class="muted pk-sub"><T zh="挑歌先看评鉴，选好的歌单分享给大家" en="Reviews first — share your setlist with everyone" /></p>
+    <div class="pk-top-row">
+      <input class="pk-q" type="search" autocomplete="off" {...ia('placeholder', '歌名、音乐人、经文如 罗马书 8，或直接贴 YouTube/音频链接', 'Song, artist, Romans 8, or paste a YouTube/audio link')} {...ia('aria-label', '搜索', 'Search')} />
+      <button type="button" class="btn btn--primary pk-imp-btn" data-open-import><T zh="＋ 粘贴链接加歌" en="+ Paste Links" /></button>
+    </div>
+
+    <ImportSongsPanel mode="pick" />
+
+    <section class="pk-search" hidden>
+      <p class="small muted pk-label"></p>
+      <ul class="pk-list pk-sres"></ul>
+      <div class="pk-none" hidden>
+        <p class="muted"><T zh="没找到。可以直接贴链接或上传音频加入选歌单，也可以提交给我们收录。" en="Nothing found. Paste a link or upload audio to add it to your setlist right away, or submit the song to our catalog." /></p>
+        <div class="pk-none-acts">
+          <button type="button" class="btn btn--primary sm" data-open-import><T zh="自己加进选歌单（贴链接 / 传音频）" en="Add to my setlist (link / audio)" /></button>
+          <a class="btn sm" href="/submit"><T zh="提交诗歌" en="Submit a song" /></a>
+        </div>
+      </div>
+    </section>
+
+    <div class="pk-main">
+      <section class="pk-sets"></section>
+      <div class="pk-chips pk-topics" role="group" {...ia('aria-label', '主题', 'Topic')}></div>
+      <div class="pk-chips pk-scenes" role="group" {...ia('aria-label', '场景', 'Occasion')}></div>
+      <h2 class="pk-h"><T zh="评分排行" en="Ranking" /></h2>
+      <div class="pk-chips pk-tiers" role="group" {...ia('aria-label', '评分排行', 'Ranking')}></div>
+      <div class="pa pk-pa"><button type="button" class="btn btn--primary sm" data-pk-play><i class="i-play" aria-hidden="true"></i> <T zh="全部播放" en="Play all" /></button><button type="button" class="btn btn--ghost sm" data-pk-shuffle><T zh="随机播放" en="Shuffle" /></button></div>
+      <ul class="pk-list pk-rows"></ul>
+      <p class="muted pk-empty" hidden><T zh="这一档还没有歌。更多歌正在评鉴，评完会出现在这里。" en="Nothing in this tier yet — more songs are being reviewed." /></p>
+      <p class="small pk-more" hidden></p>
+    </div>
+  </div>
+  <script type="application/json" id="pk-tiers" set:html={JSON.stringify(TIERS)}></script>
+</Base>
+
+<script>
+  import { t, h, lang } from '../scripts/i18n';
+  import { onPage } from '../scripts/page';
+  import { words, score, folded } from '../scripts/fuzzy';
+  import { playlists, createPlaylist, toggleInPlaylist, updatePlaylist, deletePlaylist, toast, songIndex, plName, type Playlist } from '../scripts/store';
+  import { listCommunitySongs, getCachedCommunitySong, communitySongToExtTrack } from '../scripts/community-songs';
+  import { isCommunitySongId } from '../lib/ext-tracks';
+  import * as P from '../scripts/player';
+  import { theoPill } from '../lib/icons';
+  import { tierOf } from '../lib/tier';
+  import { parseImportInput } from '../lib/ext-tracks';
+  import { openTvCast } from '../scripts/tv-cast';
+  import { hasPrivateUploadedAudio } from '../lib/ext-tracks';
+  import { cleanupUnusedUploadedAudio, uploadedAudioUrlsInPlaylist } from '../scripts/user-audio-cleanup';
+
+  type Row = [string, string, string, number, string, string, 0 | 1, 'zh' | 'en'];
+  type Data = { topics: [string, string][]; scenes: [string, string, string, number][]; books: [string, string, string, number][]; rows: Row[] };
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  let dataP: Promise<Data> | null = null;
+  const data = (): Promise<Data> => (dataP ??= fetch('/pick-data.json').then((r) => r.json() as Promise<Data>));
+
+  // 选歌单：名字「选歌单 M/d」（D-186），当前这张记在本机
+  const SET_NAME = /^(?:选歌单|選歌單|小组歌单|小組歌單|主日|Set|Group Set) (\d{1,2})\/(\d{1,2})/;
+  const CUR_KEY = 'tovcore:pick-current';
+  const setDate = (name: string) => {
+    const m = SET_NAME.exec(name); if (!m) return null;
+    const now = new Date(), d = new Date(now.getFullYear(), +m[1] - 1, +m[2]);
+    if (d.getTime() > now.getTime() + 40 * 864e5) d.setFullYear(d.getFullYear() - 1);
+    return d;
+  };
+  const setlists = () => playlists().filter((p) => SET_NAME.test(p.name) || p.plan?.kind === 'set').sort((a, b) => b.updated - a.updated);
+  const getCur = (): Playlist | undefined => { let id = ''; try { id = localStorage.getItem(CUR_KEY) ?? ''; } catch { /* 无痕模式 */ } const l = setlists(); return l.find((p) => p.id === id) ?? l[0]; };
+  const setCur = (p: Playlist) => { try { localStorage.setItem(CUR_KEY, p.id); } catch { /* 无痕模式 */ } };
+  function newSetlist(songs: string[] = [], sourcePlan?: Playlist['plan']) {
+    // 新建的选歌单不再带日期（JOSHUA 2026-10-25「歌单不要写日期，没必要」，同 App）：就叫「选歌单」，靠 plan.kind = set 认；旧名带日期的照旧认得
+    const base = t('选歌单', 'Setlist');
+    const names = new Set(playlists().map((p) => p.name));
+    let n = 1; while (names.has(n === 1 ? base : `${base} · ${n}`)) n++;
+    const plan: Playlist['plan'] = {
+      theme: '',
+      text: '',
+      slots: {},
+      kind: 'set',
+      ...(sourcePlan?.videos ? { videos: { ...sourcePlan.videos } } : {}),
+      ...(sourcePlan?.ext ? { ext: structuredClone(sourcePlan.ext) } : {}),
+    };
+    const p = createPlaylist(n === 1 ? base : `${base} · ${n}`, songs, plan);
+    setCur(p);
+    return p;
+  }
+  // 这首上次唱：以前选歌单里最近的一次（不算当前这张）
+  function agoText(id: string, cur?: Playlist) {
+    const now = Date.now();
+    // 旧名带日期的按名字里的日期；新的没日期，按最后改动那天
+    const ds = setlists().filter((p) => p.id !== cur?.id && p.songs.includes(id)).map((p) => setDate(p.name) ?? new Date(p.updated)).filter((d): d is Date => !!d && d.getTime() <= now);
+    if (!ds.length) return '';
+    const days = Math.floor((now - Math.max(...ds.map((d) => d.getTime()))) / 864e5), w = Math.floor(days / 7);
+    return w === 0 ? t('本周唱过', 'Sung this week') : w === 1 ? t('上周唱过', 'Sung last week') : w < 9 ? t(`上次唱 ${w} 周前`, `Last sung ${w} weeks ago`) : t(`上次唱 ${Math.floor(days / 30)} 个月前`, `Last sung ${Math.floor(days / 30)} months ago`);
+  }
+
+  onPage('[data-page="pick"]', (page, signal) => {
+    const $ = <T extends HTMLElement = HTMLElement>(s: string) => page.querySelector<T>(s)!;
+    const TIERS = JSON.parse(document.getElementById('pk-tiers')!.textContent!) as { k: 'a' | 'b' | 'c' | 'd'; zh: string; en: string; range: string }[];
+    let topic = -1, scene = -1, tier: 'a' | 'b' | 'c' | 'd' = 'a', shown = 60;
+    const langOk = (r: Row) => !!document.documentElement.dataset.both || r[7] === lang();
+
+    function row(id: string, title: string, artist: string, sc: number | null, playable: boolean, cur?: Playlist) {
+      const inCur = !!cur?.songs.includes(id), ago = agoText(id, cur);
+      return `<li><a class="pk-r" href="/song/${esc(id)}"><span class="t title-font">${esc(title)}</span><span class="small muted">${esc(artist)}</span>`
+        + `<span class="small">${sc ? theoPill(sc) : isCommunitySongId(id) ? `<span class="cs-pill">${h('待评鉴', 'Unreviewed')}</span>` : `<span class="muted">${h('评鉴中', 'Being reviewed')}</span>`}</span>${ago ? `<span class="small muted">${ago}</span>` : ''}</a>`
+        + `<span class="pk-acts">${playable ? `<button type="button" class="pk-sa" data-pk-try="${esc(id)}">${h('▶ 试听', '▶ Play')}</button>` : ''}`
+        + `<button type="button" class="pk-sa${inCur ? ' on' : ''}" data-pk-add="${esc(id)}" aria-pressed="${inCur}">${inCur ? h('✓ 歌单', '✓ Setlist') : h('＋ 歌单', '+ Setlist')}</button></span></li>`;
+    }
+
+    function paintSets() {
+      const all = setlists(), cur = getCur(), box = $('.pk-sets');
+      if (!all.length) {
+        box.innerHTML = `<div class="card pk-first"><h2 class="title-font">${h('这次唱什么？', 'What are we singing?')}</h2><p class="small muted">${h('点「选歌单」生成这一次的歌单，存下来，也分享到大家的歌单', 'Start a setlist — it’s saved and shared with everyone')}</p><button type="button" class="btn btn--primary" data-pk-new>${h('选歌单', 'New setlist')}</button></div>`;
+        return;
+      }
+      const more = box.dataset.more === '1', list = more ? all : all.slice(0, 3);
+      box.innerHTML = `<div class="pk-sh"><h2 class="title-font">${h('我的选歌单', 'My setlists')}</h2><button type="button" class="linkbtn" data-pk-new>${h('＋ 再加一个选歌单', '+ Another setlist')}</button></div>`
+        + list.map((p) => {
+          const on = p.id === cur?.id;
+          const hasPriv = hasPrivateUploadedAudio(p.plan);
+          const st = hasPriv
+            ? h(' · 仅存本机（含自传音频）', ' · Local only (uploaded audio)')
+            : p.published ? h(' · 已分享到大家的歌单', ' · Shared') : !p.songs.length ? h(' · 点「＋ 歌单」加歌', ' · Tap “+ Setlist” to add') : h(' · 登录后分享给大家', ' · Sign in to share');
+          return `<div class="card pk-set${on ? ' cur' : ''}" data-pk-pick="${p.id}"><div class="pk-st"><b class="title-font">${esc(plName(p.name))}</b>${on ? `<span class="small pk-on">${h(' · 正在选', ' · Current')}</span>` : ''}<span class="small muted">${h(`${p.songs.length} 首`, `${p.songs.length} songs`)}${st}</span></div>`
+            + `${p.songs.length ? `<button type="button" class="btn btn--primary sm pk-tv-btn" data-pk-tv="${p.id}">${h('电视播放', 'Play on TV')}</button>` : ''}`
+            + `${!on && p.songs.length ? `<button type="button" class="linkbtn" data-pk-reuse="${p.id}">${h('再用一次', 'Reuse')}</button>` : ''}<a class="pk-open" href="/playlists#${p.id}">${h('打开 ›', 'Open ›')}</a><button type="button" class="linkbtn danger" data-pk-del="${p.id}" aria-label="${esc(t('删除这张选歌单', 'Delete setlist'))}">${h('删除', 'Delete')}</button></div>`;
+        }).join('')
+        + (all.length > 3 ? `<button type="button" class="linkbtn pk-all" data-pk-all>${more ? h('收起', 'Less') : h(`全部 ${all.length} 张 ›`, `All ${all.length} ›`)}</button>` : '');
+    }
+
+    async function paintList() {
+      const d = await data(), cur = getCur();
+      const chip = (k: string, v: number, label: string, on: boolean) => `<button type="button" data-pk-${k}="${v}" aria-pressed="${on}">${label}</button>`;
+      $('.pk-topics').innerHTML = chip('topic', -1, h('全部', 'All'), topic < 0) + d.topics.map(([zh, en], i) => chip('topic', i, h(zh, en || zh), topic === i)).join('');
+      $('.pk-scenes').innerHTML = `<span class="small muted">${h('场景', 'Occasion')}</span>` + chip('scene', -1, h('全部', 'All'), scene < 0)
+        + d.scenes.map(([, zh, en, n], i) => (n ? chip('scene', i, h(zh, en), scene === i) : '')).join('');
+      const has = (s: string, i: number) => i < 0 || s.split(',').includes(String(i));
+      const inF = d.rows.filter((r) => has(r[4], topic) && has(r[5], scene) && langOk(r));
+      const n = (k: string) => inF.filter((r) => tierOf(r[3]) === k).length;
+      // 档名同安卓 ScoreTier：只写分数段（D-246）
+      const TL: Record<string, [string, string]> = { a: ['9.5+', '9.5+'], b: ['9.4–8.5', '9.4–8.5'], c: ['8.4–7', '8.4–7'], d: ['7 以下', 'Below 7'] };
+      $('.pk-tiers').innerHTML = TIERS.map((x, i) => chip('tier', i, h(`${TL[x.k][0]} · ${n(x.k)} 首`, `${TL[x.k][1]} · ${n(x.k)}`), tier === x.k)).join('');
+      const rows = inF.filter((r) => tierOf(r[3]) === tier);
+      $('.pk-rows').innerHTML = rows.slice(0, shown).map((r) => row(r[0], r[1], r[2], r[3], !!r[6], cur)).join('');
+      $('.pk-rows').dataset.ids = rows.filter((r) => r[6]).map((r) => r[0]).join(',');
+      $('.pk-empty').hidden = rows.length > 0;
+      $('.pk-pa').hidden = rows.filter((r) => r[6]).length < 2;
+      const more = $('.pk-more');
+      more.hidden = rows.length <= shown;
+      more.innerHTML = `<button type="button" class="btn btn--ghost sm" data-pk-moreRows>${h(`再显示 ${Math.min(60, rows.length - shown)} 首（共 ${rows.length} 首）`, `Show ${Math.min(60, rows.length - shown)} more (${rows.length} total)`)}</button>`;
+    }
+
+    // 搜索：「罗马书 8」→ 引用这卷书的歌（链到书卷页）；粘贴 YouTube/音频链接自动打开导入面板；别的照搜索框搜歌名 / 音乐人，按界面语言过滤
+    async function search() {
+      const inp = $<HTMLInputElement>('.pk-q');
+      const q = inp.value.trim();
+      if (q && parseImportInput(q).items.length > 0) {
+        inp.value = '';
+        $('.pk-search').hidden = true;
+        $('.pk-main').hidden = false;
+        window.dispatchEvent(new CustomEvent('tovcore:open-import', { detail: { text: q } }));
+        return;
+      }
+      $('.pk-search').hidden = !q;
+      $('.pk-main').hidden = !!q;
+      if (!q) return;
+      const d = await data(), s = q.replace('：', ':'), sl = s.toLowerCase();
+      const book = d.books.filter(([, zh, en]) => s.startsWith(zh) || (en && sl.startsWith(en.toLowerCase()))).sort((a, b) => b[1].length - a[1].length)[0];
+      const label = $('.pk-label'), list = $('.pk-sres'), none = $('.pk-none');
+      if (book) {
+        label.innerHTML = h(`引用这卷书的歌 · ${book[3]} 首`, `Songs citing this book · ${book[3]}`);
+        list.innerHTML = `<li><a class="pk-r" href="/book/${book[0]}">${h(`看「${book[1]}」的全部 ${book[3]} 首 →`, `See all ${book[3]} songs citing ${book[2]} →`)}</a></li>`;
+        none.hidden = true;
+        return;
+      }
+      label.innerHTML = '';
+      const [idx, community] = await Promise.all([songIndex(), listCommunitySongs(false, 200).catch(() => [])]);
+      const ws = words(q), cur = getCur(), hit: [number, string, string, string, number, boolean][] = [];
+      const both = !!document.documentElement.dataset.both, ui = lang();
+      const seenIds = new Set<string>();
+      for (const [id, r] of idx) {
+        if (r[0] !== id) continue; // 合并掉的旧编号只是别名
+        seenIds.add(id);
+        const [, title, trad, artist, g, th] = r;
+        const f = folded(r, title, trad, artist, g), sc = score(f.titles, f.rest, ws); // 模糊搜索（D-401）
+        if (sc) hit.push([sc, id, title, artist, th, both || ((r as unknown as string[])[6] || 'zh') === ui]);
+      }
+      for (const c of community) {
+        if (c.canonical_song_id && seenIds.has(c.canonical_song_id)) continue;
+        const f = folded(c, c.title, '', c.artist || '', ''), sc = score(f.titles, f.rest, ws);
+        if (sc) hit.push([sc, c.song_id, c.title, c.artist || t('外部收录', 'External'), 0, both || (c.lang || 'zh') === ui]);
+      }
+      hit.sort((a, b) => b[0] - a[0] || b[4] - a[4]);
+      // 只要界面语言的歌（D-120）；一首都没有时照样给另一种
+      const mine = hit.filter((x) => x[5]), shownHits = mine.length ? mine : hit;
+      label.innerHTML = !mine.length && hit.length ? h('没有中文歌，下面是英文歌', 'No Chinese songs — showing English ones') : '';
+      list.innerHTML = shownHits.slice(0, 200).map(([, id, title, artist, th]) => row(id, title, artist, th || null, isCommunitySongId(id) || P.playable(id), cur)).join('');
+      none.hidden = hit.length > 0;
+    }
+
+    const repaint = () => { paintSets(); if ($<HTMLInputElement>('.pk-q').value.trim()) void search(); else void paintList(); };
+    $('.pk-q').addEventListener('input', () => void search(), { signal });
+    page.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button, [data-pk-pick]');
+      if (!b) return;
+      const ds = b.dataset;
+      if (ds.pkNew !== undefined) { newSetlist(); return repaint(); }
+      if (ds.pkAll !== undefined) { $('.pk-sets').dataset.more = $('.pk-sets').dataset.more === '1' ? '' : '1'; return paintSets(); }
+      if (ds.pkTv) {
+        e.stopPropagation();
+        const p = playlists().find((x) => x.id === ds.pkTv);
+        if (p) openTvCast({ name: p.name, songs: p.songs, plan: p.plan });
+        return;
+      }
+      if (ds.pkDel) {   // D-333：删除选歌单（先确认；已公开的同步时撤下，并清理未被引用的自传音频）
+        const p = playlists().find((x) => x.id === ds.pkDel);
+        if (p && confirm(t(`删除「${plName(p.name)}」？已公开的也会从大家的歌单撤下。`, `Delete “${plName(p.name)}”? If it is public, it will also be removed from Everyone’s playlists.`))) {
+          const uploadedUrls = uploadedAudioUrlsInPlaylist(p);
+          deletePlaylist(p.id);
+          cleanupUnusedUploadedAudio(uploadedUrls);
+          toast(t('已删除', 'Deleted'));
+          repaint();
+        }
+        return;
+      }
+      if (ds.pkReuse) { const old = playlists().find((p) => p.id === ds.pkReuse); if (old) { const n = newSetlist(old.songs, old.plan); location.href = `/playlists#${n.id}`; } return; }
+      if (ds.pkTopic) { topic = +ds.pkTopic; shown = 60; return void paintList(); }
+      if (ds.pkScene) { scene = +ds.pkScene; shown = 60; return void paintList(); }
+      if (ds.pkTier) { tier = TIERS[+ds.pkTier].k; shown = 60; return void paintList(); }
+      if (ds.pkMorerows !== undefined) { shown += 60; return void paintList(); }
+      if (ds.pkTry) { e.preventDefault(); void P.playIds([ds.pkTry], { startId: ds.pkTry, shuffle: false, openYtSheet: true }); return; }
+      if (ds.pkAdd) {
+        e.preventDefault();
+        const c = getCur() ?? newSetlist();
+        const wasIn = c.songs.includes(ds.pkAdd);
+        toggleInPlaylist(c.id, ds.pkAdd);
+        if (!wasIn && isCommunitySongId(ds.pkAdd)) {
+          const cs = getCachedCommunitySong(ds.pkAdd);
+          if (cs) {
+            const extTrack = communitySongToExtTrack(cs);
+            updatePlaylist(c.id, (pl) => {
+              pl.plan = pl.plan ?? { theme: '', text: '', slots: {}, kind: 'set' };
+              pl.plan.ext = { ...(pl.plan.ext ?? {}), [cs.song_id]: extTrack };
+              const vid = extTrack.v ?? cs.yt_id ?? (cs.song_id.startsWith('yt:') ? cs.song_id.slice(3) : null);
+              if (vid) pl.plan.videos = { ...(pl.plan.videos ?? {}), [cs.song_id]: vid };
+            });
+          }
+        }
+        return repaint();
+      }
+      if (ds.pkPlay !== undefined || ds.pkShuffle !== undefined) {
+        const ids = ($('.pk-rows').dataset.ids ?? '').split(',').filter(Boolean);
+        if (ids.length) void P.playIds(ids, { shuffle: ds.pkShuffle !== undefined, from: 'pick', openYtSheet: true });
+        return;
+      }
+      if (ds.pkPick && !(e.target as HTMLElement).closest('a')) { const p = playlists().find((x) => x.id === ds.pkPick); if (p) { setCur(p); repaint(); } }
+    }, { signal });
+    for (const ev of ['tovcore:lang', 'tovcore:both', 'tovcore:store', 'tovcore:community-songs-changed']) window.addEventListener(ev, repaint, { signal });
+    repaint();
+  });
+</script>
+
+<style>
+  .pk-sub { margin: 0 0 12px; }
+  .pk-top-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .pk-q { flex: 1; min-width: 240px; max-width: 560px; font: inherit; padding: 12px 16px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface); color: inherit; }
+  .pk-imp-btn { white-space: nowrap; }
+  .pk-none-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .pk-first { padding: 16px; margin: 6px 0; }
+  .pk-first h2 { margin: 0; font-size: 1.1rem; }
+  .pk-first p { margin: 2px 0 10px; }
+  .pk-sh { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 4px; }
+  .pk-sh h2 { margin: 0; font-size: 1.15rem; }
+  .pk-set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 14px; margin: 6px 0; cursor: pointer; }
+  .pk-set.cur { outline: 1.5px solid var(--link); }
+  .pk-st { flex: 1; min-width: 180px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
+  .pk-st .muted { flex-basis: 100%; }
+  .pk-tv-btn { white-space: nowrap; }
+  .pk-on { color: var(--link); font-weight: 600; }
+  .pk-open { font-weight: 600; white-space: nowrap; }
+  .pk-chips { display: flex; gap: 8px; overflow-x: auto; padding: 6px 0; align-items: center; }
+  .pk-chips button { flex: none; border: 1px solid var(--divider); background: none; color: inherit; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .875rem; cursor: pointer; white-space: nowrap; }
+  .pk-chips button[aria-pressed='true'] { border-color: var(--link); background: var(--surface-soft); color: var(--link); font-weight: 600; }
+  .pk-chips > span { flex: none; }
+  .pk-h { margin: 18px 0 4px; }
+  .pk-list { list-style: none; margin: 8px 0; padding: 0; }
+  .pk-list li { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--divider); }
+  .pk-r { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: inherit; }
+  .pk-r .t { font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pk-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .pk-sa { border: 1px solid var(--link); color: var(--link); background: none; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: .8125rem; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .pk-sa.on { background: var(--link); color: var(--surface); }
+  .pk-more { text-align: center; }
+  :global(.pk-list .cs-pill) { display: inline-block; font-size: .72rem; padding: 1px 6px; border-radius: 999px; background: var(--surface-soft); color: var(--text-secondary); border: 1px solid var(--border); }
+</style>

@@ -1,0 +1,171 @@
+---
+// 「选入歌单」弹窗：全站只放一个（Base 布局里）。任何带 data-add="<歌曲id>" 的按钮点了都会打开它。
+// 列表里的「＋」、歌曲页主按钮、原创诗歌页按钮、手机底部固定按钮共用。
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+---
+<dialog id="picker" aria-labelledby="picker-h">
+  <form method="dialog" class="sheet">
+    <div class="ph">
+      <h2 id="picker-h"><T zh="选入歌单" en="Add to playlist" /></h2>
+      <button class="x" value="close" {...ia('aria-label', '关闭', 'Close')}>✕</button>
+    </div>
+    <p class="song small muted" id="picker-song"></p>
+    <ul id="picker-list" class="plist"></ul>
+    <div class="new">
+      <input id="picker-new" type="text" maxlength="40" {...ia('aria-label', '新歌单名称', 'New playlist name')} />
+      <button type="button" class="btn btn--primary" id="picker-create"><T zh="新建并加入" en="Create and add" /></button>
+    </div>
+    <p class="small muted hint"><T zh="登录后歌单存进账号，有歌就自动公开，随时可以改。" en="Sign in to keep playlists in your account — they go public once they have songs, and you can keep editing." /> <a href="/playlists"><T zh="管理我的歌单" en="Manage my playlists" /><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:3px" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></p>
+  </form>
+</dialog>
+
+<script>
+  import { t, h, onLang } from '../scripts/i18n';
+  import { playlists, createPlaylist, toggleInPlaylist, updatePlaylist, inAnyPlaylist, songIndex, toast, setlists, listenLists, currentSetlist, plName, type Playlist } from '../scripts/store';
+  import { cleanExtMap, isCustomTrackId, isPrivateUploadedExtEntry, type ExtTrack } from '../lib/ext-tracks';
+  import { cleanupUnusedUploadedAudio } from '../scripts/user-audio-cleanup';
+
+  const dlg = document.getElementById('picker') as HTMLDialogElement;
+  const list = document.getElementById('picker-list')!;
+  const songLabel = document.getElementById('picker-song')!;
+  const input = document.getElementById('picker-new') as HTMLInputElement;
+  let current = '';
+  let currentExt: ExtTrack | null = null;
+  // 打开时已经在的那几张放最上面（同 App，JOSHUA 2026-10-27「当播放时，我也可以方便的移出歌单，或者选歌」）：取消勾选马上移出，弹窗开着时这一组不挪位置
+  let had = new Set<string>();
+
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+  function syncExtOnPlaylist(plId: string, added: boolean) {
+    if (!isCustomTrackId(current)) return;
+    if (added && currentExt) {
+      updatePlaylist(plId, (p) => {
+        const nextExt = cleanExtMap({ ...(p.plan?.ext ?? {}), [current]: currentExt });
+        p.plan = { ...(p.plan ?? { theme: '', text: '', slots: {} }), ...(nextExt ? { ext: nextExt } : {}) };
+      });
+    } else if (!added) {
+      let removedUploadUrl: string | undefined;
+      updatePlaylist(plId, (p) => {
+        if (!p.plan?.ext?.[current]) return;
+        const entry = p.plan.ext[current];
+        if (isPrivateUploadedExtEntry(current, entry) && entry.u) removedUploadUrl = entry.u;
+        const copy = { ...p.plan.ext };
+        delete copy[current];
+        p.plan = { ...p.plan, ext: cleanExtMap(copy) };
+      });
+      if (removedUploadUrl) cleanupUnusedUploadedAudio([removedUploadUrl]);
+    }
+  }
+
+  function render() {
+    const ps = playlists().slice().sort((a, b) => b.updated - a.updated);
+    const item = (p: Playlist) => `<li><label><input type="checkbox" data-pl="${p.id}" ${p.songs.includes(current) ? 'checked' : ''}/> <span>${esc(plName(p.name))}</span> <span class="n">${h(p.songs.length + ' 首', p.songs.length + (p.songs.length === 1 ? ' song' : ' songs'))}</span></label></li>`;
+    const top = ps.filter((p) => had.has(p.id));
+    const rest = ps.filter((p) => !had.has(p.id));
+    const grp = (zh: string, en: string) => `<li class="grp small muted">${h(zh, en)}</li>`;
+    document.getElementById('picker-h')!.textContent = had.size ? t('选入 / 移出歌单', 'Add to / remove from playlists') : t('选入歌单', 'Add to playlist');
+    list.innerHTML = ps.length
+      ? (top.length ? grp('已在这些歌单里 · 取消勾选就移出', 'Already in · uncheck to remove') + top.map(item).join('') : '')
+        + (rest.length ? (top.length ? grp('我的歌单', 'My playlists') : '') + rest.map(item).join('') : '')
+      : `<li class="empty small muted">${h('还没有歌单，在下面起个名字新建一个。', 'No playlists yet. Name one below to create it.')}</li>`;
+    input.placeholder = ps.length ? t('再建一个歌单…', 'Another playlist…') : t('新歌单名称，例如：本周主日', 'New playlist name, e.g. This Sunday');
+  }
+
+  // 所有「＋」按钮的已选状态
+  function syncButtons() {
+    document.querySelectorAll<HTMLElement>('[data-add]').forEach((b) => {
+      const id = b.dataset.add;
+      if (!id) return;
+      const on = inAnyPlaylist(id);
+      b.classList.toggle('added', on);
+      b.setAttribute('aria-pressed', String(on));
+      const lbl = b.querySelector('.add-lbl');
+      if (lbl) lbl.innerHTML = on ? h('已在歌单 · 再选', 'In a playlist · Change') : h('选入歌单', 'Add to playlist');
+      if (!lbl && !b.textContent?.trim()) b.setAttribute('aria-label', on ? t('已在歌单，点开可移出', 'In playlists, tap to remove') : t('选入歌单', 'Add to playlist'));
+    });
+  }
+
+  document.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-add]');
+    if (!b || !b.dataset.add) return;
+    e.preventDefault();
+    current = b.dataset.add;
+    currentExt = null;
+    if (b.dataset.ext) {
+      try {
+        const parsed = JSON.parse(b.dataset.ext) as ExtTrack;
+        if (parsed && typeof parsed.t === 'string') currentExt = parsed;
+      } catch { /* ignore */ }
+    }
+    had = new Set(playlists().filter((p) => p.songs.includes(current)).map((p) => p.id));
+    if (currentExt) {
+      songLabel.textContent = `${currentExt.t}${currentExt.a ? ' · ' + currentExt.a : ''}`;
+    } else {
+      const row = (await songIndex()).get(current);
+      songLabel.textContent = row ? `${row[1]}${row[3] ? ' · ' + row[3] : ''}` : '';
+    }
+    render();
+    dlg.showModal();
+  });
+
+  list.addEventListener('change', (e) => {
+    const cb = e.target as HTMLInputElement;
+    if (!cb.dataset.pl) return;
+    toggleInPlaylist(cb.dataset.pl, current);
+    syncExtOnPlaylist(cb.dataset.pl, cb.checked);
+    const p = playlists().find((x) => x.id === cb.dataset.pl);
+    toast(cb.checked ? t(`已加入「${p?.name}」`, `Added to “${p?.name}”`) : t(`已从「${p?.name}」移除`, `Removed from “${p?.name}”`));
+    render();
+  });
+
+  function create() {
+    const name = input.value.trim();
+    if (!name) { input.focus(); return; }
+    const ext = isCustomTrackId(current) && currentExt ? cleanExtMap({ [current]: currentExt }) : undefined;
+    createPlaylist(name, [current], ext ? { theme: '', text: '', slots: {}, ext } : undefined);
+    input.value = '';
+    toast(t(`已新建「${name}」并加入`, `Created “${name}” and added`));
+    render();
+  }
+  document.getElementById('picker-create')!.addEventListener('click', create);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // 点遮罩关闭
+  onLang(() => { if (dlg.open) render(); }); // 输入框提示语跟着换
+
+  window.addEventListener('tovcore:store', syncButtons);
+  window.addEventListener('tovcore:sync-add', syncButtons);
+  syncButtons();
+</script>
+
+<style>
+  dialog {
+    border: 0; padding: 0; border-radius: 16px; width: min(440px, calc(100vw - 32px));
+    background: var(--surface); color: var(--text-primary);
+    box-shadow: 0 20px 60px rgb(10 20 50 / .25);
+  }
+  dialog::backdrop { background: rgb(11 16 32 / .45); }
+  .sheet { padding: 18px 20px 16px; }
+  .ph { display: flex; justify-content: space-between; align-items: center; }
+  .ph h2 { margin: 0; }
+  .x { background: none; border: 0; font-size: 1.1rem; color: var(--text-secondary); cursor: pointer; padding: 4px 8px; }
+  .song { margin: 2px 0 12px; }
+  .plist { list-style: none; margin: 0 0 12px; padding: 0; max-height: 46vh; overflow-y: auto; border: 1px solid var(--divider); border-radius: 12px; }
+  .plist li + li { border-top: 1px solid var(--divider); }
+  .plist label { display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; }
+  .plist input { width: 18px; height: 18px; accent-color: var(--brand-secondary-700); }
+  .plist .n { margin-left: auto; color: var(--text-secondary); font-size: .8125rem; }
+  .plist .empty { padding: 12px 14px; }
+  .new { display: flex; gap: 8px; }
+  .new input {
+    flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--background); color: var(--text-primary);
+  }
+  .hint { margin: 12px 0 0; }
+  @media (max-width: 640px) {
+    dialog { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: 18px 18px 0 0; }
+    .new { flex-direction: column; }
+  }
+  .plist :global(.grp) { list-style: none; padding: 10px 0 2px; font-weight: 600; }
+  .plist :global(.cur) { color: var(--link); font-size: .8em; font-weight: 600; }
+</style>

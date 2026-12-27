@@ -1,0 +1,80 @@
+---
+// 管理员：最近修改（D-309，同安卓 RecentEditsScreen）：全部 / 待确认 / 新账号；采纳、丢弃、作废这次提交、封号 / 解封
+import Base from '../../layouts/Base.astro';
+import T from '../../components/T.astro';
+---
+<Base title="最近修改" titleEn="Recent edits" description="唱到管理员：最近修改。" noindex>
+  <div data-page="admin-recent" class="wrap narrow">
+    <p class="small muted kicker"><a href="/me"><T zh="我的" en="Me" /></a></p>
+    <h1><T zh="最近修改" en="Recent edits" /></h1>
+    <div class="ad-seg" id="ad-seg" role="radiogroup">
+      <button type="button" data-f="all" aria-checked="true"><T zh="全部" en="All" /></button><button type="button" data-f="held" aria-checked="false"><T zh="待确认" en="To review" /></button><button type="button" data-f="new" aria-checked="false"><T zh="新账号" en="New accounts" /></button>
+    </div>
+    <ul class="ad-list" id="ad-list"><li class="muted"><T zh="正在读取…" en="Loading…" /></li></ul>
+  </div>
+</Base>
+
+<script>
+  import { onPage } from '../../scripts/page';
+  import { t, h } from '../../scripts/i18n';
+  import { esc } from '../../scripts/lyrics';
+  import { songIndex, toast } from '../../scripts/store';
+  import { adminGate, adminRpc, when } from '../../scripts/adminpage';
+  import { revLine } from '../../scripts/revline';
+
+  onPage('[data-page="admin-recent"]', (_page, signal) => {
+    const list = document.getElementById('ad-list')!, seg = document.getElementById('ad-seg')!;
+    let rows: any[] = [], filter = 'all';
+    let idx: Awaited<ReturnType<typeof songIndex>> | null = null;
+    const title = (id: string) => idx?.get(id)?.[1];
+    const draw = () => {
+      const l = rows.filter((r) => (filter === 'held' ? r.status === 'held' : filter === 'new' ? r.new_account : true));
+      list.innerHTML = l.map((r) => {
+        const held = r.status === 'held', voided = !!r.voided_at;
+        const tags = [esc(r.author_name ?? ''), when(r.created_at), r.new_account ? t('新账号', 'New') : '', r.trusted ? t('已放宽', 'Trusted') : '', r.banned ? t('已封', 'Banned') : '',
+          held ? t('待确认', 'To review') : '', r.status === 'dropped' ? t('已丢弃', 'Dropped') : '', voided ? t('已作废', 'Voided') : '', r.report_count > 0 ? t(`举报 ${r.report_count}`, `${r.report_count} reports`) : ''].filter(Boolean).join(' · ');
+        const k = rows.indexOf(r);
+        const acts = [held ? `<button type="button" class="linkbtn" data-k="${k}" data-act="accept">${h('采纳', 'Accept')}</button><button type="button" class="linkbtn" data-k="${k}" data-act="drop">${h('丢弃', 'Drop')}</button>` : '',
+          voided ? '' : `<button type="button" class="linkbtn" data-k="${k}" data-act="void">${h('作废这次提交', 'Void this submission')}</button>`,
+          r.user_id && !r.is_admin ? (r.banned ? `<button type="button" class="linkbtn" data-k="${k}" data-act="unban">${h('解封（恢复他的修改）', 'Unban (restore edits)')}</button>` : `<button type="button" class="linkbtn danger" data-k="${k}" data-act="ban">${h('封号', 'Ban')}</button>`) : ''].join('');
+        return `<li class="${r.new_account && !r.trusted ? 'ad-new' : ''}">${revLine(r, title)}<br><span class="small ${held || r.banned ? 'ad-warn' : 'muted'}">${tags}</span><p class="small ad-acts">${acts}</p></li>`;
+      }).join('') || `<li class="muted">${h('没有', 'Nothing here')}</li>`;
+      seg.querySelectorAll<HTMLElement>('[data-f]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.f === filter)));
+    };
+    const load = async () => {
+      try { [rows, idx] = await Promise.all([adminRpc<any[]>('tovcore_revisions_recent', { p_limit: 300 }).then((x) => x ?? []), songIndex()]); draw(); }
+      catch (x) { list.innerHTML = `<li class="muted">${esc((x as Error)?.message ?? String(x))}</li>`; }
+    };
+    seg.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-f]'); if (b) { filter = b.dataset.f!; draw(); } }, { signal });
+    list.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]'), r = b && rows[Number(b.dataset.k)];
+      if (!b || !r) return;
+      const act = b.dataset.act;
+      if (act === 'ban' && !confirm(t(`封 ${r.author_name} 的号？他做过的所有修改都会退回到他改之前那一版。`, `Ban ${r.author_name}? All of their edits will be rolled back.`))) return;
+      b.disabled = true;
+      try {
+        if (act === 'accept' || act === 'drop') await adminRpc('tovcore_revision_decide', { p_id: r.id, p_accept: act === 'accept' });
+        else if (act === 'void') await adminRpc('tovcore_revision_void_batch', { p_batch: r.batch_id });
+        else if (act === 'unban') await adminRpc('tovcore_user_unban', { p_user: r.user_id });
+        else await adminRpc('tovcore_user_ban', { p_user: r.user_id, p_reason: 'recent edits' });
+      } catch (x) { toast((x as Error)?.message ?? String(x)); }
+      await load();
+    }, { signal });
+    window.addEventListener('tovcore:lang', draw, { signal });
+    adminGate(list, signal, load);
+  });
+</script>
+
+<style>
+  .kicker { margin: 0; }
+  .ad-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--surface-soft); margin: 4px 0 8px; }
+  .ad-seg button { border: 0; border-radius: 7px; padding: 6px 14px; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .ad-seg button[aria-checked='true'] { background: var(--surface); font-weight: 600; }
+  .ad-list { list-style: none; padding: 0; margin: 0; }
+  .ad-list > li { padding: 10px 6px; border-bottom: 1px solid var(--divider); }
+  .ad-list :global(.ad-void) { text-decoration: line-through; }
+  .ad-new { background: rgb(241 196 15 / .12); }
+  .ad-warn { color: #e67e22; }
+  .ad-acts { display: flex; flex-wrap: wrap; gap: 14px; margin: 4px 0 0; }
+  .danger { color: var(--admin); }
+</style>

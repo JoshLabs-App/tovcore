@@ -1,0 +1,17 @@
+---
+// 歌单页顶部切换：大家的歌单（默认入口，D-183）| 我的歌单
+import T from './T.astro';
+interface Props { on: 'week' | 'mine' }
+const { on } = Astro.props;
+---
+<nav class="pltabs" aria-label="歌单 / Playlists">
+  <a href="/week" aria-current={on === 'week' ? 'page' : undefined}><T zh="大家的歌单" en="Everyone’s" /></a>
+  <a href="/playlists" aria-current={on === 'mine' ? 'page' : undefined}><T zh="我的歌单" en="Mine" /></a>
+</nav>
+
+<style>
+  .pltabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border, #e5e5ea); margin: 4px 0 16px; }
+  .pltabs a { padding: 10px 14px; font-weight: 600; color: var(--text-secondary); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+  .pltabs a[aria-current='page'] { color: var(--text-primary); border-bottom-color: var(--link); }
+  .pltabs a:hover { color: var(--text-primary); }
+</style>

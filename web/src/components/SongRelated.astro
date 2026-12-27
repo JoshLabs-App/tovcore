@@ -1,0 +1,70 @@
+---
+// 歌曲页底部的关联（D-105，学豆瓣）：相关诗歌（构建时算）+ 收录这首歌的歌单、多听这首歌的人（打开页面时读数据库）。
+// 版面在 lib/ssr/song-render.ts 的 related()，相关诗歌在 lib/ssr/song-view.ts 算（D-132），这里只剩脚本和样式。
+---
+
+<script>
+  import { onPage, nearView } from '../scripts/page';
+  import { getClient } from '../scripts/auth';
+  import { isFollowing, setFollow } from '../scripts/follow';
+  import { t, h } from '../scripts/i18n';
+
+  const esc = (s: string) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+  // O-257：滚到附近才向数据库要，爬虫不要
+  onPage('[data-song-rel]', (el, signal) => nearView(el, signal)(async () => {
+    const id = el.dataset.songRel!;
+    let sb;
+    try { sb = await getClient(); } catch { return; }
+    const [pl, ppl] = await Promise.all([
+      sb.rpc('tovcore_song_playlists', { p_song_id: id, lim: 6 }),
+      sb.rpc('tovcore_song_listeners', { p_song_id: id, lim: 12 }),
+    ]);
+    if (signal.aborted) return;
+
+    const plBox = el.querySelector<HTMLElement>('[data-rel-pl]')!;
+    if (!pl.error && pl.data?.length) {
+      plBox.querySelector('ul')!.innerHTML = pl.data.map((p: any) =>
+        `<li><a class="nm" href="/p/${esc(p.public_id)}">${esc(p.name)}</a><span class="small muted">${h(`${p.n} 首`, `${p.n} songs`)} · ${
+          p.author_code ? `<a href="/u/${esc(p.author_code)}">${esc(p.author_name)}</a>` : esc(p.author_name)}</span></li>`).join('');
+      plBox.hidden = false;
+    }
+
+    const pplBox = el.querySelector<HTMLElement>('[data-rel-ppl]')!;
+    const paint = (rows: any[]) => {
+      pplBox.querySelector('ul')!.innerHTML = rows.map((r) =>
+        `<li><a class="nm" href="/u/${esc(r.code)}">${esc(r.name)}</a>${
+          r.mine ? '' : `<button type="button" class="fbtn" data-follow="${esc(r.code)}">${isFollowing(r.code) ? h('已关注', 'Following') : h('＋关注', '+ Follow')}</button>`}</li>`).join('');
+    };
+    if (!ppl.error && ppl.data?.length) {
+      paint(ppl.data);
+      pplBox.hidden = false;
+      pplBox.addEventListener('click', async (ev) => {
+        const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-follow]');
+        if (!b) return;
+        b.disabled = true;
+        const r = await setFollow(b.dataset.follow!, !isFollowing(b.dataset.follow!));
+        b.disabled = false;
+        if (r !== null) b.innerHTML = r ? t('已关注', 'Following') : t('＋关注', '+ Follow');
+      }, { signal });
+    }
+  }));
+</script>
+
+<style is:global>
+  /* 正文由 lib/ssr/song-render.ts 拼出、不带 Astro 作用域属性（D-132），样式改成全局 + 前缀 */
+  [data-page="song"] .rel { display: grid; gap: 16px; margin-top: 16px; }
+  [data-page="song"] .rel h2 { margin-top: 0; }
+  [data-page="song"] .rel-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+  [data-page="song"] .rel-item { display: flex; gap: 10px; align-items: center; color: inherit; padding: 6px; margin: -6px; border-radius: 10px; }
+  [data-page="song"] .rel-item:hover { text-decoration: none; background: var(--surface-soft); color: inherit; }
+  [data-page="song"] .rel-txt { display: flex; flex-direction: column; min-width: 0; }
+  [data-page="song"] .rel-t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [data-page="song"] .rel-sub, [data-page="song"] .rel-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [data-page="song"] .rel-why { color: var(--tag-theology-text); }
+  [data-page="song"] .soc { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  [data-page="song"] .soc li { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  [data-page="song"] .soc .nm { font-weight: 600; }
+  [data-page="song"] .soc .fbtn { margin-left: auto; font: inherit; font-size: .8125rem; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--button-secondary-border); background: var(--button-secondary-bg); color: var(--button-secondary-text); cursor: pointer; }
+  @media (max-width: 640px) { [data-page="song"] .rel-list { grid-template-columns: minmax(0, 1fr); } }
+</style>

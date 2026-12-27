@@ -1,0 +1,217 @@
+---
+// 顶栏「登录 / 头像」+ 登录弹窗（D-40）。全站只放一个（Base 布局顶栏里），顺带启动登录检查和账号同步。
+// 登录方式：只留邮箱（JOSHUA 2026-12-01）：邮件「确认登录」+ 三选一配对，6 位验证码兜底。
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+---
+
+<dialog id="auth" aria-labelledby="auth-h">
+  <form method="dialog" class="sheet">
+    <div class="ph">
+      <h2 id="auth-h"><T zh="登录唱到" en="Sign in to TovCore" /></h2>
+      <button class="x" value="close" {...ia('aria-label', '关闭', 'Close')}>✕</button>
+    </div>
+
+    <div data-step="start">
+      <p class="small muted"><T zh="登录后，收藏、点赞和歌单存进账号，换手机、换电脑都在；还能对评鉴提出异议。" en="Sign in to keep your saved songs, likes and playlists in your account on any device, and to raise objections to a review." /></p>
+      <p class="small muted"><T zh="不用设密码，在邮件里点确认就能登录。" en="No password needed — just confirm in the email." /></p>
+      <label class="small" for="auth-email"><T zh="邮箱" en="Email" /></label>
+      <input id="auth-email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" />
+      <button type="button" class="btn btn--primary wide" id="auth-send"><T zh="发送登录邮件" en="Send sign-in email" /></button>
+    </div>
+
+    <div data-step="code" hidden>
+      <p class="small"><T><Fragment slot="zh">登录邮件已发到 <b class="auth-to"></b></Fragment><Fragment slot="en">Sign-in email sent to <b class="auth-to"></b></Fragment></T></p>
+      <div id="auth-link" hidden>
+        <p class="pick" id="auth-pick" aria-live="polite"></p>
+        <p class="small muted center"><T zh="在邮件里点「确认登录」，再点这个数字。这里会自动登进。" en="Tap “Confirm sign-in” in the email, then tap this number. You’ll be signed in here automatically." /></p>
+      </div>
+      <p class="small muted" id="auth-link-gone" hidden><T zh="确认链接已失效，请重新发送。" en="The confirm link has expired. Please resend." /></p>
+      <div id="auth-code-fallback" hidden>
+        <p class="small muted"><T zh="或者输入邮件里的 6 位验证码：" en="Or enter the 6-digit code from the email:" /></p>
+        <input id="auth-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" {...ia('placeholder', '6 位验证码', '6-digit code')} aria-label="验证码 / Code" />
+        <button type="button" class="btn btn--primary wide" id="auth-verify"><T zh="登录" en="Sign in" /></button>
+      </div>
+      <button type="button" class="linkbtn small" id="auth-back"><T zh="换个邮箱 / 重新发" en="Use another email / resend" /></button>
+    </div>
+
+    <div data-step="me" hidden>
+      <p><b id="auth-name"></b><br /><span class="small muted" id="auth-mail"></span></p>
+      <p class="small muted" id="auth-sync-note"><T zh="收藏、点赞和歌单已存进账号。" en="Your saved songs, likes and playlists are in your account." /></p>
+      <p class="small" id="auth-delete-pending" role="status" hidden><T zh="账号删除尚未完成，已暂停同步。请点「继续删除账号」完成上次的请求。" en="Sync is paused while your account deletion is unfinished. Choose “Finish account deletion” to continue." /></p>
+      <button type="button" class="btn wide" id="auth-out"><T zh="退出登录" en="Sign out" /></button>
+      <p class="small muted"><T zh="退出后这个浏览器里的收藏和歌单会清掉，下次登录再取回来。" en="Signing out clears saved songs and playlists from this browser. They come back next time you sign in." /></p>
+      <button type="button" class="linkbtn small danger" id="auth-delete"><T zh="删除账号" en="Delete account" /></button>
+    </div>
+
+    <p class="small err" id="auth-err" role="alert" hidden></p>
+  </form>
+</dialog>
+
+<script>
+  import { startAuth, onAuthChange, verifyEmailCode, checkEmailLink, displayName, getUser, isAccountDeletionPending } from '../scripts/auth';
+  import { startSync, signOutAndClear, deleteAccountAndClear } from '../scripts/sync';
+  import { toast } from '../scripts/store';
+  import { createEmailLoginWait, sendEmailCode } from '../lib/email-login';
+  import { t, h } from '../scripts/i18n';
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const btn = $<HTMLButtonElement>('auth-btn');
+  const dlg = $<HTMLDialogElement>('auth');
+  const err = $('auth-err');
+  let email = '';
+  // 等邮件确认：关窗口、换页、整页重载都接着等（全系列共用守望）
+  const wait = createEmailLoginWait('tovcore:pending-email-login');
+  const watchLink = () => wait.watch<null>({
+    poll: async (id) => {
+      const r = await checkEmailLink(id);
+      return r === 'ok' ? { status: 'ok', session: null } : { status: r };
+    },
+    onSession: () => {}, // checkEmailLink 已存好会话，onAuthChange 会收窗口
+    onExpired: () => { $('auth-link').hidden = true; $('auth-link-gone').hidden = false; },
+  });
+  const showLink = (pick: number) => {
+    dlg.querySelectorAll('.auth-to').forEach((b) => (b.textContent = email));
+    step('code');
+    $('auth-link-gone').hidden = true;
+    $('auth-link').hidden = !pick;
+    $('auth-code-fallback').hidden = !!pick;
+    $('auth-pick').textContent = pick ? String(pick) : '';
+  };
+
+  const step = (name: string) => {
+    dlg.querySelectorAll<HTMLElement>('[data-step]').forEach((el) => (el.hidden = el.dataset.step !== name));
+    err.hidden = true;
+  };
+  const showErr = (e: unknown) => {
+    err.textContent = t('没成功：', 'That didn’t work: ') + ((e as any)?.message || t('请稍后再试', 'please try again later'));
+    err.hidden = false;
+  };
+  const busy = async (b: HTMLButtonElement, fn: () => Promise<void>) => {
+    b.disabled = true;
+    try { await fn(); } catch (e) { showErr(e); } finally { b.disabled = false; }
+  };
+
+  const showDeletionState = () => {
+    const uid = getUser()?.id, pending = !!uid && isAccountDeletionPending(uid);
+    $('auth-delete').innerHTML = pending ? h('继续删除账号', 'Finish account deletion') : h('删除账号', 'Delete account');
+    $('auth-sync-note').hidden = pending;
+    $('auth-delete-pending').hidden = !pending;
+    return pending;
+  };
+  window.addEventListener('storage', e => { if (e.key?.startsWith('tovcore:write-fence:')) showDeletionState(); });
+  onAuthChange((u) => {
+    btn.hidden = false;
+    if (u) {
+      wait.clear();
+      const name = displayName(u);
+      if (showDeletionState()) toast(t('账号删除尚未完成，请在账号菜单继续删除。', 'Account deletion is unfinished. Open your account menu to continue.'));
+      btn.textContent = name.slice(0, 1).toUpperCase();
+      btn.classList.add('me');
+      btn.setAttribute('aria-label', t(`已登录：${name}`, `Signed in: ${name}`));
+      $('auth-name').textContent = name;
+      $('auth-mail').textContent = u.email || '';
+      if (dlg.open) dlg.close();
+    } else {
+      btn.innerHTML = h('登录', 'Sign in');
+      btn.classList.remove('me');
+      btn.removeAttribute('aria-label');
+    }
+    btn.dataset.state = u ? 'me' : 'out';
+  });
+  startSync();
+  startAuth();
+  if (wait.pending()) watchLink();
+
+  btn.addEventListener('click', () => {
+    showDeletionState();
+    const p = btn.dataset.state === 'me' ? null : wait.pending();
+    if (p) { email = p.email; showLink(p.pick); }
+    else step(btn.dataset.state === 'me' ? 'me' : 'start');
+    dlg.showModal();
+  });
+  $<HTMLButtonElement>('auth-send').addEventListener('click', (e) =>
+    busy(e.currentTarget as HTMLButtonElement, async () => {
+      email = $<HTMLInputElement>('auth-email').value.trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error(t('邮箱格式不对', 'That email doesn’t look right'));
+      const link = await sendEmailCode(email);
+      const hasLink = Boolean(link.pendingId && link.pick);
+      showLink(hasLink ? link.pick! : 0);
+      if (hasLink) {
+        wait.save({ pendingId: link.pendingId!, pick: link.pick!, email });
+        watchLink();
+      } else {
+        $('auth-code').focus();
+      }
+    }));
+  $<HTMLButtonElement>('auth-verify').addEventListener('click', (e) =>
+    busy(e.currentTarget as HTMLButtonElement, async () => {
+      const code = $<HTMLInputElement>('auth-code').value.replace(/\s/g, '');
+      if (!/^\d{6,10}$/.test(code)) throw new Error(t('验证码是邮件里的数字', 'The code is the number in the email'));
+      await verifyEmailCode(email, code);
+      wait.clear();
+    }));
+  $('auth-back').addEventListener('click', () => { wait.clear(); step('start'); });
+  $<HTMLButtonElement>('auth-out').addEventListener('click', (e) =>
+    busy(e.currentTarget as HTMLButtonElement, async () => {
+      await signOutAndClear();
+      dlg.close();
+      toast(t('已退出登录', 'Signed out'));
+    }));
+  // 删除账号（D-237，同 App）
+  $<HTMLButtonElement>('auth-delete').addEventListener('click', (e) => {
+    if (!confirm(t('删除账号？会永久删除你在唱到的收藏、点赞、歌单（含公开的）、发布的歌词和异议、上传的原创、投票和公开主页，删除后不能恢复。',
+      'Delete your account? This permanently deletes your TovCore saves, likes, playlists (including public ones), lyrics and objections you posted, original songs you uploaded, votes and public profile. It can’t be undone.'))) return;
+    busy(e.currentTarget as HTMLButtonElement, async () => {
+      try { await deleteAccountAndClear(); } finally { showDeletionState(); }
+      dlg.close();
+      toast(t('账号已删除', 'Account deleted'));
+    });
+  });
+</script>
+
+<style>
+  :global(.authbtn) {
+    font: inherit; font-size: .9375rem; cursor: pointer; padding: 6px 14px; border-radius: 999px; white-space: nowrap;
+    border: 1px solid var(--button-secondary-border); background: var(--button-secondary-bg); color: var(--button-secondary-text);
+  }
+  :global(.authbtn:hover) { background: var(--button-secondary-hover); }
+  :global(.authbtn.me) {
+    width: 38px; height: 38px; padding: 0; font-weight: 700;
+    background: var(--button-primary); border-color: var(--button-primary); color: var(--button-primary-text);
+  }
+  dialog {
+    border: 0; padding: 0; border-radius: 16px; width: min(400px, calc(100vw - 32px));
+    background: var(--surface); color: var(--text-primary);
+    box-shadow: 0 20px 60px rgb(10 20 50 / .25);
+  }
+  .pick { font-size: 3rem; font-weight: 700; text-align: center; margin: 8px 0 0; letter-spacing: .04em; }
+  .center { text-align: center; }
+  dialog::backdrop { background: rgb(11 16 32 / .45); }
+  .sheet { padding: 18px 20px 18px; }
+  .ph { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .ph h2 { margin: 0; }
+  .x { background: none; border: 0; font-size: 1.15rem; color: var(--text-secondary); cursor: pointer; min-width: 38px; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; padding: 0; }
+  .wide { display: flex; width: 100%; justify-content: center; align-items: center; gap: 8px; margin: 10px 0 0; }
+  /* Apple 规范：黑底白字（深色模式白底黑字），和 iOS SignInWithAppleButton 一致 */
+  .btn.apple, .btn.apple:hover { background: #000; color: #fff; border-color: #000; margin-bottom: 8px; }
+  .btn.apple:hover { opacity: .85; }
+  .apple .al { width: 15px; height: 18px; vertical-align: -3px; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .btn.apple { background: #fff; color: #000; border-color: #fff; } }
+  :root[data-theme='dark'] .btn.apple { background: #fff; color: #000; border-color: #fff; }
+  .or { display: flex; align-items: center; gap: 10px; margin: 16px 0 6px; }
+  .or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--divider); }
+  input {
+    display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; margin-top: 4px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--background); color: var(--text-primary);
+  }
+  #auth-code { letter-spacing: .3em; font-size: 1.15rem; text-align: center; }
+  .linkbtn { background: none; border: 0; color: var(--link); cursor: pointer; padding: 10px 0 0; font: inherit; }
+  .linkbtn.danger { color: var(--error); }
+  .err { color: var(--error); margin: 12px 0 0; }
+  button:disabled { opacity: .6; cursor: wait; }
+  @media (max-width: 640px) {
+    dialog { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: 18px 18px 0 0; }
+    .sheet { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  }
+</style>

@@ -1,0 +1,50 @@
+---
+import Base from '../../layouts/Base.astro';
+import T from '../../components/T.astro';
+---
+<Base title="用户反馈" titleEn="User feedback" noindex>
+  <div class="wrap narrow" data-page="admin-feedback">
+    <h1><T zh="用户反馈" en="User feedback" /></h1>
+    <p class="muted"><T zh="打开反馈查看截图并回复，回复会同步出现在社区及用户的「回复我的」。" en="Open feedback to view screenshots and reply. Replies appear in the community and the author’s “Replies to me”." /></p>
+    <p id="af-status" role="status"></p><ul id="af-list"></ul>
+    <button class="btn btn--ghost" id="af-more" hidden><T zh="更早的反馈" en="Older feedback" /></button>
+  </div>
+</Base>
+<script>
+  import { onPage } from '../../scripts/page';
+  import { onAuthChange } from '../../scripts/auth';
+  import { isAdmin } from '../../scripts/admin';
+  import { listFeedback, postUrl } from '../../scripts/posts';
+  import { t } from '../../scripts/i18n';
+  onPage('[data-page="admin-feedback"]', (page, signal) => {
+    const list = page.querySelector('#af-list')!, status = page.querySelector('#af-status')!, more = page.querySelector<HTMLButtonElement>('#af-more')!;
+    let before: string | null = null, loading = false, generation = 0;
+    async function load(reset = false) {
+      if (loading && !reset) return;
+      const current = ++generation; loading = true; more.disabled = true;
+      if (reset) { list.replaceChildren(); before = null; more.hidden = true; }
+      try {
+        if (!await isAdmin()) { status.textContent = t('请使用管理员账号登录', 'Sign in with an administrator account'); return; }
+        status.textContent = t('正在读取…', 'Loading…');
+        const rows = await listFeedback(30, before, true);
+        if (signal.aborted || current !== generation) return;
+        for (const row of rows) {
+          const li = document.createElement('li'), a = document.createElement('a'), detail = document.createElement('p');
+          a.href = postUrl(row.id); a.textContent = row.body;
+          detail.className = 'small muted'; detail.textContent = `${row.name} · ${new Date(row.created_at).toLocaleString()} · ` + t(`${row.replies} 条回复 · ${row.screenshots?.length ?? 0} 张截图`, `${row.replies} replies · ${row.screenshots?.length ?? 0} screenshots`) + (row.hidden ? t(' · 已隐藏', ' · Hidden') : '');
+          li.append(a, detail); list.append(li);
+        }
+        before = rows.at(-1)?.created_at ?? before; more.hidden = rows.length < 30;
+        status.textContent = list.children.length ? '' : t('还没有反馈', 'No feedback yet');
+      } catch { if (!signal.aborted) status.textContent = t('读取失败，请刷新重试', 'Could not load. Refresh to retry'); }
+      finally { if (current === generation) { loading = false; more.disabled = false; } }
+    }
+    more.addEventListener('click', () => void load(), { signal });
+    onAuthChange(() => { void load(true); }, signal);
+  });
+</script>
+<style>
+  ul { list-style: none; padding: 0; }
+  li { border-bottom: 1px solid var(--border); padding: 16px 0; }
+  li a { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>

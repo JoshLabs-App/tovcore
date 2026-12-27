@@ -1,0 +1,8 @@
+---
+// 主题页 /theme/<code>/（受控 40 个，D-242）。同 /topic/：打开时才生成（D-132），版面和数据见 components/ListPage.astro。
+import ListPage from '../../components/ListPage.astro';
+import { listPaths } from '../../lib/ssr/list-view';
+export const getStaticPaths = () => listPaths('theme');
+const { view } = Astro.props;
+---
+<ListPage view={view} />

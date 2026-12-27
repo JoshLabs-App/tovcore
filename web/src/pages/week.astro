@@ -1,0 +1,143 @@
+---
+// 大家的歌单（D-54；D-183 起是导航「歌单」的默认入口）：默认看这周（周一起）大家公开的歌单，附这周被选最多的歌；可切到「全部」。
+// 数据来自库里的公开函数 tovcore_public_playlists，没有服务器端渲染，打开时现取。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+import PlTabs from '../components/PlTabs.astro';
+import PickSwitch from '../components/PickSwitch.astro';
+---
+<Base title="大家的歌单" titleEn="Everyone’s Playlists" description="这周各教会、敬拜团队公开的歌单汇总，可以打开、引用、另存为自己的歌单再改。">
+  <div data-page="week" class="wrap">
+    <PickSwitch on="lists" />
+    <PlTabs on="week" />
+    <div class="head">
+      <div>
+        <h1><T zh="大家的歌单" en="Everyone’s playlists" /></h1>
+        <p class="muted intro"><T zh="各教会、敬拜团队公开的歌单。点开参考、分享，或另存一份改成自己的。" en="Playlists churches and worship teams have published. Open one for ideas, share it, or save a copy to make your own." /></p>
+        <p class="small"><a href="/projector/"><T zh="选好歌单就能免费投屏，手机当遥控器 ›" en="Project any playlist for free, with your phone as the remote ›" /></a></p>
+      </div>
+      <a class="btn btn--primary" href="/playlists"><T zh="＋ 排我的歌单" en="+ Make my playlist" /></a>
+    </div>
+    <div class="bar">
+      <div class="seg" role="tablist">
+        <button type="button" class="btn on" data-range="week" role="tab" aria-selected="true"><T zh="这周" en="This week" /></button>
+        <button type="button" class="btn" data-range="all" role="tab" aria-selected="false"><T zh="全部" en="All" /></button>
+      </div>
+      <span class="small muted" id="wk-range"></span>
+      <button type="button" class="btn share" data-share data-share-url="https://tovcore.com/week"><T zh="分享这页" en="Share" /></button>
+    </div>
+    <p class="small note" id="wk-note" hidden></p>
+    <section id="wk-top" hidden>
+      <h2><T zh="这周被选最多" en="Most picked this week" /></h2>
+      <ol class="top" id="wk-top-list"></ol>
+    </section>
+    <section>
+      <div id="wk-lists"><p class="muted"><T zh="正在读取…" en="Loading…" /></p></div>
+    </section>
+    <p class="small muted foot"><a href="/guide"><T zh="不知道怎么按主题选歌？看选歌模板 →" en="Planning a set around a theme? See the template →" /></a></p>
+  </div>
+</Base>
+
+<script>
+  import { t, h } from '../scripts/i18n';
+  import { songIndex } from '../scripts/store';
+  import { cleanExtMap } from '../lib/ext-tracks';
+  import { listPublic, weekStart, type PublicPlaylist } from '../scripts/public';
+  import { bindShareButtons } from '../scripts/share';
+  import { onPage } from '../scripts/page';
+  import { mosaic } from '../scripts/plcover';
+
+  onPage('[data-page="week"]', (_el, signal) => {
+    const $ = (id: string) => document.getElementById(id)!;
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    const fmt = (d: Date | number) => new Date(d).toLocaleDateString(t('zh-CN', 'en-US'), { month: 'short', day: 'numeric' });
+    bindShareButtons();
+
+    let auto = true; // 第一次打开这周没有歌单 → 自动换到「全部」
+    function setTab(range: 'week' | 'all') {
+      document.querySelectorAll<HTMLButtonElement>('[data-range]').forEach((x) => {
+        const on = x.dataset.range === range;
+        x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on));
+      });
+    }
+
+    async function load(range: 'week' | 'all') {
+      setTab(range);
+      const since = range === 'week' ? weekStart() : undefined;
+      $('wk-lists').innerHTML = `<p class="muted">${h('正在读取…', 'Loading…')}</p>`;
+      let lists: PublicPlaylist[];
+      try { lists = await listPublic(since, range === 'week' ? 200 : 100); }
+      catch { $('wk-lists').innerHTML = `<p class="muted">${h('读取失败，请检查网络后刷新。', 'Could not load. Check your connection and refresh.')}</p>`; return; }
+      if (range === 'week' && !lists.length && auto) {
+        auto = false;
+        $('wk-note').hidden = false;
+        $('wk-note').innerHTML = h('这周还没有人公开歌单，先看全部的。', 'Nothing published this week yet — showing all.');
+        return load('all');
+      }
+      if (range === 'week') $('wk-note').hidden = true;
+      auto = false;
+      const idx = await songIndex();
+      $('wk-range').innerHTML = [since ? h(`${fmt(since)} 起`, `Since ${fmt(since)}`) : '', lists.length ? h(`${lists.length} 张歌单`, `${lists.length} playlists`) : ''].filter(Boolean).join(' · ');
+
+      $('wk-lists').innerHTML = lists.length
+        ? `<ul class="cards">${lists.map((p) => {
+            const ext = cleanExtMap(p.plan?.ext);
+            const names = p.songs.map((id) => idx.get(id)?.[1] ?? ext?.[id]?.t).filter((x): x is string => !!x);
+            const by = p.authorCode ? `<a class="by" href="/u/${p.authorCode}">${esc(p.author)}</a>` : esc(p.author);
+            return `<li class="card pl has-cv">${mosaic(p.songs, idx)}<div class="cv-body">
+              <a class="t title-font" href="/p/${p.code}">${esc(p.name)}</a>
+              ${p.plan?.theme ? `<p class="theme">${esc(p.plan.theme)}</p>` : ''}
+              <p class="small songs">${names.slice(0, 4).map(esc).join(' · ')}${names.length > 4 ? h(` 等 ${p.songs.length} 首`, ` +${p.songs.length - 4} more`) : ''}</p>
+              <p class="small muted meta">${[by, fmt(p.published), h(`${p.songs.length} 首`, `${p.songs.length} songs`)].filter(Boolean).join(' · ')}</p></div></li>`;
+          }).join('')}</ul>`
+        : `<p class="muted empty">${range === 'week' ? h('这周还没有人公开歌单。登录后在自己的歌单里加歌，就会出现在这里。', 'No one has published a playlist this week yet. Sign in and add songs to a playlist — it will show up here.') : h('还没有公开的歌单。登录后在自己的歌单里加歌，就会出现在这里。', 'No published playlists yet. Sign in and add songs to a playlist — it will show up here.')}</p>`;
+
+      // 这周被选最多：一首歌在几个歌单里出现
+      const cnt = new Map<string, number>();
+      if (range === 'week') for (const p of lists) for (const id of new Set(p.songs)) cnt.set(id, (cnt.get(id) ?? 0) + 1);
+      const top = [...cnt].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, 10);
+      $('wk-top').hidden = !top.length;
+      $('wk-top-list').innerHTML = top.map(([id, c]) => {
+        const r = idx.get(id);
+        return r ? `<li><a class="t title-font" href="/song/${id}">${esc(r[1])}</a><span class="small muted">${esc(r[3])}</span><span class="small c">${h(`${c} 张歌单`, `${c} lists`)}</span></li>` : '';
+      }).join('');
+    }
+
+    document.querySelectorAll<HTMLButtonElement>('[data-range]').forEach((b) => b.addEventListener('click', () => {
+      auto = false;
+      load(b.dataset.range as 'week' | 'all');
+    }, { signal }));
+    load('week');
+  });
+</script>
+
+<style is:global>
+  /* 卡片是脚本生成的，拿不到 astro 的作用域标记，所以用全局样式 + 页面前缀 */
+  [data-page="week"] .head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-end; }
+  [data-page="week"] .head h1 { margin: 0 0 4px; }
+  [data-page="week"] .intro { max-width: 40em; margin: 0; }
+  [data-page="week"] .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 18px 0 12px; }
+  [data-page="week"] .bar .share { margin-left: auto; }
+  [data-page="week"] .seg { display: flex; gap: 6px; }
+  [data-page="week"] .seg .btn.on { background: var(--link); color: #fff; border-color: var(--link); }
+  [data-page="week"] .note { margin: 0 0 10px; color: var(--text-secondary); }
+  [data-page="week"] h2 { font-size: 1rem; margin: 6px 0 8px; }
+  [data-page="week"] .cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+  /* 整张卡可点：标题的链接盖住整卡，作者链接浮在上面 */
+  [data-page="week"] .pl { padding: 14px 16px; position: relative; transition: border-color .15s, transform .15s; }
+  [data-page="week"] .pl:hover { border-color: var(--link); }
+  [data-page="week"] .pl:active { transform: scale(.99); }
+  [data-page="week"] .pl .t { font-weight: 700; font-size: 1.0625rem; color: var(--text-primary); text-decoration: none; }
+  [data-page="week"] .pl .t::after { content: ''; position: absolute; inset: 0; }
+  [data-page="week"] .pl .by { position: relative; z-index: 1; }
+  [data-page="week"] .pl p { margin: 4px 0 0; }
+  [data-page="week"] .theme { color: var(--link); font-size: .9375rem; }
+  [data-page="week"] .songs { color: var(--text-secondary); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  [data-page="week"] .top { list-style: none; counter-reset: n; padding: 0; margin: 0 0 18px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  [data-page="week"] .top li { counter-increment: n; flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; max-width: 220px; }
+  [data-page="week"] .top li::before { content: counter(n); font-size: .75rem; color: var(--text-secondary); }
+  [data-page="week"] .top .t { font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  [data-page="week"] .top .c { color: var(--theology-rating-filled); }
+  [data-page="week"] .empty { padding: 24px 0; }
+  [data-page="week"] .foot { margin-top: 24px; }
+</style>

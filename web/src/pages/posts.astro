@@ -1,0 +1,82 @@
+---
+// 帖子列表 /posts（D-385，同安卓 PostListScreen / iOS PostListView）：社区顶上一排入口和帖子页的 #标签 都进这页。
+// ?q 搜索（带 q 参数或 ?search=1 显示搜索框）/ ?scope=following 关注的人 / ?scope=saved 我收藏的 / ?scope=user&code=… TA 的帖子 / ?tag=… 某个标签
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+<Base title="帖子" titleEn="Posts" description="唱到社区的帖子。" noindex>
+  <div data-page="posts" class="wrap narrow">
+    <p class="small muted kicker"><a href="/community"><T zh="社区" en="Community" /></a></p>
+    <h1 id="pl-title"><T zh="帖子" en="Posts" /></h1>
+    <input type="search" id="pl-q" class="pl-q" hidden />
+    <ul class="pl-list" id="pl-list"><li class="muted"><T zh="正在读取…" en="Loading…" /></li></ul>
+    <p class="more-row"><button type="button" class="btn btn--ghost sm" id="pl-more" hidden><T zh="更早的帖子" en="Older" /></button></p>
+  </div>
+</Base>
+
+<script>
+  import { onPage } from '../scripts/page';
+  import { t, h, lang } from '../scripts/i18n';
+  import { getUser, onAuthChange } from '../scripts/auth';
+  import { ago } from '../scripts/feed';
+  import { esc } from '../scripts/lyrics';
+  import { listPosts, listFeedback, postUrl, type Post, type PostScope } from '../scripts/posts';
+  import { isBlockedUser } from '../scripts/blocks';
+
+  onPage('[data-page="posts"]', (_page, signal) => {
+    const sp = new URLSearchParams(location.search);
+    const tag = sp.get('tag'), code = sp.get('code'), name = sp.get('name') || '';
+    const scope = (['following', 'saved', 'user'].includes(sp.get('scope') ?? '') ? sp.get('scope') : 'all') as PostScope;
+    const search = sp.has('search') || sp.has('q');
+    const list = document.getElementById('pl-list')!, more = document.getElementById('pl-more') as HTMLButtonElement;
+    const qEl = document.getElementById('pl-q') as HTMLInputElement;
+    const feedback = sp.has('feedback');
+    const title = feedback ? t('反馈与回复', 'Feedback and replies') : tag ? `#${tag}` : scope === 'following' ? t('关注的人的帖子', 'From people you follow') : scope === 'saved' ? t('我收藏的帖子', 'Saved posts')
+      : scope === 'user' ? (name ? t(`${name} 的帖子`, `Posts by ${name}`) : t('TA 的帖子', 'Their posts')) : search ? t('搜索帖子', 'Search posts') : t('帖子', 'Posts');
+    document.getElementById('pl-title')!.textContent = title;
+    document.title = `${title} · ${t('唱到', 'TovCore')}`;
+    const N = 50;
+    let rows: Post[] = [], seq = 0;
+
+    const row = (p: Post) => `<li><a href="${postUrl(p.id)}"><span class="pl-b">${esc(p.body)}</span><span class="small muted">${esc(p.name)} · ${ago(p.created_at, lang() === 'zh')} · ${h(`${p.replies} 回复 · 阿们 ${p.amens}`, `${p.replies} replies · ${p.amens} amens`)}</span></a></li>`;
+    const draw = () => {
+      const shown = rows.filter((p) => !isBlockedUser(p.code)); // 屏蔽的人（O-133）
+      list.innerHTML = shown.map(row).join('') || `<li class="muted">${search && !qEl.value.trim() ? h('输入关键字', 'Type something') : h('还没有帖子。', 'No posts yet.')}</li>`;
+    };
+    async function load(older = false) {
+      if ((scope === 'following' || scope === 'saved') && !getUser()) {
+        list.innerHTML = `<li class="muted">${h('先登录才能看。', 'Sign in to see these.')}</li>`; more.hidden = true; return;
+      }
+      if (search && !qEl.value.trim()) { rows = []; more.hidden = true; draw(); return; }
+      const my = ++seq;
+      try {
+        const got = feedback ? await listFeedback(N, older ? rows.at(-1)?.created_at ?? null : null) : await listPosts(N, null, { tag, scope, code, q: search ? qEl.value : null, before: older ? rows.at(-1)?.created_at : null });
+        if (my !== seq || signal.aborted) return;
+        rows = older ? [...rows, ...got] : got;
+        more.hidden = got.length < N;
+        draw();
+      } catch { list.innerHTML = `<li class="muted">${h('暂时读不到，稍后再试', 'Couldn’t load right now')}</li>`; }
+    }
+    if (search) {
+      qEl.hidden = false; qEl.placeholder = t('搜帖子里的字', 'Search post text'); qEl.value = sp.get('q') ?? '';
+      let timer = 0;
+      qEl.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(() => load(), 300); }, { signal });
+      qEl.focus();
+    }
+    more.addEventListener('click', () => load(true), { signal });
+    window.addEventListener('tovcore:blocks', draw, { signal });
+    window.addEventListener('tovcore:lang', draw, { signal });
+    onAuthChange(() => { load(); }, signal);
+  });
+</script>
+
+<style>
+  .kicker { margin: 0; }
+  .more-row { text-align: center; }
+  .pl-q { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); margin: 0 0 8px; }
+  .pl-list { list-style: none; padding: 0; margin: 0; }
+  .pl-list li { border-bottom: 1px solid var(--divider); }
+  .pl-list li.muted { padding: 16px 0; }
+  .pl-list a { display: block; padding: 10px 0; text-decoration: none; color: inherit; }
+  .pl-b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--text-primary); }
+</style>

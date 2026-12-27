@@ -1,0 +1,48 @@
+{
+  "about": "「为什么放这首」选哪个理由（SPEC §4）。weights = 长期 + 会话合并后的值；explicit = 这首歌的显式倍数来源；picked_by = 这首是口味抽到的还是探索位抽到的；lane = 当前路线。",
+  "cases": [
+    { "id": "E01", "t": "T05", "description": "三个主题 0.7 / 0.2 / −0.1：最强 0.35，只给一个理由",
+      "input": { "features": ["theme:hope", "theme:grace", "theme:peace"], "weights": {"theme:hope": 0.7, "theme:grace": 0.2, "theme:peace": -0.1},
+                 "explicit": "none", "picked_by": "taste", "lane": "s" },
+      "expected": { "reason": "TASTE_THEME", "key": "theme:hope", "top": 0.35, "second": null } },
+
+    { "id": "E02", "t": "T06", "description": "口味贡献太小、探索位抽到：说探索，不编口味理由",
+      "input": { "features": ["theme:hope", "artist:B"], "weights": {"theme:hope": 0.05},
+                 "explicit": "none", "picked_by": "explore", "lane": "s" },
+      "expected": { "reason": "EXPLORE", "key": null, "top": 0.075, "second": null } },
+
+    { "id": "E03", "description": "标过多听这位音乐人：ln2 = 0.693 压过口味，第二个理由不够 0.6 倍不显示",
+      "input": { "features": ["artist:A"], "weights": {"artist:A": 0.1},
+                 "explicit": "more_artist", "picked_by": "taste", "lane": "s" },
+      "expected": { "reason": "EXPLICIT_MORE_ARTIST", "key": "artist:A", "top": 0.6931, "second": null } },
+
+    { "id": "E04", "description": "两个主题都明显：给两个理由",
+      "input": { "features": ["theme:hope", "theme:grace"], "weights": {"theme:hope": 0.6, "theme:grace": 0.5},
+                 "explicit": "none", "picked_by": "taste", "lane": "s" },
+      "expected": { "reason": "TASTE_THEME", "key": "theme:hope", "top": 0.45, "second": {"reason": "TASTE_THEME", "key": "theme:grace", "value": 0.375} } },
+
+    { "id": "E05", "description": "口味都是负的、不是探索：只说符合路线",
+      "input": { "features": ["theme:hope", "lang:en"], "weights": {"theme:hope": -0.3, "lang:en": -0.1},
+                 "explicit": "none", "picked_by": "taste", "lane": "s" },
+      "expected": { "reason": "LANE", "key": null, "top": 0.0, "second": null } },
+
+    { "id": "E06", "description": "什么都没有：兜底一句",
+      "input": { "features": ["theme:hope"], "weights": {}, "explicit": "none", "picked_by": "taste", "lane": "" },
+      "expected": { "reason": "GENERIC", "key": null, "top": 0.0, "second": null } },
+
+    { "id": "E07", "description": "语言是主因",
+      "input": { "features": ["theme:hope", "lang:en"], "weights": {"lang:en": 0.4},
+                 "explicit": "none", "picked_by": "taste", "lane": "f" },
+      "expected": { "reason": "TASTE_LANG", "key": "lang:en", "top": 0.6, "second": null } },
+
+    { "id": "E08", "description": "多听这首：ln4 = 1.386",
+      "input": { "features": ["theme:hope"], "weights": {"theme:hope": 0.8},
+                 "explicit": "more_song", "picked_by": "taste", "lane": "s" },
+      "expected": { "reason": "EXPLICIT_MORE_SONG", "key": null, "top": 1.3863, "second": {"reason": "TASTE_THEME", "key": "theme:hope", "value": 1.2} } },
+
+    { "id": "E09", "description": "D-306：声音是主因（风格、声音进口味）",
+      "input": { "features": ["theme:hope", "style:modern_worship", "sound:piano"], "weights": {"sound:piano": 0.6, "style:modern_worship": 0.4},
+                 "explicit": "none", "picked_by": "taste", "lane": "s" },
+      "expected": { "reason": "TASTE_SOUND", "key": "sound:piano", "top": 0.45, "second": {"reason": "TASTE_STYLE", "key": "style:modern_worship", "value": 0.3} } }
+  ]
+}

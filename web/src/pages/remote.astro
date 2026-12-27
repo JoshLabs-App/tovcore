@@ -1,0 +1,324 @@
+---
+// 手机遥控入口 /remote（D-220）：只输大屏上的数字遥控码就连上，不用先找到那张歌单。
+// 凭遥控码问到歌单短码（remotepair.ts），再跳到 /show/<短码>?r=<遥控码>（遥控页本身照旧是 show.astro）。
+// /remote?r=<遥控码> 直接连；带 app=1（App 内打开）一路带过去。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+import { ia } from '../lib/i18n';
+import { transportHTML, seekHTML } from '../lib/player-controls';
+---
+<Base noindex title="手机遥控" titleEn="Remote" description="输入大屏上的遥控码，手机当投屏遥控器。">
+  <div data-page="remote" class="wrap narrow">
+    <h1><T zh="手机遥控" en="Remote" /></h1>
+    <div class="card blk">
+      <h2><T zh="输入大屏上的遥控码" en="Enter the code shown on the big screen" /></h2>
+      <p class="small muted"><T zh="大屏打开歌单的「投屏」页，角落里的数字就是遥控码。" en="Open a playlist’s Present page on the big screen; the number in the corner is the code." /></p>
+      <form id="rm-f" class="askf"><input id="rm-in" inputmode="numeric" maxlength="6" pattern="[0-9]{4}|[0-9]{6}" placeholder="000000" autocomplete="off" autofocus /><button class="btn btn--primary" id="rm-go"><T zh="连接" en="Connect" /></button></form>
+      <p class="small" id="rm-state"></p>
+    </div>
+    <!-- 电视 TV 模式的电台（D-397）：遥控码对上的是电台大屏，就在这页直接当电台遥控器 -->
+    <div class="card blk" id="rm-radio" hidden>
+      <p class="small muted"><T zh="已连上电视 · 我的电台" en="Connected to TV · My radio" /></p>
+      <p class="rr-t title-font" id="rr-t"></p>
+      <p class="small muted" id="rr-a"></p>
+      <div class="rr-ctl">
+        <Fragment set:html={transportHTML({ base: 'btn', prev: { hook: 'data-a="prev"' }, play: { cls: 'btn--primary rr-pp', hook: 'data-a="toggle" id="rr-pp"' }, next: { hook: 'data-a="next"' } })} />
+      </div>
+      <div class="rr-chips">
+        <button type="button" class="btn" data-a="lyrics" id="rr-lyr" hidden><T zh="歌词" en="Lyrics" /></button>
+        <button type="button" class="btn" data-a="cc" id="rr-cc"><T zh="视频字幕" en="CC" /></button>
+        <button type="button" class="btn" data-a="fav" id="rr-fav" hidden></button>
+        <button type="button" class="btn" data-a="refresh"><T zh="⟳ 换一批" en="⟳ New picks" /></button>
+      </div>
+      <div class="rr-sets" id="rr-sets" hidden>
+        <div class="rr-sets-hd">
+          <p class="small"><b><T zh="我的选歌单 · 一键投播" en="My setlists · tap to play on TV" /></b></p>
+          <a class="small" href="/pick#add"><T zh="＋ 贴链接 / 加歌" en="+ Add links / audio" /></a>
+        </div>
+        <div class="rr-sets-list" id="rr-sets-list"></div>
+      </div>
+      <details class="rr-more">
+        <summary class="small muted"><T zh="更多画面与电台设置" en="More display & radio settings" /></summary>
+        <div class="rr-more-body">
+          <div class="rr-chips">
+            <button type="button" class="btn" data-a="src" data-v="youtube"><T zh="视频" en="Video" /></button>
+            <button type="button" class="btn" data-a="src" data-v="audio"><T zh="音频" en="Audio" /></button>
+            <button type="button" class="btn" data-a="lane" data-v="s"><T zh="偏慢歌" en="Slower" /></button>
+            <button type="button" class="btn" data-a="lane" data-v="f"><T zh="偏快歌" en="Upbeat" /></button>
+            <button type="button" class="btn" data-a="timed" id="rr-timed" hidden><T zh="滚动歌词" en="Synced lyrics" /></button>
+          </div>
+          <div class="rr-chips" id="rr-look" hidden>
+            <span class="small muted"><T zh="字号" en="Size" /></span>
+            {[1, 2, 3, 4].map((v) => <button type="button" class="btn" data-a="lsize" data-v={String(v)}>{v}</button>)}
+            <span class="small muted"><T zh="位置" en="Pos" /></span>
+            {[['0', '居上', 'Top'], ['1', '居中', 'Middle'], ['2', '居下', 'Bottom']].map(([v, zh, en]) => <button type="button" class="btn" data-a="lpos" data-v={v}><T zh={zh} en={en} /></button>)}
+            <span class="small muted"><T zh="模糊" en="Blur" /></span>
+            {[['0', '关', 'Off'], ['1', '弱', 'Low'], ['2', '中', 'Mid'], ['3', '强', 'High']].map(([v, zh, en]) => <button type="button" class="btn" data-a="blur" data-v={v}><T zh={zh} en={en} /></button>)}
+          </div>
+          <div class="rr-chips rr-theo" id="rr-theo" hidden>
+            <span class="small muted"><T zh="神学分" en="Theology" /></span>
+            {[9, 8, 7, 6, 0].map((v) => <button type="button" class="btn" data-a="theo" data-v={String(v)}>{v > 0 ? <T zh={`${v} 分+`} en={`${v}+`} /> : <T zh="不限" en="Any" />}</button>)}
+          </div>
+        </div>
+      </details>
+      <!-- 电视的账号（D-403）：电视上不输密码，手机点一下把自己的账号登到电视上（函数 /api/tv-login） -->
+      <div class="rr-acc" id="rr-acc" hidden>
+        <p class="small"><b><T zh="电视的账号" en="TV account" /></b></p>
+        <p class="small muted" id="rr-acc-t"></p>
+        <button type="button" class="btn btn--primary" id="rr-login" hidden><T zh="让电视登录我的账号" en="Sign this TV in as me" /></button>
+        <button type="button" class="btn btn--primary" id="rr-login-g" hidden><T zh="用邮箱登录" en="Sign in with email" /></button>
+        <button type="button" class="btn" id="rr-logout" hidden><T zh="让电视退出登录" en="Sign the TV out" /></button>
+      </div>
+    </div>
+    <div class="card blk howto">
+      <h2><T zh="怎么用" en="How it works" /></h2>
+      <ol>
+        <li><T zh="大屏（接投影 / 电视的电脑，或电视浏览器）打开 tovcore.com，进要唱的歌单 → 歌词本 → 「投屏」，点「开始投屏」。" en="On the computer or TV that drives the screen, open tovcore.com, go to your playlist → lyrics book → Present, and press Start." /></li>
+        <li><T zh="大屏角落会显示数字遥控码，在上面输入（输满自动连上）；也可以用手机相机直接扫大屏投屏页上的二维码。" en="A numeric code shows in the corner of the big screen. Enter it above (it connects as soon as you type 4 digits), or scan the QR code on the Present page with your phone camera." /></li>
+        <li><T zh="连上后手机上看到「现在」这一段和「下一段」提词：点「下一段 ▶︎」「◀︎ 上一段」翻页；点「黑屏」先让大屏变黑，再点一次恢复；点下面的歌名直接跳到那首开头。" en="Once connected you see the current and next section. Tap Next ▶︎ / ◀︎ Back to move, Blank to black out the screen (tap again to bring it back), or a song title to jump to it." /></li>
+      </ol>
+      <p class="small muted"><T zh="小提示：手机和大屏不用连同一个 Wi-Fi，都能上网就行；遥控时手机屏幕会保持常亮。大屏这边也能用键盘：← → 或空格翻页，B 黑屏，+ − 调字号，F 全屏，Esc 退出。" en="Tips: the phone and the screen don’t need the same Wi-Fi, just internet. Your phone stays awake while remoting. On the big screen you can also use the keyboard: ← → or Space to move, B to blank, + / − for text size, F for full screen, Esc to exit." /></p>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { h, t } from '../scripts/i18n';
+  import { playIcon } from '../lib/player-controls';
+  import { getClient, getUser } from '../scripts/auth';
+  import { findCode } from '../scripts/remotepair';
+  import { isTvPin, pinAutoConnectDelayMs } from '../lib/tv-pin';
+  import { openRelayChannel, type RelayChannel } from '../lib/relayChannel';
+  import { isSetlist, plName, playlists, songIndex, toast, type Playlist, type Row } from '../scripts/store';
+  import { cleanExtMap, isYtExtId, ytExtVid } from '../lib/ext-tracks';
+  import { onPage } from '../scripts/page';
+
+  onPage('[data-page="remote"]', (_el, signal) => {
+    const inp = document.getElementById('rm-in') as HTMLInputElement;
+    const btn = document.getElementById('rm-go') as HTMLButtonElement;
+    const st = document.getElementById('rm-state')!;
+    const q = new URLSearchParams(location.search);
+    let busy = false;
+    const go = async (pin: string) => {
+      if (busy || !isTvPin(pin)) return;
+      busy = true; btn.disabled = true;
+      st.innerHTML = `<span class="muted">${h('正在找大屏…', 'Looking for the screen…')}</span>`;
+      const code = await findCode(await getClient(), pin);
+      if (signal.aborted) return;
+      busy = false; btn.disabled = false;
+      if (!code) { st.innerHTML = `<span class="err">${h('没找到：确认大屏开着投屏页、遥控码没输错', 'Not found: is the Present page open on the big screen, and the code right?')}</span>`; return; }
+      if (code === 'radio') { try { localStorage.setItem('tovcore:rmpin', pin); } catch {} return radio(pin); }   // 记住这台电视，下次打开自动连（D-497）
+      const nq = new URLSearchParams({ r: pin });
+      if (q.has('app')) nq.set('app', q.get('app')!);
+      location.replace(`/show/${code}?${nq}`);
+    };
+    // 电台遥控（D-397）：进 tvr:<码> 频道，按钮发指令，大屏回现在放什么
+    async function radio(pin: string) {
+      const sb = await getClient();
+      if (signal.aborted) return;
+      st.innerHTML = '';
+      const box = document.getElementById('rm-radio')!;
+      box.hidden = false;
+      // 保持同步（D-435，同安卓 RadioRemote）：断了显示「正在重连」，频道重建后再 hello；断着时按的键先存着，连上补发；
+      // 30 秒没收到电视的 state 就 hello 催一次，45 秒还没有就重建频道；手机切回来 / 亮屏马上 hello，4 秒没回就重建
+      let ch: RelayChannel | null = null;
+      let live = false, lastState = Date.now(), downAt = 0;
+      const pending: { at: number; p: Record<string, unknown> }[] = [];
+      const send = (p: Record<string, unknown>) => {
+        if (live && ch) return void ch.send({ type: 'broadcast', event: 'cmd', payload: p });
+        pending.push({ at: Date.now(), p }); if (pending.length > 5) pending.shift();
+      };
+      const down = () => { if (live || !downAt) downAt = Date.now(); live = false; st.innerHTML = `<span class="err">${h('连接断了，正在重连…（按的键连上后补发）', 'Reconnecting… (taps will be sent once back)')}</span>`; };
+      const join = () => {
+        if (ch) void ch.unsubscribe();
+        live = false;
+        const c = ch = openRelayChannel(`tvr:${pin}`);
+        c.on('broadcast', { event: 'state' }, ({ payload }) => { lastState = Date.now(); onState(payload); })
+          .subscribe((x) => {
+            if (c !== ch) return;   // 已经换掉的旧频道
+            if (x === 'SUBSCRIBED') {
+              live = true; downAt = 0; lastState = Date.now(); st.innerHTML = '';
+              void ch.send({ type: 'broadcast', event: 'cmd', payload: { a: 'hello' } });
+              const now = Date.now();
+              pending.splice(0).filter((c) => now - c.at < 20_000).forEach((c) => send(c.p));   // 太久以前按的不补
+            } else if (x === 'CHANNEL_ERROR' || x === 'TIMED_OUT' || x === 'CLOSED') down();
+          });
+      };
+      const watch = setInterval(() => {
+        if (!live) { if (downAt && Date.now() - downAt > 20_000) { downAt = Date.now(); join(); } return; }   // 自己重连 20 秒还没好就重建
+        const quiet = Date.now() - lastState;
+        if (quiet > 45_000) { down(); join(); } else if (quiet > 30_000) send({ a: 'hello' });
+      }, 5_000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        const asked = Date.now();
+        if (live) send({ a: 'hello' });
+        setTimeout(() => { if (lastState < asked) { down(); join(); } }, 4_000);
+      }, { signal });
+      signal.addEventListener('abort', () => clearInterval(watch));
+      function onState(s: any) {
+        document.getElementById('rr-t')!.textContent = s?.t || h('还没开始放', 'Not playing yet');
+        document.getElementById('rr-a')!.textContent = s?.a ?? '';
+        document.getElementById('rr-pp')!.innerHTML = playIcon(!!s?.p);
+        box.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => {
+          const v = b.dataset.v!, a = b.dataset.a;
+          const on = a === 'src' ? (s?.src ?? []).includes(v) : a === 'lane' ? s?.lane === 'm' || s?.lane === v : a === 'theo' ? String(s?.theo) === v
+            : a === 'lpos' ? String(s?.lp) === v : a === 'lsize' ? String(s?.ls) === v : a === 'blur' ? String(s?.bl) === v : (s?.lean ?? []).includes(v);
+          b.setAttribute('aria-pressed', String(!!on));
+        });
+        document.getElementById('rr-cc')!.setAttribute('aria-pressed', String(!!s?.cc));   // 视频字幕，默认关（D-400）
+        const lyr = document.getElementById('rr-lyr')!;
+        lyr.hidden = typeof s?.lyr !== 'boolean';
+        lyr.setAttribute('aria-pressed', String(!!s?.lyr));
+        const fav = document.getElementById('rr-fav')!;
+        fav.hidden = typeof s?.fav !== 'boolean';
+        fav.setAttribute('aria-pressed', String(!!s?.fav));
+        fav.innerHTML = h(`只放我的收藏 · ${s?.favn ?? 0}`, `Only saved · ${s?.favn ?? 0}`);
+        const timed = document.getElementById('rr-timed')!;   // D-465：旧版电视不回 timed / theo，就不显示
+        timed.hidden = typeof s?.timed !== 'boolean';
+        timed.setAttribute('aria-pressed', String(!!s?.timed));
+        document.getElementById('rr-theo')!.hidden = typeof s?.theo !== 'number';
+        document.getElementById('rr-look')!.hidden = typeof s?.ls !== 'number';
+        account(s);
+      }
+      join();
+      // 电视的账号（D-403，同安卓 TvRemoteScreen 的 TvAccountRow）：state 里 login = 电视没登录时的批准码，user = 登录了是谁
+      let loginCode = '', autoLogin = q.get('login') === '1';
+      const gBtn = document.getElementById('rr-login-g') as HTMLButtonElement;
+      // 手机没登录：打开本站邮箱登录弹窗（只留邮箱登录，JOSHUA 2026-12-01），登进后回到本页点「让电视登录我的账号」
+      gBtn.addEventListener('click', () => { document.getElementById('auth-btn')?.click(); }, { signal });
+      function account(s: { login?: string; user?: string } | null) {
+        const acc = document.getElementById('rr-acc')!, txt = document.getElementById('rr-acc-t')!;
+        const inBtn = document.getElementById('rr-login') as HTMLButtonElement, outBtn = document.getElementById('rr-logout')!;
+        if (s?.login === undefined && s?.user === undefined) { acc.hidden = true; return; }   // 网页电视 / 旧版电视 App 没这功能
+        acc.hidden = false; loginCode = s.login ?? '';
+        inBtn.hidden = true; outBtn.hidden = true; gBtn.hidden = true;
+        if (s.user) { txt.innerHTML = h(`电视已登录：${s.user}`, `TV signed in: ${s.user}`); outBtn.hidden = false; }
+        else if (!s.login) txt.innerHTML = h('电视正在准备登录码，稍等几秒…', 'The TV is getting a sign-in code, one moment…');
+        else if (!getUser()) { txt.innerHTML = h('手机先在本站用邮箱登录，再回来点一下就能让电视登录同一个账号', 'Sign in on this site with your email first, then sign the TV in'); gBtn.hidden = false; }
+        else {
+          txt.innerHTML = h('电视上不用输密码：点一下，电视就登录成你现在这个账号，收藏、歌单、推荐都一样。', 'No password on the TV: one tap signs the TV in as you — same saves, playlists and picks.'); inBtn.hidden = false;
+          if (autoLogin) { autoLogin = false; inBtn.click(); }   // 扫电视上的登录码进来的（login=1）：已登录就直接批准，不用再点
+        }
+      }
+      document.getElementById('rr-login')!.addEventListener('click', async (e) => {
+        const b = e.currentTarget as HTMLButtonElement, txt = document.getElementById('rr-acc-t')!;
+        b.disabled = true;
+        const { data } = await sb.auth.getSession();
+        const r = await sb.functions.invoke('tv-login', { body: { action: 'approve', code: loginCode }, headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } });
+        b.disabled = false;
+        if (r.error) { txt.innerHTML = h('没成功：码过期了就让电视重新打开 App 再试', 'Didn’t work — if it expired, reopen the TV app and try again'); return; }
+        send({ a: 'login' });
+        txt.innerHTML = h('已发给电视，稍等一两秒…', 'Sent to the TV, one moment…');
+      }, { signal });
+      document.getElementById('rr-logout')!.addEventListener('click', () => send({ a: 'logout' }), { signal });
+      const esc = (str: string) => str.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+      let idxMap: Map<string, Row> | null = null;
+      const setsWrap = document.getElementById('rr-sets')!;
+      const setsList = document.getElementById('rr-sets-list')!;
+      const buildCastPayload = (p: Playlist, startIdx = 0) => {
+        const vids: Record<string, string> = { ...(p.plan?.videos ?? {}) };
+        for (const id of p.songs) {
+          if (isYtExtId(id) && !vids[id]) vids[id] = ytExtVid(id);
+        }
+        const ext = cleanExtMap(p.plan?.ext);
+        return JSON.stringify({
+          ids: p.songs,
+          i: Math.max(0, Math.min(startIdx, Math.max(0, p.songs.length - 1))),
+          ...(Object.keys(vids).length ? { vids } : {}),
+          ...(ext ? { ext } : {}),
+        });
+      };
+      const titleOf = (p: Playlist, id: string) => p.plan?.ext?.[id]?.t || idxMap?.get(id)?.[1] || id;
+      const renderSets = () => {
+        const all = playlists().filter((p) => p.songs.length > 0).sort((a, b) => Number(isSetlist(b)) - Number(isSetlist(a)) || b.updated - a.updated);
+        setsWrap.hidden = all.length === 0;
+        if (!all.length) return;
+        setsList.innerHTML = all.slice(0, 8).map((p) => `
+          <div class="rr-pl">
+            <div class="rr-pl-top">
+              <div class="rr-pl-meta">
+                <b>${esc(plName(p.name))}</b>
+                <span class="small muted">${h(`${p.songs.length} 首`, `${p.songs.length} songs`)}</span>
+              </div>
+              <button type="button" class="btn btn--primary sm" data-cast-pl="${esc(p.id)}" data-cast-i="0">${h('投播', 'Play')}</button>
+            </div>
+            <details class="rr-pl-det">
+              <summary class="small muted">${h('展开单曲点播', 'Pick a song')}</summary>
+              <ol class="rr-pl-songs">${p.songs.map((id, i) => `<li><button type="button" class="rr-song-btn" data-cast-pl="${esc(p.id)}" data-cast-i="${i}">${i + 1}. ${esc(titleOf(p, id))}</button></li>`).join('')}</ol>
+            </details>
+          </div>
+        `).join('');
+      };
+      renderSets();
+      void songIndex().then((m) => { if (!signal.aborted) { idxMap = m; renderSets(); } }).catch(() => {});
+      window.addEventListener('tovcore:store', renderSets, { signal });
+
+      box.addEventListener('click', (e) => {
+        const castBtn = (e.target as HTMLElement).closest<HTMLElement>('[data-cast-pl]');
+        if (castBtn) {
+          const pl = playlists().find((x) => x.id === castBtn.dataset.castPl);
+          if (pl && pl.songs.length) {
+            const start = Number(castBtn.dataset.castI) || 0;
+            send({ a: 'play', v: buildCastPayload(pl, start) });
+            toast(t(`已投到电视：${plName(pl.name)}`, `Sent to TV: ${plName(pl.name)}`));
+          }
+          return;
+        }
+        const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-a]');
+        if (b) send({ a: b.dataset.a, v: b.dataset.v });
+      }, { signal });
+      signal.addEventListener('abort', () => { if (ch) void ch.unsubscribe(); });
+    }
+    document.getElementById('rm-f')!.addEventListener('submit', (e) => { e.preventDefault(); go(inp.value.trim()); }, { signal });
+    // 输满 6 位立刻连；输到 4 位等一下再连（旧电视页是 4 位码，新的是 6 位，可能还在输后两位）
+    let autoT: ReturnType<typeof setTimeout> | undefined;
+    inp.addEventListener('input', () => {
+      inp.value = inp.value.replace(/\D/g, '').slice(0, 6);
+      clearTimeout(autoT);
+      const len = inp.value.length, delay = pinAutoConnectDelayMs(len);
+      if (delay === null) return;
+      const v = inp.value;
+      autoT = setTimeout(() => { if (inp.value === v) go(v); }, delay);
+    }, { signal });
+    let saved = '';
+    try { saved = sessionStorage.getItem('tovcore:rmLogin') ?? ''; sessionStorage.removeItem('tovcore:rmLogin'); } catch {}
+    if (!q.has('r') && isTvPin(saved)) { q.set('r', saved); q.set('login', '1'); }   // 旧版 Google 登录回跳（已下线，保留兼容）
+    if (!q.has('r')) { let last = ''; try { last = localStorage.getItem('tovcore:rmpin') ?? ''; } catch {} if (isTvPin(last)) q.set('r', last); }
+    const r = q.get('r') ?? '';
+    if (isTvPin(r)) { inp.value = r; go(r); }
+  });
+</script>
+
+<style>
+  .askf { display: flex; gap: 8px; margin-top: 8px; }
+  .askf input { font-size: 1.75rem; letter-spacing: .3em; width: 6.5em; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-primary); }
+  .err { color: #c0392b; }
+  .howto ol { margin: 8px 0; padding-left: 1.3em; line-height: 1.7; }
+  .howto li { margin: 4px 0; }
+  .rr-t { font-size: 1.3rem; margin: 8px 0 2px; }
+  #rr-a { margin: 0 0 12px; }
+  #rm-radio :global(.rr-ctl) { display: flex; gap: 10px; justify-content: center; margin: 8px 0 14px; }
+  #rm-radio :global(.rr-ctl .btn) { min-width: 64px; min-height: 52px; font-size: 1.4rem; }
+  .rr-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .rr-more { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider); }
+  .rr-more summary { cursor: pointer; font-weight: 600; }
+  .rr-more-body { margin-top: 10px; display: grid; gap: 10px; }
+  .rr-theo { align-items: center; }
+  .rr-theo[hidden] { display: none; }
+  .rr-acc { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .rr-acc p { margin: 0 0 8px; }
+  .rr-chips .btn[aria-pressed='true'] { border-color: #5b3fd0; background: rgb(91 63 208 / 0.12); color: #5b3fd0; font-weight: 600; }
+  .rr-sets { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .rr-sets-hd { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .rr-sets-hd p { margin: 0; }
+  .rr-sets-list { display: grid; gap: 8px; }
+  :global(.rr-pl) { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--divider); background: var(--surface-soft); }
+  :global(.rr-pl-top) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  :global(.rr-pl-meta) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; }
+  :global(.rr-pl-det) { margin-top: 6px; }
+  :global(.rr-pl-det summary) { cursor: pointer; }
+  :global(.rr-pl-songs) { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+  :global(.rr-song-btn) { width: 100%; text-align: left; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: .875rem; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+  :global(.rr-song-btn:hover) { background: var(--surface); color: var(--link); }
+</style>

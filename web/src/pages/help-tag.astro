@@ -1,0 +1,149 @@
+---
+// 帮忙标歌 /help-tag（D-311，同安卓 ui/TagHelp.kt）：一首一首放，点节奏 / 风格 / 声音 / 会众难度，「下一首」接着标。
+// 只用现有投票：节奏 tovcore_tempo_votes（D-222），风格 · 声音 · 难度 tovcore_tag_votes（D-306 / D-307）。卡片外壳和歌曲页同一套（scripts/tempo.ts、scripts/tagvote.ts）。
+// 排队：能播、还缺票的歌（没人投过快慢，或这首没人单独标过声音）优先，有神学分的在前，各组内随机；标过 / 跳过的记在本机，不再出。
+// 风格 · 声音标给：只这首 / 整个音乐人（网站没有专辑数据，「整张专辑」不做，见 O-231 W12）。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+<Base title="帮忙标歌" titleEn="Help tag songs" description="唱到：一首一首听，帮忙标快慢、风格、好不好唱。" noindex>
+  <div data-page="help-tag" class="wrap narrow">
+    <p class="small muted kicker"><a href="/me"><T zh="我的" en="Me" /></a></p>
+    <h1><T zh="帮忙标歌" en="Help tag songs" /></h1>
+    <div id="ht-box"><p class="muted"><T zh="正在读取…" en="Loading…" /></p></div>
+  </div>
+</Base>
+
+<script>
+  import { onPage } from '../scripts/page';
+  import { t, h } from '../scripts/i18n';
+  import { getClient, getUser, onAuthChange } from '../scripts/auth';
+  import { esc } from '../scripts/lyrics';
+  import { toast, marked } from '../scripts/store';
+  import { loadPool, poolIds7 as poolIds, poolSong } from '../scripts/reco';   // D-465 推荐池放开后照旧只帮标 7 分以上的
+  import { tempoFix, startTempoVote } from '../scripts/tempo';
+  import { tagFix, tagKey, startTagVote } from '../scripts/tagvote';
+  import { tagVoteCard } from '../lib/ssr/tag-vote';
+  import { T as TT } from '../lib/ssr/html';
+  import * as P from '../scripts/player';
+
+  const KEY = 'tovcore.taghelp.seen';
+  const DIFF: [string, string, string][] = [['easy', '一听就会', 'Easy to pick up'], ['teach', '要教几遍', 'Needs teaching'], ['perform', '偏独唱', 'More for solo']];
+
+  onPage('[data-page="help-tag"]', (_page, signal) => {
+    const box = document.getElementById('ht-box')!;
+    let seen = new Set<string>(); try { seen = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch {}
+    let queue: string[] | null = null, done = 0, autoPlay = false, scope: 'song' | 'artist' = 'song', cardAbort: AbortController | null = null;
+    const cur = () => queue?.find((id) => !seen.has(id));
+
+    async function buildQueue() {
+      await loadPool();
+      const [tf, gf] = await Promise.all([tempoFix().catch(() => new Map()), tagFix().catch(() => null)]);
+      const skip = new Set(marked('skip'));
+      const pool = poolIds().filter((id) => P.playable(id) && !skip.has(id) && (!tf.has(id) || !gf?.one.has(tagKey('song', id, 'sound'))));
+      const shuffle = (a: string[]) => a.map((x) => [Math.random(), x] as const).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+      queue = [...shuffle(pool.filter((id) => poolSong(id)?.tier)), ...shuffle(pool.filter((id) => !poolSong(id)?.tier))];
+    }
+
+    function draw() {
+      cardAbort?.abort(); cardAbort = new AbortController();
+      if (!getUser()) {
+        box.innerHTML = `<p class="muted">${h('登录后就能帮忙：一首一首听，点一下它是偏快还是偏慢、什么风格、会众好不好唱。大家标的会让电台和筛选更准。', 'Sign in to help: listen one by one and tap whether it’s upbeat or slow, its style, and how easy it is to sing. Your tags make radio and filters better.')}</p><p><button type="button" class="btn btn--primary" data-login>${h('登录', 'Sign in')}</button></p>`;
+        return;
+      }
+      if (!queue) { box.innerHTML = `<p class="muted">${h('正在读取…', 'Loading…')}</p>`; return; }
+      const id = cur(), s = id ? poolSong(id) : undefined;
+      if (!id || !s) { box.innerHTML = `<p class="muted">${h('暂时没有要标的歌了，谢谢你！', 'Nothing left to tag for now — thank you!')}</p>`; return; }
+      const on = P.current()?.id === id && P.isPlaying();
+      box.innerHTML = `<p class="small muted">${h(`一首一首听，觉得是什么就点什么，大家共用。${done ? `这次已标 ${done} 首。` : ''}`, `Listen and tap what fits — shared with everyone.${done ? ` ${done} done this time.` : ''}`)}</p>
+        <div class="ht-song"><a href="/song/${esc(String(id))}"><b class="title-font">${esc(s.title ?? id)}</b><span class="small muted">${esc(s.artist)}</span></a><button type="button" class="btn btn--primary" data-play>${on ? h('暂停', 'Pause') : h('播放', 'Play')}</button></div>
+        <section class="card tempo" data-tempo-song="${esc(id)}" data-auto="${s.tempo === 'f' || s.tempo === 's' ? s.tempo : ''}"><h2>${TT('节奏', 'Tempo')} <span class="small muted tempo-st"></span></h2><div class="srcf"><button type="button" data-tempo-vote="s" aria-pressed="false">${TT('偏慢歌', 'Slow')}</button><button type="button" data-tempo-vote="f" aria-pressed="false">${TT('偏快歌', 'Upbeat')}</button></div><p class="small muted tempo-tip">${TT('听了觉得不对就点一下，票多的算数', 'Sounds wrong? Tap to vote — the majority wins')}</p></section>
+        <h2 class="ht-h">${h('风格 · 声音标给', 'Tag style & sound for')}</h2>
+        <div class="srcf ht-scope"><button type="button" data-scope="song" aria-pressed="${scope === 'song'}">${h('只这首', 'This song')}</button>${s.artist ? `<button type="button" data-scope="artist" aria-pressed="${scope === 'artist'}">${h(`整个音乐人 ${esc(s.artist)}`, `All of ${esc(s.artist)}`)}</button>` : ''}</div>
+        ${scope === 'artist' ? `<p class="small ht-warn">${h('⚠ 同一个音乐人不同时期、不同专辑的风格常不一样，标给整个音乐人容易标错。只在你确定他的歌基本都是这样时用；单独标过的歌不受影响。', '⚠ An artist’s style often varies by era and album, so tagging the whole artist is easy to get wrong. Only use it if you’re sure most of their songs are like this; songs with their own tags aren’t affected.')}</p>` : ''}
+        ${scope === 'artist' ? tagVoteCard({ kind: 'artist', target: s.artist }) : tagVoteCard({ kind: 'song', target: id, artist: s.artist, style: s.styles ?? [] as string[] })}
+        <section class="card"><h2>${h('会众好唱吗', 'Easy for the congregation?')}</h2><div class="srcf" id="ht-diff">${DIFF.map(([k, zh, en]) => `<button type="button" data-diff="${k}" aria-pressed="false">${h(zh, en)}</button>`).join('')}</div><p class="small muted" id="ht-diff-tip"></p></section>
+        <p class="ht-next"><button type="button" class="btn" data-next>${h('跳过', 'Skip')}</button><button type="button" class="btn btn--primary" data-next>${h('下一首', 'Next')}</button></p>`;
+      startTempoVote(box, cardAbort.signal);
+      startTagVote(box, cardAbort.signal);
+      void loadDiff(id);
+    }
+
+    // 会众难度（D-307，tag_votes kind = difficulty）：只收数据，不显示汇总；再点一次 = 撤票
+    let diff = '';
+    async function loadDiff(id: string) {
+      const u = getUser(); diff = '';
+      if (u) {
+        const { data } = await (await getClient()).from('tovcore_tag_votes').select('value').eq('target_kind', 'song').eq('target', id).eq('kind', 'difficulty').eq('user_id', u.id).maybeSingle();
+        diff = (data?.value as string | undefined) ?? '';
+      }
+      box.querySelectorAll<HTMLElement>('[data-diff]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.diff === diff)));
+    }
+    async function voteDiff(id: string, v: string, btns: HTMLButtonElement[]) {
+      const u = getUser(); if (!u) return;
+      const had = diff;
+      btns.forEach((b) => (b.disabled = true));
+      try {
+        const q = (await getClient()).from('tovcore_tag_votes');
+        const { error } = had === v ? await q.delete().eq('target_kind', 'song').eq('target', id).eq('kind', 'difficulty').eq('user_id', u.id)
+          : had ? await q.update({ value: v }).eq('target_kind', 'song').eq('target', id).eq('kind', 'difficulty').eq('user_id', u.id)
+          : await q.insert({ target_kind: 'song', target: id, kind: 'difficulty', value: v });
+        if (error) throw error;
+        diff = had === v ? '' : v;
+        box.querySelector('#ht-diff-tip')!.textContent = '';
+      } catch { box.querySelector('#ht-diff-tip')!.textContent = t('没保存成功，稍后再试', 'Couldn’t save, try again later'); }
+      btns.forEach((b) => { b.disabled = false; b.setAttribute('aria-pressed', String(b.dataset.diff === diff)); });
+    }
+
+    async function play(id: string) {
+      const tr = await P.tracksFromIds([id]);
+      if (tr.length) P.playNow(tr, 0, { shuffle: false, from: 'tag_help' });
+    }
+    function next() {
+      const id = cur(); if (!id) return;
+      seen.add(id); done++;
+      try { localStorage.setItem(KEY, JSON.stringify([...seen])); } catch {}
+      scope = 'song';
+      draw();
+      const n = cur();
+      if (autoPlay && n) void play(n);
+    }
+
+    box.addEventListener('click', (e) => {
+      const el = e.target as HTMLElement;
+      if (el.closest('[data-login]')) { document.getElementById('auth-btn')?.click(); return; }
+      const id = cur(); if (!id) return;
+      if (el.closest('[data-play]')) {
+        if (P.current()?.id === id) P.toggle(); else { autoPlay = true; void play(id); }
+        return;
+      }
+      if (el.closest('[data-next]')) { next(); return; }
+      const sc = el.closest<HTMLElement>('[data-scope]');
+      if (sc) { scope = sc.dataset.scope as 'song' | 'artist'; draw(); return; }
+      const d = el.closest<HTMLButtonElement>('[data-diff]');
+      if (d) void voteDiff(id, d.dataset.diff!, [...box.querySelectorAll<HTMLButtonElement>('[data-diff]')]);
+    }, { signal });
+    // 播放键跟着播放器状态变
+    window.addEventListener('tovcore:player', () => {
+      const b = box.querySelector<HTMLElement>('[data-play]'), id = cur();
+      if (b && id) b.textContent = P.current()?.id === id && P.isPlaying() ? t('暂停', 'Pause') : t('播放', 'Play');
+    }, { signal });
+    window.addEventListener('tovcore:lang', draw, { signal });
+    signal.addEventListener('abort', () => cardAbort?.abort());
+    onAuthChange(async () => { draw(); if (getUser() && !queue) { try { await buildQueue(); } catch { toast(t('暂时读不到，稍后再试', 'Couldn’t load right now')); } draw(); } }, signal);
+  });
+</script>
+
+<style>
+  .kicker { margin: 0; }
+  #ht-box :global(.ht-song) { display: flex; align-items: center; gap: 12px; margin: 12px 0 16px; }
+  #ht-box :global(.ht-song a) { flex: 1; min-width: 0; display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+  #ht-box :global(.ht-song b) { font-size: 1.2rem; }
+  #ht-box :global(.card) { padding: 14px 16px; margin: 0 0 12px; }
+  #ht-box :global(.card h2), #ht-box :global(.ht-h) { font-size: 1rem; margin: 0 0 8px; }
+  #ht-box :global(.ht-h) { margin-top: 8px; }
+  #ht-box :global(.ht-scope) { margin-bottom: 10px; }
+  #ht-box :global(.ht-warn) { color: var(--danger, #c0392b); }
+  #ht-box :global(.ht-next) { display: flex; gap: 12px; position: sticky; bottom: calc(var(--player-h, 0px) + 8px); padding: 8px 0; background: var(--bg, var(--surface)); }
+  #ht-box :global(.ht-next .btn) { flex: 1; }
+</style>

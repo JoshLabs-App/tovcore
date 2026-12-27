@@ -1,0 +1,8 @@
+---
+// 场景页 /scene/<键>/（圣餐 / 圣诞 / 敬拜…，D-241）。同 /topic/：打开时才生成（D-132），版面和数据见 components/ListPage.astro。
+import ListPage from '../../components/ListPage.astro';
+import { listPaths } from '../../lib/ssr/list-view';
+export const getStaticPaths = () => listPaths('scene');
+const { view } = Astro.props;
+---
+<ListPage view={view} />

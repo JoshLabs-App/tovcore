@@ -1,0 +1,51 @@
+{
+  "$schema": "https://unpkg.com/wrangler@latest/config-schema.json",
+  "name": "tovcore-reco",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-20",
+  "account_id": "YOUR_CLOUDFLARE_ACCOUNT_ID",
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "tovcore-reco.joshlabs.app",
+      "custom_domain": true
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "17 */6 * * *"
+    ]
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tovcore-reco",
+      "database_id": "YOUR_D1_DATABASE_ID"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "tovcore-media"
+    }
+  ],
+  "vectorize": [
+    {
+      "binding": "SONG_VEC",
+      "index_name": "tovcore-songs-96"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    "JWT_ISSUER": "https://tovcore.com",
+    "JWT_AUDIENCE": "tovcore"
+  }
+}

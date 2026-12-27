@@ -1,0 +1,61 @@
+---
+// 音乐人页「多听这个音乐人」（D-255）、「屏蔽这位音乐人」（D-161）按钮。挂点 .artist-tools[data-artist] 由 lib/ssr/list-render.ts 在音乐人页 h1 下面出；
+// 屏蔽后页面照样能看能放（自己点的那首照放），只是成批排队、推荐、动态里不再有 TA。
+---
+<script>
+  import { onPage } from '../scripts/page';
+  import { isBlocked, isLabelBlocked, isMoreArtist, toggleMark, toast } from '../scripts/store';
+  import { blockArtist, blockLabel } from '../scripts/player';
+  import { t, h } from '../scripts/i18n';
+
+  onPage('.artist-tools[data-artist]', (box, signal) => {
+    const a = box.dataset.artist!;
+    // 发行方页（D-399）：屏蔽按钮屏蔽整个发行方（它发行的歌全挡）；旧版按音乐人屏蔽过的也算已屏蔽，解除时一起解除
+    const isLabel = box.dataset.kind === 'label';
+    const blockedHere = () => (isLabel ? isLabelBlocked(a) || isBlocked(a) : isBlocked(a));
+    const toggleBlock = () => {
+      if (!isLabel) return blockArtist(a);
+      const was = blockedHere();
+      if (isBlocked(a)) toggleMark('block', a);
+      if (!was || isLabelBlocked(a)) blockLabel(a);
+    };
+    // 多听这个音乐人（D-255）：TA 的歌随机时更常排到，和屏蔽互斥
+    const m = document.createElement('button');
+    m.type = 'button';
+    m.className = 'btn btn--ghost sm artist-more';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn--ghost sm artist-block';
+    box.append(m, b);
+    const paint = () => {
+      const more = isMoreArtist(a);
+      m.setAttribute('aria-pressed', String(more));
+      m.innerHTML = more ? h('♥ 已收藏这个乐团 · 电台多放', '♥ Artist saved · played more on radio') : h('♡ 收藏这个乐团', '♡ Save this artist');
+      const on = blockedHere();
+      b.setAttribute('aria-pressed', String(on));
+      b.innerHTML = isLabel
+        ? (on ? h('已屏蔽：它发行的歌不进队列、不推荐 · 解除', 'Blocked: its releases stay out of the queue and picks · Unblock') : h('⦸ 屏蔽这个发行方', '⦸ Block this label'))
+        : (on ? h('已屏蔽：TA 的歌不进队列、不推荐 · 解除', 'Blocked: their songs stay out of the queue and picks · Unblock') : h('⦸ 屏蔽这位音乐人', '⦸ Block this artist'));
+      document.querySelector('[data-page="list"]')?.classList.toggle('is-blocked', on);
+    };
+    paint();
+    m.addEventListener('click', () => {
+      const on = toggleMark('moreArtist', a);
+      toast(on ? t(`已收藏「${a}」：电台和随机会多放 Ta 的歌`, `Saved ${a} — played more on radio and shuffle`) : t(`已取消收藏「${a}」`, `Removed ${a} from saved artists`));
+    });
+    b.addEventListener('click', () => {
+      if (!blockedHere() && !confirm(isLabel
+        ? t(`屏蔽发行方「${a}」？它发行的歌（包括它频道上别的乐队、艺人的歌）都不再播放、不再推荐。可在「歌单」里解除。`, `Block label ${a}? Nothing it releases (including other artists on its channel) will play or be recommended. Undo under Playlists.`)
+        : t(`屏蔽「${a}」？TA 的歌都不再播放、不再推荐。`, `Block ${a}? None of their songs will play or be recommended.`))) return;
+      toggleBlock();
+    });
+    window.addEventListener('tovcore:store', paint, { signal });
+    window.addEventListener('tovcore:lang', paint, { signal });
+  });
+</script>
+
+<style is:global>
+  .artist-tools { margin: 4px 0 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .artist-more[aria-pressed='true'] { border-color: var(--brand-gold-600); color: var(--brand-gold-600); }
+  .artist-block[aria-pressed='true'] { border-color: var(--text-secondary); color: var(--text-primary); }
+</style>

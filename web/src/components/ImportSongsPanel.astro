@@ -1,0 +1,228 @@
+---
+// 统一「自备歌曲 / 贴链接 / 上传音频」面板：供 /pick 与 /playlists 共用。
+// - 贴链接（免登录）：自动识别单条链接或整段微信群选歌消息里的 YouTube 链接与 MP3/M4A/AAC/OGG/WAV 直链；
+//   命中曲库的 YouTube 视频自动优先映射为站内 songId，未收录的可内联改歌名/备注/可选歌词并可勾选推荐进曲库。
+// - 上传本地音频（需登录）：复用 /api/originals-file?kind=audio，无需原创作者声明，仅要求默认不勾选的版权自负条款。
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+
+interface Props {
+  mode: 'pick' | 'playlists';
+}
+const { mode } = Astro.props;
+---
+<section class="imp-panel card" data-import-panel={mode} hidden aria-label="Import external songs">
+  <div class="imp-hd">
+    <div>
+      <h2 class="title-font imp-h"><T zh="粘贴链接添加到歌单" en="Paste Links to Playlist" /></h2>
+      <p class="small muted imp-sub">
+        <T zh="粘贴一条或多条 YouTube / 音频链接（或整段选歌消息），直接添加到当前歌单；曲库未收录的新歌自动入库「最新收录」。" en="Paste YouTube or audio URLs (or a chat message) to add them directly to this playlist — unreviewed new songs are auto-added to “New”." />
+      </p>
+    </div>
+    <button type="button" class="imp-x" data-imp-close {...ia('aria-label', '收起', 'Close')}>✕</button>
+  </div>
+
+  <div class="imp-tabs" role="tablist">
+    <button type="button" role="tab" class="imp-tab" data-imp-tab="paste" aria-selected="true">
+      <T zh="贴链接（免登录）" en="Paste links (no sign-in)" />
+    </button>
+    <button type="button" role="tab" class="imp-tab" data-imp-tab="upload" aria-selected="false">
+      <T zh="上传本地音频（需登录）" en="Upload audio (sign-in)" />
+    </button>
+  </div>
+
+  <div class="imp-pane" data-imp-pane="paste">
+    <p class="small imp-privacy-note">
+      <T zh="贴入的链接优先匹配唱到原版曲目；曲库未收录的新歌会加入你的选歌单，并经安全核验后自动收录至全站「最新收录」（标「待评鉴」），由提交者自负版权与内容责任，收到投诉随时下架。" en="Links match existing TovCore songs first; new songs are added to your setlist and automatically published to “New” (marked Unreviewed) after safety checks. Submitters bear copyright responsibility and accept takedown upon complaint." />
+    </p>
+    <textarea
+      class="imp-ta"
+      rows="4"
+      data-imp-text
+      {...ia('placeholder', '粘贴 YouTube 链接、MP3/M4A 音频直链，或把微信群选歌消息整段粘进来…', 'Paste YouTube URLs, direct MP3/M4A links, or a whole group chat message…')}
+    ></textarea>
+    <div class="imp-paste-bar">
+      <button type="button" class="btn sm" data-imp-clip><T zh="从剪贴板粘贴" en="Paste from clipboard" /></button>
+      <button type="button" class="btn btn--ghost sm" data-imp-clear><T zh="清空" en="Clear" /></button>
+      <span class="small muted" data-imp-parse-stat></span>
+    </div>
+    <div class="imp-alerts" data-imp-alerts></div>
+    <div class="imp-generic" data-imp-generic hidden></div>
+  </div>
+
+  <div class="imp-pane" data-imp-pane="upload" hidden>
+    <div class="imp-up-guest" data-imp-up-guest hidden>
+      <p class="small"><T zh="上传本地音频需要先登录账号；默认同步收录至全站「最新收录」（可取消勾选仅作本机/小组私用）；若只贴外部链接可切回「贴链接」免登录使用。" en="Sign in to upload audio files (published to “New” by default, or uncheck for private use). Pasting links works without signing in." /></p>
+      <button type="button" class="btn btn--primary sm" data-imp-signin><T zh="立即登录" en="Sign in" /></button>
+    </div>
+    <div class="imp-up-form" data-imp-up-form>
+      <label class="imp-f">
+        <span class="small"><b><T zh="选择音频文件（MP3 / M4A，20MB 以内）" en="Choose audio file (MP3 / M4A, up to 20 MB)" /></b></span>
+        <input type="file" accept=".mp3,.m4a,audio/mpeg,audio/mp4,audio/x-m4a" data-imp-file />
+      </label>
+      <div class="imp-up-grid">
+        <label class="imp-f">
+          <span class="small"><T zh="歌名" en="Song title" /></span>
+          <input type="text" maxlength="120" data-imp-up-title {...ia('placeholder', '选文件后自动填文件名，可修改', 'Auto-filled from filename')} />
+        </label>
+        <label class="imp-f">
+          <span class="small"><T zh="备注 / 音乐人（可选）" en="Artist / notes (optional)" /></span>
+          <input type="text" maxlength="120" data-imp-up-artist {...ia('placeholder', '如：小组伴奏、带唱录音', 'e.g. backing track, worship team')} />
+        </label>
+      </div>
+      <details class="imp-lyr-det">
+        <summary class="small muted"><T zh="＋ 附歌词（可选，播放与电视字幕可用）" en="+ Add lyrics (optional, shown on TV)" /></summary>
+        <textarea rows="3" maxlength="3000" data-imp-up-lyr {...ia('placeholder', '可粘贴歌词纯文本（可选）', 'Paste plain lyrics (optional)')}></textarea>
+      </details>
+      <label class="imp-agree">
+        <input type="checkbox" data-imp-up-public checked />
+        <span class="small">
+          <T zh="同步收录至公共曲库「最新收录」（取消勾选则仅存本机用于小组私用，不公开）" en="Also publish to TovCore “New” catalog (uncheck to keep private on this device)" />
+        </span>
+      </label>
+      <label class="imp-agree">
+        <input type="checkbox" data-imp-up-agree />
+        <span class="small">
+          <T zh="我确认本音频仅用于个人 / 小组聚会播放，由上传者自行承担版权与内容责任，收到投诉随时接受下架。" en="I confirm this audio is for personal / small-group use; I take full copyright and content responsibility and accept takedown upon complaint." />
+          <a href="/terms#copyright" target="_blank" rel="noopener"><T zh="查看服务条款" en="Terms" /></a>
+        </span>
+      </label>
+      <div class="imp-up-acts">
+        <button type="button" class="btn btn--primary sm" data-imp-up-go disabled><T zh="上传并加入待存列表" en="Upload & add to queue" /></button>
+        <span class="small muted" data-imp-up-msg role="status"></span>
+      </div>
+      <p class="small muted imp-orig-hint">
+        <T zh="是你本人词曲原创、想公开免费分享给众教会？" en="Wrote an original song to share freely with churches? " />
+        <a href="/originals/upload"><T zh="去公开发布原创 ›" en="Publish an original ›" /></a>
+      </p>
+    </div>
+  </div>
+
+  <div class="imp-list-wrap" data-imp-list-wrap hidden>
+    <div class="imp-list-hd">
+      <b class="small" data-imp-list-count></b>
+      <span class="small muted"><T zh="可修改歌名、排序或附可选歌词" en="Edit titles, reorder, or attach optional lyrics" /></span>
+    </div>
+    <ul class="imp-list" data-imp-list></ul>
+  </div>
+
+  <div class="imp-save-bar" data-imp-save-bar hidden>
+    <div class="imp-target" data-imp-target>
+      {mode === 'playlists' && (
+        <div class="imp-sel-row">
+          <label class="small muted" for="imp-pl-sel"><T zh="存入歌单" en="Save to" /></label>
+          <select id="imp-pl-sel" class="imp-sel" data-imp-pl-sel></select>
+          <input type="text" class="imp-new-name" maxlength="100" data-imp-new-name hidden {...ia('placeholder', '新歌单名称', 'New playlist name')} />
+        </div>
+      )}
+    </div>
+    <div class="imp-save-btns">
+      <button type="button" class="btn btn--primary" data-imp-save></button>
+      {mode === 'pick' && (
+        <button type="button" class="btn btn--ghost sm" data-imp-save-new hidden><T zh="另存为新选歌单" en="Save as new setlist" /></button>
+      )}
+    </div>
+  </div>
+
+  <div class="imp-done" data-imp-done hidden>
+    <p class="imp-done-msg" data-imp-done-msg></p>
+    <div class="imp-done-acts">
+      <button type="button" class="btn btn--primary" data-imp-cast><T zh="电视播放" en="Play on TV" /></button>
+      <button type="button" class="btn btn--primary" data-imp-group><T zh="小组同屏" en="Group Sync" /></button>
+      <button type="button" class="btn" data-imp-play><i class="i-play" aria-hidden="true"></i> <T zh="本机连播" en="Play here" /></button>
+      <a class="btn btn--ghost sm" href="/browse?tab=new" data-imp-open-new hidden><T zh="去「最新收录」看看 ›" en="View in New ›" /></a>
+      <button type="button" class="btn btn--ghost sm" data-imp-withdraw hidden><T zh="撤回公开" en="Unpublish" /></button>
+      <button type="button" class="btn btn--ghost sm" data-imp-undo><T zh="撤回" en="Undo" /></button>
+      {mode === 'pick' && <a class="btn btn--ghost sm" href="/playlists" data-imp-open-pl><T zh="打开歌单 ›" en="Open playlist ›" /></a>}
+    </div>
+  </div>
+</section>
+
+<script>
+  import './ImportSongsPanel/client';
+</script>
+
+<style>
+  .imp-panel { margin: 10px 0 16px; padding: 16px; border: 1px solid var(--link); }
+  .imp-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+  .imp-h { margin: 0; font-size: 1.15rem; }
+  .imp-sub { margin: 3px 0 0; }
+  .imp-x { border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); border-radius: 999px; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+  .imp-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--divider); margin-bottom: 12px; padding-bottom: 8px; flex-wrap: wrap; }
+  .imp-tab { border: 1px solid var(--border); background: var(--surface); color: var(--text-secondary); padding: 6px 14px; border-radius: 999px; font: inherit; font-size: .875rem; cursor: pointer; }
+  .imp-tab[aria-selected='true'] { border-color: var(--link); background: var(--surface-soft); color: var(--link); font-weight: 600; }
+  .imp-ta { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); color: var(--text-primary); resize: vertical; }
+  .imp-paste-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .imp-alerts { display: grid; gap: 6px; margin-top: 8px; }
+  .imp-panel :global(.imp-alert) { padding: 8px 12px; border-radius: 8px; font-size: .85rem; }
+  .imp-privacy-note { margin: 0 0 8px; padding: 7px 10px; border-radius: 8px; background: var(--surface-soft); color: var(--text-secondary); }
+  .imp-orig-hint { margin: 4px 0 0; }
+  .imp-panel :global(.imp-alert--err) { background: rgba(220, 38, 38, .12); color: #b91c1c; border: 1px solid rgba(220, 38, 38, .32); }
+  .imp-panel :global(.imp-alert--warn) { background: var(--tag-content-bg); color: var(--tag-content-text); }
+  .imp-generic { margin-top: 10px; display: grid; gap: 8px; }
+  .imp-panel :global(.imp-gen-row) { padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--border); background: var(--surface-soft); display: grid; gap: 8px; }
+  .imp-panel :global(.imp-gen-ctl) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .imp-panel :global(.imp-gen-ctl .imp-in) { flex: 1; min-width: 160px; }
+  .imp-panel :global(.imp-warn-inline) { color: #b45309; margin-top: 3px; }
+  .imp-up-guest { padding: 12px; border-radius: 10px; background: var(--surface-soft); display: grid; gap: 8px; justify-items: start; }
+  .imp-up-guest p { margin: 0; }
+  .imp-up-form { display: grid; gap: 10px; }
+  .imp-up-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .imp-f { display: grid; gap: 4px; }
+  .imp-f input[type='text'], .imp-f input[type='file'], .imp-panel :global(.imp-in) {
+    font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--background); color: var(--text-primary); width: 100%;
+  }
+  .imp-agree { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+  .imp-agree input { margin-top: 4px; flex: none; }
+  .imp-up-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .imp-list-wrap { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider); }
+  .imp-list-hd { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+  .imp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .imp-panel :global(.imp-item) { padding: 10px 12px; border: 1px solid var(--divider); border-radius: 10px; background: var(--surface-soft); display: grid; gap: 8px; }
+  .imp-panel :global(.imp-item.is-blocked) { border-color: rgba(220, 38, 38, .4); background: rgba(220, 38, 38, .06); }
+  .imp-panel :global(.imp-item-top) { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .imp-panel :global(.imp-item-meta) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .imp-panel :global(.imp-badge) { display: inline-flex; align-items: center; font-size: .75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+  .imp-panel :global(.imp-badge--ok) { background: rgba(22, 163, 74, .14); color: #15803d; }
+  .imp-panel :global(.imp-badge--yt) { background: var(--tag-content-bg); color: var(--tag-content-text); }
+  .imp-panel :global(.imp-badge--aud), .imp-panel :global(.imp-badge--up) { background: var(--tag-default-bg); color: var(--tag-default-text); }
+  .imp-panel :global(.imp-badge--err) { background: rgba(220, 38, 38, .15); color: #dc2626; }
+  .imp-panel :global(.imp-warn-tag) { font-size: .75rem; color: #b45309; }
+  .imp-panel :global(.imp-item-ops) { display: flex; gap: 6px; }
+  .imp-panel :global(.imp-ic) { border: 1px solid var(--border); background: var(--background); color: var(--text-primary); border-radius: 8px; width: 38px; height: 38px; cursor: pointer; font-size: .9rem; display: inline-flex; align-items: center; justify-content: center; }
+  .imp-panel :global(.imp-ic:disabled) { opacity: .4; cursor: default; }
+  .imp-panel :global(.imp-block-msg) { margin: 0; color: #b91c1c; }
+  .imp-panel :global(.imp-cat-row) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+  .imp-panel :global(.imp-fields) { display: grid; grid-template-columns: 1.2fr 1fr; gap: 8px; }
+  @media (max-width: 600px) {
+    .imp-panel :global(.imp-fields) { grid-template-columns: 1fr; }
+    .imp-panel :global(.imp-item-ops) { gap: 8px; }
+    .imp-panel :global(.imp-ic) { width: 38px; height: 38px; font-size: .95rem; }
+  }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme='light'])) .imp-panel :global(.imp-badge--ok) { background: rgba(74, 222, 128, .18); color: #4ade80; }
+    :global(:root:not([data-theme='light'])) .imp-panel :global(.imp-warn-tag),
+    :global(:root:not([data-theme='light'])) .imp-panel :global(.imp-warn-inline) { color: #fbbf24; }
+    :global(:root:not([data-theme='light'])) .imp-panel :global(.imp-alert--err),
+    :global(:root:not([data-theme='light'])) .imp-panel :global(.imp-badge--err),
+    :global(:root:not([data-theme='light'])) .imp-panel :global(.imp-block-msg) { color: #f87171; }
+  }
+  :global(:root[data-theme='dark']) .imp-panel :global(.imp-badge--ok) { background: rgba(74, 222, 128, .18); color: #4ade80; }
+  :global(:root[data-theme='dark']) .imp-panel :global(.imp-warn-tag),
+  :global(:root[data-theme='dark']) .imp-panel :global(.imp-warn-inline) { color: #fbbf24; }
+  :global(:root[data-theme='dark']) .imp-panel :global(.imp-alert--err),
+  :global(:root[data-theme='dark']) .imp-panel :global(.imp-badge--err),
+  :global(:root[data-theme='dark']) .imp-panel :global(.imp-block-msg) { color: #f87171; }
+  .imp-panel :global(.imp-extras) { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .imp-panel :global(.imp-lyr-det) { flex: 1; min-width: 200px; }
+  .imp-panel :global(.imp-lyr-det summary) { cursor: pointer; user-select: none; }
+  .imp-panel :global(.imp-lyr-det textarea) { margin-top: 6px; width: 100%; font: inherit; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--text-primary); }
+  .imp-panel :global(.imp-sub-chk) { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .imp-save-bar { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .imp-sel-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .imp-sel, .imp-new-name { font: inherit; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--text-primary); }
+  .imp-save-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .imp-done { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--surface-soft); border: 1px solid var(--link); display: grid; gap: 10px; }
+  .imp-done-msg { margin: 0; font-weight: 600; }
+  .imp-done-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+</style>

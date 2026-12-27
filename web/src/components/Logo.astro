@@ -1,0 +1,37 @@
+---
+// ChatGPT 定稿横排 Logo。浅色：docs/brand/logo-horizontal-original.png；
+// 深色（CORE 改白字）：docs/brand/logo-horizontal-dark-original.png。网页用 96px 高的缩小版。
+interface Props { size?: number }
+const { size = 32 } = Astro.props;
+---
+<span class="logo i-zh" style={`height:${size}px`}>
+  <span class="logo-zh-main title-font">唱到</span>
+  <span class="logo-zh-sub">基督教诗歌</span>
+</span>
+<span class="logo i-en" style={`height:${size}px`}>
+  <img class="light" src="/logo.png" alt="TovCore" width={Math.round(size * 289 / 96)} height={size} decoding="async" loading="lazy" />
+  <img class="dark" src="/logo-dark.png" alt="TovCore" width={Math.round(size * 284 / 96)} height={size} decoding="async" loading="lazy" />
+</span>
+
+<style>
+  .logo { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .logo-zh-main { font-size: 1.35rem; line-height: 1; color: var(--text-primary); letter-spacing: .02em; }
+  .logo-zh-sub {
+    font-size: .78rem; font-weight: 500; line-height: 1; color: var(--text-secondary);
+    padding-left: 8px; border-left: 1px solid var(--border);
+  }
+  @media (max-width: 420px) {
+    .logo { gap: 6px; }
+    .logo-zh-main { font-size: 1.15rem; }
+    .logo-zh-sub { font-size: .72rem; padding-left: 6px; }
+  }
+  img { display: block; height: 100%; width: auto; }
+  .dark { display: none; }
+
+  :global([data-theme='dark']) .light { display: none; }
+  :global([data-theme='dark']) .dark { display: block; }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme='light'])) .light { display: none; }
+    :global(:root:not([data-theme='light'])) .dark { display: block; }
+  }
+</style>

@@ -1,0 +1,130 @@
+/* TovCore 单一系统色彩令牌表（唯一真源：web/src/styles/theme-palette.ts）
+   业务页面与组件 CSS 严禁私自裸写 #hex / rgb() / hsl()，统一引用本表语义变量。 */
+:root {
+  /* 品牌：Primary 深蓝（核心 700） */
+  --brand-primary-50:  #EEF4FC; --brand-primary-100: #D9E6F7; --brand-primary-200: #B9D0EE;
+  --brand-primary-300: #8EB2DE; --brand-primary-400: #5F8FC8; --brand-primary-500: #376DAA;
+  --brand-primary-600: #24578F; --brand-primary-700: #183A6A; --brand-primary-800: #122D52;
+  --brand-primary-900: #0B1E38;
+  /* 品牌：Secondary 紫（核心 700） */
+  --brand-secondary-50:  #F5F1FF; --brand-secondary-100: #EDE6FF; --brand-secondary-200: #DDD1FF;
+  --brand-secondary-300: #C5B1FF; --brand-secondary-400: #A88BFF; --brand-secondary-500: #8A69F2;
+  --brand-secondary-600: #7856DF; --brand-secondary-700: #6C4BD4; --brand-secondary-800: #5436B5;
+  --brand-secondary-900: #3B268A;
+  /* 品牌：Accent 金（核心 500；白字不可用） */
+  --brand-gold-50:  #FFF8EB; --brand-gold-100: #FFF0D2; --brand-gold-200: #FCE0A8;
+  --brand-gold-300: #F6C98B; --brand-gold-400: #E9AA5D; --brand-gold-500: #D8892F;
+  --brand-gold-600: #BD6F1F; --brand-gold-700: #995516; --brand-gold-800: #733E12;
+  --brand-gold-900: #4D280C;
+  --on-gold: #0E2250;
+
+  /* Logo */
+  --logo-gradient: linear-gradient(135deg, #0F3B8D 0%, #2455E6 32%, #6C4BD4 68%, #A66BEE 100%);
+  --logo-gold-glow: radial-gradient(circle at 58% 42%,
+    rgba(246, 201, 139, 0.72) 0%, rgba(246, 201, 139, 0.32) 18%, rgba(246, 201, 139, 0) 52%);
+
+  /* 浅色：表面与文字 */
+  --background: #F7F9FF; --surface: #FFFFFF; --surface-soft: #F1F4FA; --surface-elevated: #FFFFFF;
+  --text-primary: #242323; --text-secondary: #64748B;
+  --text-tertiary: #8794AA;
+  --text-disabled: #AEB6C2;
+  --border: #D9DFE8; --divider: #E7EBF1;
+  --link: #6C4BD4; --link-hover: #5436B5; --link-visited: #5436B5;
+
+  /* 浅色：按钮 */
+  --button-primary: #6C4BD4; --button-primary-hover: #7856DF;
+  --button-primary-pressed: #5436B5; --button-primary-disabled: #DDD1FF;
+  --button-primary-text: #FFFFFF;
+  --button-secondary-bg: #FFFFFF; --button-secondary-border: #6C4BD4; --button-secondary-text: #6C4BD4;
+  --button-secondary-hover: #F5F1FF; --button-secondary-pressed: #EDE6FF;
+  --button-secondary-disabled-border: #D9DFE8; --button-secondary-disabled-text: #AEB6C2;
+
+  /* 功能与管理员角色色 */
+  --success: #047857; --success-bg: #ECFDF5;
+  --warning: #B45309; --warning-bg: #FFFBEB;
+  --error: #B91C1C;   --error-bg: #FEF2F2;
+  --info: #0369A1;    --info-bg: #F0F9FF;
+  --admin: #B45309;   --admin-bg: #FFFBEB; --admin-border: rgba(180, 83, 9, 0.34);
+
+  /* 评分：用户评分 = 金，神学性 = 紫 */
+  --rating-filled: #BD6F1F;
+  --rating-empty: #D9DFE8;
+  --theology-rating-filled: #6C4BD4; --theology-rating-empty: #DDD1FF;
+
+  /* 内容标签 */
+  --tag-default-bg: #EEF2FF;  --tag-default-text: #3B268A;
+  --tag-theology-bg: #F5F1FF; --tag-theology-text: #5436B5;
+  --tag-content-bg: #FFF8EB;  --tag-content-text: #995516;
+
+  /* 浮层胶囊、提示条与遮罩语义色（群组页等复用） */
+  --utility-pill-bg: #F1F4FA;
+  --probe-hud-border: rgba(169, 155, 255, 0.38);
+  --probe-toast-bg: rgba(17, 24, 43, 0.94);
+  --probe-toast-fg: #F7F9FF;
+  --phone-stage-scrim: rgba(15, 23, 42, 0.72);
+  --phone-shadow: 0 26px 72px rgba(11, 16, 32, 0.46);
+}
+
+[data-theme="dark"] {
+  --background: #0B1020; --surface: #11182B; --surface-soft: #151F35; --surface-elevated: #18233C;
+  --text-primary: #F7F9FF; --text-secondary: #AEB9CC; --text-tertiary: #8794AA; --text-disabled: #64748B;
+  --border: #293650; --divider: #202B43;
+  --link: #A99BFF; --link-hover: #B8ADFF; --link-visited: #D4C9FF;
+
+  --button-primary: #7856DF;
+  --button-primary-hover: #6C4BD4;
+  --button-primary-pressed: #5436B5;
+  --button-primary-disabled: #3B268A;
+  --button-secondary-bg: #11182B; --button-secondary-border: #A99BFF; --button-secondary-text: #A99BFF;
+  --button-secondary-hover: #1C2740; --button-secondary-pressed: #202B43;
+  --button-secondary-disabled-border: #293650; --button-secondary-disabled-text: #64748B;
+
+  --success: #34D399; --success-bg: #052E24;
+  --warning: #FBBF24; --warning-bg: #3A2505;
+  --error: #F87171;   --error-bg: #3B0A0A;
+  --info: #38BDF8;    --info-bg: #082F49;
+  --admin: #FBBF24;   --admin-bg: rgba(251, 191, 36, 0.14); --admin-border: rgba(251, 191, 36, 0.38);
+
+  --rating-filled: #F6C98B; --rating-empty: #293650;
+  --theology-rating-filled: #A99BFF; --theology-rating-empty: #3B3268;
+
+  --tag-default-bg: #202B55;  --tag-default-text: #C9C1FF;
+  --tag-theology-bg: #2A2050; --tag-theology-text: #CFC6FF;
+  --tag-content-bg: #3A2505;  --tag-content-text: #F6C98B;
+
+  --utility-pill-bg: #151F35;
+  --probe-hud-border: rgba(169, 155, 255, 0.42);
+  --probe-toast-bg: rgba(21, 31, 53, 0.96);
+  --probe-toast-fg: #F7F9FF;
+  --phone-stage-scrim: rgba(5, 8, 18, 0.84);
+  --phone-shadow: 0 28px 80px rgba(0, 0, 0, 0.68);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --background: #0B1020; --surface: #11182B; --surface-soft: #151F35; --surface-elevated: #18233C;
+    --text-primary: #F7F9FF; --text-secondary: #AEB9CC; --text-tertiary: #8794AA; --text-disabled: #64748B;
+    --border: #293650; --divider: #202B43;
+    --link: #A99BFF; --link-hover: #B8ADFF; --link-visited: #D4C9FF;
+    --button-primary: #7856DF; --button-primary-hover: #6C4BD4; --button-primary-pressed: #5436B5; --button-primary-disabled: #3B268A;
+    --button-secondary-bg: #11182B; --button-secondary-border: #A99BFF; --button-secondary-text: #A99BFF;
+    --button-secondary-hover: #1C2740; --button-secondary-pressed: #202B43;
+    --button-secondary-disabled-border: #293650; --button-secondary-disabled-text: #64748B;
+    --success: #34D399; --success-bg: #052E24;
+    --warning: #FBBF24; --warning-bg: #3A2505;
+    --error: #F87171;   --error-bg: #3B0A0A;
+    --info: #38BDF8;    --info-bg: #082F49;
+    --admin: #FBBF24;   --admin-bg: rgba(251, 191, 36, 0.14); --admin-border: rgba(251, 191, 36, 0.38);
+    --rating-filled: #F6C98B; --rating-empty: #293650;
+    --theology-rating-filled: #A99BFF; --theology-rating-empty: #3B3268;
+    --tag-default-bg: #202B55;  --tag-default-text: #C9C1FF;
+    --tag-theology-bg: #2A2050; --tag-theology-text: #CFC6FF;
+    --tag-content-bg: #3A2505;  --tag-content-text: #F6C98B;
+    --utility-pill-bg: #151F35;
+    --probe-hud-border: rgba(169, 155, 255, 0.42);
+    --probe-toast-bg: rgba(21, 31, 53, 0.96);
+    --probe-toast-fg: #F7F9FF;
+    --phone-stage-scrim: rgba(5, 8, 18, 0.84);
+    --phone-shadow: 0 28px 80px rgba(0, 0, 0, 0.68);
+  }
+}

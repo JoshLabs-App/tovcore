@@ -1,0 +1,40 @@
+---
+// 回复我的（D-381）：别人回了我的帖、引用了我的楼；打开就算看过（交流页的数字清掉）
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+<Base title="回复我的" titleEn="Replies to me" noindex>
+  <div data-page="mentions" class="wrap narrow">
+    <p class="small muted kicker"><a href="/community"><T zh="社区" en="Community" /></a></p>
+    <h1><T zh="回复我的" en="Replies to me" /></h1>
+    <ul class="lists card" id="mn-list"><li class="muted"><T zh="正在读取…" en="Loading…" /></li></ul>
+  </div>
+</Base>
+
+<script>
+  import { onPage } from '../scripts/page';
+  import { h } from '../scripts/i18n';
+  import { getUser, onAuthChange } from '../scripts/auth';
+  import { ago } from '../scripts/feed';
+  import { esc } from '../scripts/lyrics';
+  import { mentions, markSeen, postUrl } from '../scripts/posts';
+  onPage('[data-page="mentions"]', (_page, signal) => {
+    const list = document.getElementById('mn-list')!;
+    const load = async () => {
+      if (!getUser()) { list.innerHTML = `<li class="muted">${h('登录后才能看。', 'Sign in to see this.')}</li>`; return; }
+      const rows = await mentions().catch(() => []);
+      if (signal.aborted) return;
+      const zh = document.documentElement.dataset.lang !== 'en';
+      list.innerHTML = rows.map((m) => `<li><a href="${postUrl(m.post)}#f${m.floor}" class="mn"><span class="small ${m.unread ? 'unread' : 'muted'}">${m.unread ? '● ' : ''}${
+        m.quoted ? h(`${esc(m.name)} 引用了你的回复`, `${esc(m.name)} quoted you`) : h(`${esc(m.name)} 回复了你的帖子`, `${esc(m.name)} replied to your post`)}</span><br>${esc(m.body)}<br><span class="small muted">「${esc(m.post_body)}」 · ${ago(m.created_at, zh)}</span></a></li>`).join('')
+        || `<li class="muted">${h('还没有人回复你。', 'No replies yet.')}</li>`;
+      markSeen();
+    };
+    onAuthChange(() => { load(); }, signal);
+  });
+</script>
+
+<style>
+  .mn { display: block; text-decoration: none; color: inherit; }
+  .unread { color: var(--link); font-weight: 600; }
+</style>

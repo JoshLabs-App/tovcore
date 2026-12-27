@@ -1,0 +1,108 @@
+---
+// 点经文弹出原文（D-35）：页面里任何 data-ref="<引用>" 的按钮点了都弹这个窗。
+// 原文嵌在页面里（script#verses，D-132 起由 lib/ssr/song-render.ts 输出、lib/ssr/song-view.ts 算），不另外请求。和合本 / WEB 两个分页。
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+---
+<dialog id="verse-dlg" aria-labelledby="verse-ref">
+  <form method="dialog" class="vd">
+    <div class="vh">
+      <h2 id="verse-ref" class="title-font"></h2>
+      <button class="x" value="close" {...ia('aria-label', '关闭', 'Close')}>✕</button>
+    </div>
+    <div class="vtabs" role="tablist">
+      <button type="button" role="tab" data-v="zh" aria-selected="true"><T zh="和合本" en="Chinese (CUV)" /></button>
+      <button type="button" role="tab" data-v="en" aria-selected="false"><T zh="WEB 英文" en="English (WEB)" /></button>
+    </div>
+    <div class="vbody" id="verse-body"></div>
+    <p class="vact" id="verse-act" hidden>
+      <a id="verse-page" class="btn"><T zh="这节经文的诗歌" en="Songs on this verse" /></a>
+      <button type="button" class="btn" id="verse-share"><T zh="分享" en="Share" /></button>
+    </p>
+    <p class="vsrc small muted"><T zh="中文：和合本（公版）· English: World English Bible (Public Domain)" en="Chinese: Chinese Union Version (public domain) · English: World English Bible (public domain)" /></p>
+  </form>
+</dialog>
+
+<script>
+  import { t, lang as uiLang } from '../scripts/i18n';
+  import { onPage } from '../scripts/page';
+  import { share } from '../scripts/share';
+
+  onPage('#verse-dlg', (_el, signal) => {
+    type P = { ref: string; refEn: string; url: string | null; zh: [string, string][]; en: [string, string][] };
+    const data: Record<string, P> = JSON.parse(document.getElementById('verses')!.textContent || '{}');
+    const dlg = document.getElementById('verse-dlg') as HTMLDialogElement;
+    const body = document.getElementById('verse-body')!;
+    const tabs = [...dlg.querySelectorAll<HTMLButtonElement>('[data-v]')];
+    let cur: P | null = null;
+    // 没手动选过就跟界面语言（D-43）
+    let lang: 'zh' | 'en' = uiLang();
+    try { const v = localStorage.getItem('verse-lang'); if (v === 'en' || v === 'zh') lang = v; } catch {}
+
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    function draw() {
+      if (!cur) return;
+      tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.v === lang)));
+      const vs = cur[lang];
+      body.innerHTML = vs.length ? vs.map(([n, t]) => `<p><sup>${n}</sup>${esc(t)}</p>`).join('') : `<p class="muted">${t('没有这一版的经文。', 'This version isn’t available for this passage.')}</p>`;
+      body.lang = lang === 'zh' ? 'zh-Hans' : 'en';
+    }
+    tabs.forEach((t) => t.addEventListener('click', () => {
+      lang = t.dataset.v as 'zh' | 'en';
+      try { localStorage.setItem('verse-lang', lang); } catch {}
+      draw();
+    }));
+
+    // 有原文的引用变成可点；没有的保持纯文字
+    document.querySelectorAll<HTMLElement>('[data-ref]').forEach((el) => {
+      if (!data[el.dataset.ref!]) return;
+      el.classList.add('ref-on');
+      el.setAttribute('role', 'button');
+      el.tabIndex = 0;
+      const open = () => {
+        cur = data[el.dataset.ref!];
+        document.getElementById('verse-ref')!.textContent = uiLang() === 'en' ? cur.refEn : cur.ref;
+        draw();
+        const act = document.getElementById('verse-act')!;
+        act.hidden = !cur.url;
+        if (cur.url) (document.getElementById('verse-page') as HTMLAnchorElement).href = cur.url;
+        dlg.showModal();
+      };
+      el.addEventListener('click', open);
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    });
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    document.getElementById('verse-page')!.addEventListener('click', () => dlg.close());
+    document.getElementById('verse-share')!.addEventListener('click', () => {
+      if (cur?.url) share(location.origin + cur.url, uiLang() === 'en' ? cur.refEn : cur.ref);
+    });
+  });
+</script>
+
+<style>
+  dialog {
+    border: 0; padding: 0; border-radius: 16px; width: min(520px, calc(100vw - 32px));
+    background: var(--surface); color: var(--text-primary); box-shadow: 0 20px 60px rgb(10 20 50 / .25);
+  }
+  dialog::backdrop { background: rgb(11 16 32 / .45); }
+  .vd { padding: 18px 20px 14px; }
+  .vh { display: flex; justify-content: space-between; align-items: center; }
+  .vh h2 { margin: 0; font-size: 1.25rem; }
+  .x { background: none; border: 0; font-size: 1.1rem; color: var(--text-secondary); cursor: pointer; padding: 4px 8px; }
+  .vtabs { display: flex; gap: 4px; margin: 10px 0 8px; border-bottom: 1px solid var(--border); }
+  .vtabs button {
+    font: inherit; font-size: .9375rem; background: none; border: 0; cursor: pointer; padding: 6px 12px;
+    color: var(--text-secondary); border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .vtabs button[aria-selected='true'] { color: var(--link); border-bottom-color: var(--link); font-weight: 600; }
+  .vbody { max-height: 55vh; overflow-y: auto; font-size: 1.0625rem; line-height: 1.85; }
+  .vbody :global(p) { margin: .4em 0; }
+  .vbody :global(sup) { color: var(--theology-rating-filled); font-size: .7em; margin-right: 3px; font-weight: 700; }
+  .vact { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 0; }
+  .vsrc { margin: 10px 0 0; }
+  :global(.ref-on) { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+  :global(.ref-on:hover) { filter: brightness(.95); }
+  @media (max-width: 640px) {
+    dialog { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: 18px 18px 0 0; }
+  }
+</style>

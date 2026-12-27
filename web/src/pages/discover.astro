@@ -1,0 +1,263 @@
+---
+import PickSwitch from '../components/PickSwitch.astro';
+import Base from '../layouts/Base.astro';
+import SearchBox from '../components/SearchBox.astro';
+import GoldenVerse from '../components/GoldenVerse.astro';
+import ListeningShelf from '../components/ListeningShelf.astro';
+import RecoShelves from '../components/RecoShelves.astro';
+import { TIERS, tierUrl } from '../lib/tier';
+import { songs, langGroup, byTopic } from '../lib/songs';
+import ReviewCard from '../components/ReviewCard.astro';
+import { hasAudio } from '../lib/audio';
+import { ia } from '../lib/i18n';
+import { ICON_SHUFFLE, ICON_TV, ICON_PROJECTOR } from '../lib/icons';
+
+// 首页对齐安卓（JOSHUA 2026-10-09）：头图 → 我的电台 → 统计 → 主题电台 → 最新高分 → 最新歌评 → 大家的歌单 → 跟着 TA 听 → 按主题找（大家在听 2026-10-12 移去社区） → 全部歌曲 → 中英文统计
+// 各排按界面语言只放一种（D-120，.slf + data-sl）：中文、英文各备一份
+const rated = songs.filter((s) => s.evaluation); // 和 /top/、首页统计同一个范围
+const byEvalTime = (list: typeof songs) => [...list].sort((a, b) => (b.evaluation!.evaluatedAt || '').localeCompare(a.evaluation!.evaluatedAt || ''));
+const perLang = (list: typeof songs, n: number) => (['zh', 'en'] as const).flatMap((l) => list.filter((s) => langGroup(s) === l).slice(0, n));
+// 最新高分（D-215）：8.5 分以上里评鉴时间最新的，每种语言多备 6 首：屏蔽的音乐人（D-161）在浏览器里拿掉后仍凑满 6 首
+const recentHigh = perLang(byEvalTime(rated.filter((s) => s.evaluation!.theology >= 8.5)), 12);
+// 最新歌评：评鉴时间最新的，每种语言 12 首（多备给屏蔽的音乐人）
+const recentReviews = perLang(byEvalTime(rated), 18);
+// 主题电台：可播放的歌最多的 12 个主题（同音乐页）
+const playable = songs.filter((s) => hasAudio(s.id));
+const stations = [...byTopic.keys()]
+  .map((name) => { const ids = playable.filter((s) => s.topics.includes(name)).map((s) => s.id); return { name, ids: ids.join(','), n: ids.length }; })
+  .filter((x) => x.n >= 3).sort((a, b) => b.n - a.n).slice(0, 12);
+const nLang = (lang: 'zh' | 'en') => songs.filter((s) => langGroup(s) === lang).length;
+import T from '../components/T.astro';
+import { topicEn } from '../lib/i18n';
+---
+<Base title="发现" titleEn="Discover">
+  <div class="wrap discover-intro"><PickSwitch on="discover" /><p class="discover-eyebrow"><T zh="聆听 · 敬拜 · 发现" en="LISTEN · WORSHIP · DISCOVER" /></p><h1><T zh="发现下一首触动心灵的诗歌" en="Find your next song of worship" /></h1><p class="muted"><T zh="从你喜爱的诗歌出发，听见更多。" en="Start with what you love. Hear something new." /></p><SearchBox /><a class="yt-group-entry" href="/pick?import=1"><span class="yt-group-entry__text"><T zh="粘贴几个 YouTube 地址 · 一键生成小组歌单（新歌自动收录）" en="Paste YouTube URLs · Build a Group Setlist (new songs auto-added)" /></span><span class="yt-group-entry__cta"><T zh="立即生成 ›" en="Start ›" /></span></a></div>
+  <div data-page="index" class="wrap stack">
+    <ListeningShelf />
+    <section id="new-added-sec" class="card new-added-card">
+      <div class="head">
+        <h2><T zh="最新收录" en="Newly added" /></h2>
+        <a href="/browse?tab=new" class="small"><T zh="查看全部 →" en="See all →" /></a>
+      </div>
+      <p class="sub small muted"><T zh="刚添加的新诗歌与主日实录，评鉴前就能直接搜到并试听" en="Freshly added songs and Sunday service recordings, searchable and playable even before review" /></p>
+      <ul class="lists new-added-list" id="home-new-community">
+        <li class="muted small"><a href="/browse?tab=new"><T zh="进入「最新收录」浏览新添诗歌 →" en="Open “Newly added” to browse recent additions →" /></a></li>
+      </ul>
+    </section>
+    <RecoShelves />
+    <section>
+      <div class="head"><h2><T zh="主题电台" en="Topic radio" /></h2><a href="/browse" class="small"><T zh="全部分类 →" en="All topics →" /></a></div>
+      <p class="sub small muted"><T zh="点一下，随机放这个主题的歌" en="Tap to shuffle a topic" /></p>
+      <div class="shelf">
+        {stations.map((x) => (
+          <button type="button" class="station" data-play-ids={x.ids} data-shuffle {...ia('aria-label', `随机播放「${x.name}」`, `Shuffle “${topicEn(x.name) || x.name}”`)}>
+            <span class="station-t"><T zh={x.name} en={topicEn(x.name) || x.name} /></span>
+            <span class="station-i" set:html={ICON_SHUFFLE}></span>
+          </button>
+        ))}
+      </div>
+    </section>
+
+    <section>
+      <div class="head">
+        <h2><T zh="最新高分" en="Newly rated, top marks" /></h2>
+        <a href="/top/" class="small"><T zh="评分排行 →" en="Ranking →" /></a>
+      </div>
+      <p class="sub small muted"><T zh="最近评鉴、8.5 分以上的诗歌" en="Recently reviewed, 8.5 and above" /></p>
+      <nav class="tiers" aria-label="神学等级">
+        {TIERS.map((t) => <a class="tag chip" href={tierUrl(t.k)}><i class={`dot tc-${t.k}`}></i><T zh={t.zh} en={t.en} /></a>)}
+      </nav>
+      <div class="shelf slf" id="recent-high">
+        {recentHigh.map((s) => <ReviewCard s={s} />)}
+      </div>
+    </section>
+
+    <section>
+      <div class="head"><h2><T zh="最新歌评" en="Latest reviews" /></h2><a href="/top/" class="small"><T zh="全部 →" en="All →" /></a></div>
+      <p class="sub small muted"><T zh="神学性按评分标准逐项评鉴" en="Rated for theology, point by point" /></p>
+      <div class="shelf slf" id="recent-reviews">
+        {recentReviews.map((s) => <ReviewCard s={s} />)}
+      </div>
+    </section>
+
+    <section id="pub-sec" hidden>
+      <div class="head"><h2><T zh="大家的歌单" en="Community playlists" /></h2><a href="/week" class="small"><T zh="更多 →" en="More →" /></a></div>
+      <ul class="lists card" id="home-public"></ul>
+    </section>
+
+    <section id="home-follow-sec" hidden>
+      <div class="head"><h2><T zh="跟着 TA 听" en="Listen along" /></h2></div>
+      <p class="sub small muted"><T zh="随机播放你跟随的人收藏的歌" en="Shuffle what the people you follow saved" /></p>
+      <ul class="lists card" id="home-follow"></ul>
+    </section>
+
+    <!-- 首页不放动态了（JOSHUA 2026-10-12「首页不需要那些动态了，因为现在社区页有了动态」，同安卓 / iOS）：「大家在听」在 /community -->
+
+    <GoldenVerse />
+
+    <!-- 全部歌曲（D-120，同安卓）：当前语言一张大卡，另一种一行小字 -->
+    <section class="all card">
+      <a class="all-main i-zh" href="/songs">{`全部 ${nLang('zh')} 首中文诗歌`}</a><a class="all-main i-en" href="/songs/en/">{`All ${nLang('en')} English songs`}</a>
+      <a class="small muted all-sub" href="/submit"><T zh="找不到可以提交给我们" en="Can’t find one? Submit it" /></a>
+      <a class="small all-alt i-zh" href="/songs/en/">{`英文诗歌（${nLang('en')} 首）→`}</a><a class="small all-alt i-en" href="/songs">{`Chinese songs (${nLang('zh')}) →`}</a>
+    </section>
+
+    <!-- 免费投屏入口（D-293 / D-296）：教会、小组用，进 /projector/ 落地页 -->
+    <a class="proj card" href="/projector/">
+      <span class="proj-i" aria-hidden="true" set:html={ICON_PROJECTOR} />
+      <span class="proj-x"><b><T zh="免费敬拜投屏" en="Free worship projection" /></b><span class="small muted"><T zh="选好歌单，一键投到投影 / 电视，手机当遥控器" en="Put your set on a projector or TV in one click, with your phone as the remote" /></span></span>
+      <span class="proj-go" aria-hidden="true">›</span>
+    </a>
+
+    <!-- 电视首页入口（D-397）：?tv=1 强开 TV 模式（记在本机，TV 页里点「普通网页」退回） -->
+    <a class="proj card" href="/radio?tv=1">
+      <span class="proj-i" aria-hidden="true" set:html={ICON_TV} />
+      <span class="proj-x"><b><T zh="进入电视版" en="Open TV mode" /></b><span class="small muted"><T zh="电视浏览器打开 tovcore.com/tv，整屏放电台，遥控器就能操作" en="Full-screen radio for TV browsers — or open tovcore.com/tv on your TV" /></span></span>
+      <span class="proj-go" aria-hidden="true">›</span>
+    </a>
+
+
+
+    <!-- 页尾结语，和顶部主标题「以信仰为尺」前后呼应（JOSHUA 2026-10-10，同 iOS） -->
+    <p class="closing title-font"><T><Fragment slot="zh">以诗歌为献，<br>献上对上帝的颂赞。</Fragment><Fragment slot="en">Through song,<br>we offer our praise to God.</Fragment></T></p>
+  </div>
+</Base>
+
+<script>
+  import { t } from '../scripts/i18n';
+  import { isBlocked } from '../scripts/store';
+  import { onPage } from '../scripts/page';
+  import { listPublic } from '../scripts/public';
+  import { listCommunitySongs } from '../scripts/community-songs';
+  import { h } from '../scripts/i18n';
+  import { mountFollows } from '../scripts/feedview';
+  import * as P from '../scripts/player';
+
+  onPage('[data-page="index"]', (_el, signal) => {
+    // 最新高分 / 最新歌评算推荐：屏蔽的音乐人（D-161）不放，后面的补上，每种语言仍显示 6 / 12 首
+    const trim = (id: string, n: number) => {
+      const shown: Record<string, number> = {};
+      document.querySelectorAll<HTMLElement>(`#${id} > [data-sl]`).forEach((el) => {
+        const l = el.dataset.sl!;
+        el.hidden = isBlocked(el.dataset.ar) || (shown[l] = (shown[l] ?? 0) + 1) > n;
+      });
+    };
+    trim('recent-high', 6); trim('recent-reviews', 12);
+    // 我的电台、跟着 TA 听：和音乐页共用（scripts/feedview.ts）
+
+    mountFollows(document.getElementById('home-follow-sec')!, document.getElementById('home-follow')!, signal);
+    // 大家的歌单（同安卓首页）：读不到或没有就整节不显示
+    const esc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    listPublic(undefined, 6).then((ls) => {
+      if (signal.aborted || !ls.length) return;
+      document.getElementById('home-public')!.innerHTML = ls.map((p) => {
+        const ok = p.songs.filter(P.playable);
+        return `<li><a class="nm" href="/p/${esc(p.code)}">${esc(p.name)}</a><span class="small muted">${esc(`${p.author ? p.author + ' · ' : ''}${t(`${p.songs.length} 首`, `${p.songs.length} songs`)}`)}</span>${
+          ok.length ? `<button type="button" class="pbtn" data-play-ids="${ok.join(',')}" aria-label="${esc(t('播放', 'Play'))}"><i class="i-play" aria-hidden="true"></i></button>` : ''}</li>`;
+      }).join('');
+      document.getElementById('pub-sec')!.hidden = false;
+    }, () => {});
+
+    const newList = document.getElementById('home-new-community');
+    const drawNewCommunity = (force = false) => {
+      if (!newList) return;
+      listCommunitySongs(force, 6).then((ls) => {
+        if (signal.aborted || !ls.length) return;
+        newList.innerHTML = ls.map((s) => `<li><a class="nm" href="/song/${encodeURIComponent(s.song_id)}">${esc(s.title)}</a><span class="small muted">${esc(s.artist || t('外部收录', 'External'))}</span><span class="cs-pill">${h('待评鉴', 'Unreviewed')}</span><button type="button" class="pbtn" data-cs-home-play="${esc(s.song_id)}" aria-label="${esc(t('播放', 'Play'))}"><i class="i-play" aria-hidden="true"></i></button></li>`).join('');
+      }).catch(() => {});
+    };
+    drawNewCommunity(false);
+    window.addEventListener('tovcore:community-songs-changed', () => drawNewCommunity(true), { signal });
+    newList?.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-cs-home-play]');
+      if (!b) return;
+      void P.playIds([b.dataset.csHomePlay!], { shuffle: false, openYtSheet: true });
+    }, { signal });
+  });
+</script>
+
+<style>
+  .discover-intro { padding-top: 10px; padding-bottom: 28px; }
+  .discover-eyebrow { color: var(--link); font-size: .75rem; font-weight: 700; letter-spacing: .15em; margin: 22px 0 8px; }
+  .discover-intro h1 { font-size: clamp(1.65rem,3vw,2.5rem); margin-bottom: 8px; }
+  .discover-intro > .muted { margin: 0 0 22px; }
+  @media(min-width:1000px) { .discover-intro { padding-top: 24px; } }
+  .closing { text-align: center; font-size: 1.35rem; line-height: 1.6; color: var(--text-secondary); margin: 12px 0 44px; }
+  .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+  .head h2 { margin: 0; }
+  .lbl { margin: 0 0 8px; font-weight: 600; }
+  .lbl:not(:first-child) { margin-top: 16px; }
+  .chip:hover { text-decoration: none; filter: brightness(.97); }
+  .chip span { opacity: .65; margin-left: 2px; }
+
+  .sub { margin: -8px 0 10px; }
+  .shelf { display: grid; grid-auto-flow: column; grid-auto-columns: max-content; gap: 14px; overflow-x: auto; padding: 2px 2px 10px; scroll-snap-type: x mandatory; }
+  .shelf > :global([hidden]) { display: none; }
+  .proj { display: flex; align-items: center; gap: 12px; padding: 14px 16px; color: inherit; text-decoration: none; }
+  .proj:hover { text-decoration: none; border-color: var(--link); }
+  .proj-i { font-size: 1.6rem; line-height: 1; }
+  .proj-x { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .proj-go { font-size: 1.4rem; color: var(--text-secondary); }
+  .station { position: relative; width: 160px; height: 98px; padding: 12px; border-radius: 14px; border: 0; cursor: pointer; text-align: left; scroll-snap-align: start;
+    background: linear-gradient(160deg, var(--surface-soft), var(--divider)); color: var(--text-primary); }
+  .station-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 700; line-height: 1.25; }
+  .station-i { position: absolute; right: 10px; bottom: 8px; width: 16px; height: 16px; color: var(--link); }
+  .station-i :global(svg) { width: 16px; height: 16px; }
+  .station:hover { filter: brightness(.97); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+  .lists { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+  .lists + .lists { margin-top: 8px; }
+  .lists :global(li) { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+  .lists :global(li + li) { border-top: 1px solid var(--divider); }
+  .lists :global(.nm) { flex: 1; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: inherit; }
+  .lists :global(.pbtn) { flex: none; width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--link); font-size: .8rem; cursor: pointer; }
+  .lists :global(.pbtn:hover) { background: var(--link); color: #fff; }
+  .lists :global(.fbtn) { flex: none; padding: 5px 12px; font-size: .85rem; }
+  .lists :global(.ev) { flex: 1; min-width: 0; line-height: 1.5; }
+  .lists :global(.dot) { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: #2fb36b; margin-right: 6px; vertical-align: 1px; animation: home-pulse 1.6s ease-in-out infinite; }
+  @keyframes home-pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .lists :global(.dot) { animation: none; } }
+  .all { display: flex; flex-direction: column; gap: 4px; padding: 18px; }
+  .all-main { font-family: 'TovCoreTitle', 'TovCoreTitleTC', 'Songti SC', 'Noto Serif SC', serif; font-size: 1.2rem; color: var(--text-primary); }
+  .all-alt { margin-top: 6px; }
+  .ss { margin: 0 0 8px; font-weight: 600; }
+  .tiers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 12px; }  /* 四档平分一整行（JOSHUA 2026-10-08） */
+  .tiers .chip { display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+  .new-added-card { padding: 14px 16px; }
+  .new-added-card .head { margin-bottom: 4px; }
+  .new-added-list { list-style: none; padding: 0; margin: 8px 0 0; }
+  :global(#home-new-community li) { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); }
+  :global(#home-new-community .nm) { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :global(#home-new-community .cs-pill) { font-size: .75rem; padding: 1px 7px; border-radius: 999px; background: var(--surface-soft); color: var(--text-secondary); border: 1px solid var(--border); flex: none; margin-left: auto; }
+  .yt-group-entry {
+    margin: 12px auto 0;
+    max-width: 680px;
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--link);
+    background: var(--surface-soft);
+    color: var(--text-primary);
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    text-align: left;
+    font-size: 0.92rem;
+    font-weight: 600;
+    transition: background 0.15s ease, transform 0.15s ease;
+  }
+  .yt-group-entry:hover {
+    background: var(--surface);
+    text-decoration: none;
+  }
+  .yt-group-entry__cta {
+    color: var(--link);
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+</style>

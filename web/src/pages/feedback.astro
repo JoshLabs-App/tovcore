@@ -1,0 +1,43 @@
+---
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+<Base title="反馈" titleEn="Feedback" noindex>
+  <div class="wrap narrow" data-page="feedback">
+    <p><a href="/posts?feedback=1"><T zh="大家的反馈与回复" en="Feedback and replies" /></a></p>
+    <h1><T zh="反馈与建议" en="Feedback & suggestions" /></h1>
+    <p><T zh="帮助我们把软件做得更好。遇到问题，或有想要的功能，都可以告诉我们。" en="Help us make the app better. Tell us about a problem or a feature you would like." /></p>
+    <p class="fb-reward"><T zh="每条反馈提交成功，贡献分 +1。" en="Each successful feedback submission earns +1 contribution point." /></p>
+    <form>
+      <label for="fb-text"><T zh="遇到了什么问题，或希望怎样改进？" en="What went wrong, or what could be better?" /></label>
+      <textarea id="fb-text" rows="5" minlength="2" maxlength="4500" required></textarea>
+      <p class="small muted"><T zh="反馈和截图会公开到社区，管理员和大家都可以回复。" en="Your feedback and screenshots will be public in the community, where admins and others can reply." /></p>
+      <div class="fb-tools">
+        <label class="btn btn--ghost" for="fb-files"><T zh="添加截图" en="Add screenshots" /></label>
+        <input id="fb-files" type="file" accept="image/png,image/jpeg,image/webp" multiple />
+        <button class="btn btn--ghost" type="button" id="fb-capture" hidden><T zh="截取屏幕" en="Capture screen" /></button>
+      </div>
+      <p class="small muted"><T zh="最多 3 张。手机可先用系统截图，再添加；电脑也可直接粘贴截图。" en="Up to 3 images. On a phone, take a system screenshot and add it here. On a computer, you can also paste screenshots." /></p>
+      <div id="fb-previews" class="fb-previews"></div>
+      <p id="fb-error" role="alert" hidden></p>
+      <p id="fb-status" role="status"></p>
+      <button class="btn" type="submit" id="fb-send"><T zh="提交到社区" en="Submit to community" /></button>
+    </form>
+  </div>
+</Base>
+<script>
+  import '../scripts/feedback';
+</script>
+<style>
+  .fb-reward { color: var(--link); font-weight: 600; }
+  label { display: block; font-weight: 600; }
+  textarea { box-sizing: border-box; width: 100%; margin-top: 10px; padding: 12px; font: inherit; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .fb-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  #fb-files { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fb-tools:focus-within { outline-color: var(--link); }
+  .fb-previews { display: flex; flex-wrap: wrap; gap: 12px; }
+  .fb-previews :global(figure) { margin: 0; width: 150px; }
+  .fb-previews :global(img) { width: 150px; height: 180px; object-fit: contain; background: var(--surface-soft); border-radius: 10px; }
+  .fb-previews :global(button) { min-height: 44px; }
+  #fb-error { color: var(--danger, #c0392b); }
+</style>

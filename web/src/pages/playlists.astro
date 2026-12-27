@@ -1,0 +1,176 @@
+---
+// 我的歌单（D-32）：全在浏览器里渲染，数据存本机 localStorage，登录后由 scripts/sync.ts 并进账号（D-40）。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+import PlTabs from '../components/PlTabs.astro';
+import PickSwitch from '../components/PickSwitch.astro';
+import ImportSongsPanel from '../components/ImportSongsPanel.astro';
+import { ia } from '../lib/i18n';
+import LyricsEditor from '../components/LyricsEditor.astro';
+---
+<Base noindex title="我的歌单" titleEn="My Playlists" description="把敬拜诗歌选进歌单、排好顺序，分享给团队。">
+  <div data-page="playlists" class="wrap">
+    <PickSwitch on="lists" />
+    <PlTabs on="mine" />
+    <header class="library-head">
+      <div><h1><T zh="我的歌单" en="My Playlists" /></h1><p class="library-counts"><span><b id="library-playlist-count">0</b> <T zh="张歌单" en="playlists" /></span><span><b id="library-saved-count">0</b> <T zh="首收藏" en="saved" /></span></p></div>
+      <details class="intro-details"><summary><T zh="歌单怎么用" en="About playlists" /></summary><p class="muted intro"><T zh="在歌曲旁边点「＋」就能选进歌单；歌单像你自己的频道合集：有歌就自动公开，出现在「大家的歌单」和你的个人页，随时可以改。没登录时歌单只存在这个浏览器里，登录后存进账号、自动公开，换设备也在。" en="Tap “+” next to any song to add it to a playlist. Your playlists are your own channel: once a playlist has songs it’s public — in Everyone’s playlists and on your profile — and you can keep editing it. Without signing in, playlists stay in this browser; sign in to keep them on every device and make them public." /></p></details>
+    </header>
+    <p class="small mebar" id="me-bar" hidden></p>
+    <p class="small"><a href="/guide"><T zh="不知道怎么按主题选歌？看选歌指南 →" en="How to plan a set around a theme: see the guide →" /></a></p>
+
+    <div class="library-tools">
+      <label class="library-search"><span class="sr-only"><T zh="搜索歌单、歌曲或艺人" en="Search playlists, songs, or artists" /></span><span aria-hidden="true">⌕</span><input id="library-search" type="search" autocomplete="off" {...ia('placeholder', '搜歌单、歌曲或艺人', 'Search playlists, songs, or artists')} /></label>
+      <label class="sort-control"><span><T zh="排序" en="Sort" /></span><select id="library-sort" {...ia('aria-label', '排序', 'Sort')}><option value="recent"></option><option value="name"></option></select></label>
+      <button type="button" class="linkbtn clear-filters" id="clear-library-filters" hidden><T zh="清除筛选" en="Clear filters" /></button>
+    </div>
+    <div class="new-row">
+      <form class="new" id="new-form">
+        <input id="new-name" type="text" maxlength="40" {...ia('placeholder', '歌单名称（不填就叫「新歌单」）', 'Name (leave blank for “New playlist”)')} aria-label="新歌单名称 / New playlist name" />
+        <button class="btn btn--primary" type="submit"><T zh="新建歌单" en="New playlist" /></button>
+      </form>
+    </div>
+
+    <ImportSongsPanel mode="playlists" />
+
+    <div id="lists"></div>
+
+    <section class="card saved" id="saved">
+      <h2>♥ <T zh="收藏" en="Saved" /> <span class="small muted" id="saved-n"></span>
+        <button type="button" class="linkbtn selbtn" id="sel-on" hidden><T zh="多选" en="Select" /></button></h2>
+      <!-- 多选（D-451）：勾几首 / 全选 →「导入歌单」一次放进已有歌单或新建一张 -->
+      <div class="acts selbar" id="sel-bar" hidden>
+        <button type="button" class="linkbtn" id="sel-all"></button>
+        <span class="small muted" id="sel-n"></span>
+        <button type="button" class="btn btn--primary" id="sel-go" disabled><T zh="导入歌单" en="Import playlist" /></button>
+        <button type="button" class="linkbtn danger" id="sel-off"><T zh="取消" en="Cancel" /></button>
+      </div>
+      <!-- 收藏的乐团（D-460，原「多听这位音乐人」）：电台 / 随机里 TA 的歌 ×2 -->
+      <div class="sa" id="saved-artists" hidden></div>
+      <ul class="rows" id="saved-list"></ul>
+      <dialog id="sel-dlg" class="sel-dlg" aria-labelledby="sel-h">
+        <h3 id="sel-h"></h3>
+        <div id="sel-pls"></div>
+        <form id="sel-new" class="new"><input id="sel-name" type="text" maxlength="40" /><button class="btn" type="submit"><T zh="新建" en="Create" /></button></form>
+        <p><button type="button" class="linkbtn danger" id="sel-close"><T zh="取消" en="Cancel" /></button></p>
+      </dialog>
+    </section>
+
+    <section class="card saved" id="cached">
+      <h2><T zh="手机里的歌" en="On this device" /> <span class="small muted" id="cached-n"></span></h2>
+      <label class="small"><input type="checkbox" id="cached-auto" /> <T zh="自动存听过的歌" en="Keep songs I play" /></label>
+      <div class="acts" id="cached-acts" hidden>
+        <button type="button" class="btn" data-cached-play><i class="i-play" aria-hidden="true"></i> <T zh="全部播放" en="Play all" /></button>
+        <button type="button" class="btn" data-cached-play data-shuffle-c><T zh="随机播放" en="Shuffle" /></button>
+        <button type="button" class="linkbtn danger" data-cached-clear><T zh="全部删掉" en="Remove all" /></button>
+      </div>
+    </section>
+
+    <details class="card skipped" id="skipped" hidden>
+      <summary><T zh="不再推荐的歌" en="Don’t play" /> <span class="small muted" id="skip-n"></span></summary>
+      <p class="small muted"><T zh="在播放页或歌曲页点了「不再推荐这首」的歌，不会再排进播放队列。点「恢复」就照常播放。" en="Songs marked “Don’t play” are left out of the queue. Tap “Restore” to hear them again." /></p>
+      <ul class="rows" id="skip-list"></ul>
+    </details>
+
+    <details class="card skipped" id="blocked" hidden>
+      <summary><T zh="屏蔽的乐队、艺人、发行方" en="Blocked bands, artists & labels" /> <span class="small muted" id="block-n"></span></summary>
+      <p class="small muted"><T zh="屏蔽了的，相关的歌不再播放、不再出现在推荐和动态里；屏蔽发行方 = 它发行的歌都不放。搜索和音乐人页还能找到。点「解除」就照常播放。播放页「屏蔽…」或音乐人页可以屏蔽。" en="Songs by anything blocked won’t play or show up in picks and the feed; blocking a label hides everything it releases. You can still find them in search. Tap “Unblock” to hear them again. Block from “Block…” on the player or an artist page." /></p>
+      <ul class="rows" id="block-list"></ul>
+    </details>
+  </div>
+  <LyricsEditor />
+</Base>
+
+<script>
+  import './_playlists/client';
+</script>
+
+<style>
+  .mlyr { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-soft); }
+  :global(.setlist-flow) { margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--surface-soft); border: 1px dashed var(--border); }
+  :global(.setlist-flow summary) { cursor: pointer; font-weight: 600; color: var(--link); }
+  :global(.flow-rows) { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+  :global(.flow-row) { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+  :global(.flow-main) { display: grid; gap: 2px; min-width: 0; flex: 1; color: inherit; text-decoration: none; }
+  :global(.flow-why) { color: var(--link); font-weight: 600; }
+  :global(.flow-acts) { display: flex; align-items: center; gap: 6px; flex: none; }
+  :global(.flow-play), :global(.flow-add) { min-height: 36px; padding: 4px 10px; font-size: .8125rem; }
+  .mlyr ul { list-style: none; margin: 6px 0 0; padding: 0; }
+  .mlyr li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0; color: var(--text-secondary); }
+  .library-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+  .library-head h1 { margin: 0; }
+  .library-counts { display: flex; gap: 14px; margin: 3px 0 0; color: var(--text-secondary); font-size: .8125rem; }
+  .library-counts b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+  .intro-details { flex: none; }
+  .intro-details summary { color: var(--link); cursor: pointer; font-size: .875rem; }
+  .intro { max-width: 620px; margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-soft); }
+  .library-tools { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+  .library-search { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 0 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-secondary); }
+  .library-search input { width: 100%; min-width: 0; height: 40px; border: 0; outline: 0; background: transparent; color: var(--text-primary); font: inherit; }
+  .library-search:focus-within { outline: 2px solid var(--link); outline-offset: 1px; }
+  .sort-control { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: .8125rem; }
+  .sort-control select { max-width: 190px; min-width: 0; height: 40px; padding: 0 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-primary); font: inherit; }
+  .clear-filters { flex: none; }
+  .clear-filters[hidden] { display: none; }
+  .library-empty { text-align: center; padding: 24px 16px; }
+  .library-empty p { margin: 6px 0 12px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  .new-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .new { display: flex; gap: 8px; flex: 1; min-width: 240px; max-width: 520px; }
+  .new input {
+    flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text-primary);
+  }
+  #lists { display: grid; gap: 16px; margin-bottom: 16px; }
+  :global(.pl) { scroll-margin-top: 16px; }
+  :global(.pl-grp) { margin: 8px 0 -4px; font-size: 1.15rem; }
+  :global(.plh .pl-cover) { width: 56px; height: 56px; align-self: center; }
+  :global(.plh) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; }
+  :global(.plh h2) { margin: 0; font-size: 1.3rem; }
+  :global(.rows) { list-style: none; margin: 0; padding: 0; }
+  :global(.rows li) { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--divider); }
+  :global(.rows li.bl-h) { padding: 12px 0 4px; font-weight: 600; }
+  :global(.rows .no) { width: 1.6em; text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  :global(.rows .cell) { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  :global(.rows .t) { font-weight: 700; color: var(--text-primary); }
+  :global(.rows .th) { color: var(--theology-rating-filled); }
+  :global(.ext-tag) { font-size: .75rem; padding: 1px 7px; border-radius: 999px; background: var(--tag-default-bg); color: var(--tag-default-text); white-space: nowrap; }
+  :global(.ext-tag--yt) { background: var(--tag-content-bg); color: var(--tag-content-text); }
+  :global(.ext-lnk) { white-space: nowrap; }
+  :global(.rows .ops) { display: flex; gap: 4px; flex-shrink: 0; }
+  :global(.rows .ops button:not(.addbtn)) {
+    width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text-secondary); cursor: pointer; font-size: .95rem;
+  }
+  :global(.rows .ops button:disabled) { opacity: .35; cursor: default; }
+  :global(.rows .ops .addbtn) { width: 32px; height: 32px; }
+  :global(.rows .ops button.lyrbtn) { width: auto; padding: 0 10px; font-size: .8125rem; color: var(--link); }
+  :global(.acts) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 14px; }
+  :global(.acts .btn) { min-height: 40px; padding: 8px 14px; font-family: inherit; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; line-height: 1.2; text-decoration: none; }
+  :global(.acts .btn:disabled) { opacity: .45; cursor: default; }
+  :global(.rplay) { flex: none; width: 30px; height: 30px; margin-right: 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--link); font-size: .75rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  :global(span.rplay) { border: 0; background: none; }
+  :global(.linkbtn) { font: inherit; font-size: .875rem; background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; }
+  :global(.linkbtn.danger) { color: var(--text-secondary); }
+  :global(.empty) { margin: 8px 0 0; padding: 0; border: 0; }
+  .saved h2 { margin-bottom: 6px; }
+  .selbtn { margin-left: 10px; font-weight: 400; }
+  .selbar { margin: 4px 0 8px; }
+  .selbar[hidden], .selbtn[hidden] { display: none; }
+  :global(.selbox) { flex: none; width: 20px; height: 20px; margin-right: 8px; }
+  .sel-dlg { max-width: min(420px, calc(100vw - 32px)); width: 100%; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text-primary); padding: 16px; }
+  .sel-dlg h3 { margin: 0 0 8px; }
+  :global(.pl-sadd) { margin: 10px 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--border); }
+  :global(.pl-sadd-bar) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  :global(.pl-sadd-input) { flex: 1; min-width: 180px; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); font: inherit; }
+  :global(.pl-sadd-hint) { margin: 8px 0 0; }
+  :global(.pl-sadd-url) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+  :global(.pl-sadd-list) { list-style: none; margin: 8px 0 0; padding: 0; }
+  :global(.pl-sadd-list li) { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--divider); }
+  :global(.pl-sadd-list .cell) { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  :global(.pl-sadd-list .t) { font-weight: 700; color: var(--text-primary); }
+  :global(.pl-sadd-list .th) { color: var(--theology-rating-filled); }
+  :global(.pl-sadd-btn) { flex: none; min-height: 36px; padding: 4px 12px; }
+  :global(.sel-pl) { display: block; width: 100%; text-align: left; font: inherit; padding: 10px 4px; background: none; border: 0; border-bottom: 1px solid var(--border); color: var(--text-primary); cursor: pointer; }
+  .sel-dlg form { margin-top: 10px; }
+</style>

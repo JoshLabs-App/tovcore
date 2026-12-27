@@ -1,0 +1,338 @@
+---
+// 音乐首页（D-66）：像音乐 App 的首页——继续播放、主题电台、推荐听听、大家的歌单、我的歌单。
+// 静态部分（主题、推荐）构建时算好；继续播放、歌单在浏览器里读本机队列 / 本机歌单 / 公开歌单函数。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+import { songs, byTopic, topicUrl } from '../lib/songs';
+import { hasAudio } from '../lib/audio';
+import { tierOf } from '../lib/tier';
+import Cover from '../components/Cover.astro';
+import { ia, topicEn, artistEn } from '../lib/i18n';
+import { ICON_SHUFFLE } from '../lib/icons';
+
+const playable = songs.filter((s) => hasAudio(s.id));
+const allIds = playable.map((s) => s.id).join(',');
+
+// 主题电台：可播放的歌最多的 12 个主题。底图是浅灰（未评色，D-91），不按颜色区分，免得被看成评分
+const stations = [...byTopic.keys()]
+  .map((name) => {
+    const list = playable.filter((s) => s.topics.includes(name));
+    return { name, list, ids: list.map((s) => s.id).join(','), n: list.length };
+  })
+  .filter((x) => x.n >= 3)
+  .sort((a, b) => b.n - a.n)
+  .slice(0, 12);
+
+// 推荐听听：可播放的歌按编号打散取 24 首（每次构建固定，换歌靠重建）；同一音乐人最多 2 首
+const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+const perArtist = new Map<string, number>();
+const picks = playable
+  .map((s) => ({ s }))
+  .sort((a, b) => hash(a.s.id) - hash(b.s.id))
+  .filter(({ s }) => { const n = perArtist.get(s.artist) ?? 0; perArtist.set(s.artist, n + 1); return n < 2; })
+  .slice(0, 24);
+// 动态流顶上的「最近收录」（D-130）：优先按 s.added 收录日期倒序挑选（每位音乐人最多 2 首），无日期再兜底取末尾
+const recent = (['zh', 'en'] as const).flatMap((l) => {
+  const pool = playable.filter((s) => s.lang === l);
+  const dated = pool.filter((s) => s.added).sort((a, b) => b.added!.localeCompare(a.added!) || b.id.localeCompare(a.id));
+  const picked: typeof pool = [];
+  const ac = new Map<string, number>();
+  for (const s of [...dated, ...pool.slice(-8).reverse()]) {
+    if (picked.some((x) => x.id === s.id)) continue;
+    const n = ac.get(s.artist) ?? 0;
+    if (n >= 2) continue;
+    ac.set(s.artist, n + 1);
+    picked.push(s);
+    if (picked.length >= 4) break;
+  }
+  return picked;
+});
+const track = (s: (typeof songs)[number]) => JSON.stringify({ id: s.id, t: s.title, a: s.artist, ...(s.evaluation ? { g: tierOf(s.evaluation.theology) } : {}) });
+---
+<Base title="音乐" titleEn="Music" description="唱到 - 基督教诗歌音乐：继续播放、按主题随机听、推荐歌曲、大家的歌单和我的歌单，一键播放。">
+  <div data-page="music" class="wrap">
+    <h1><T zh="音乐" en="Music" /></h1>
+
+    <section class="now card" id="mu-now">
+      <button type="button" class="cover" id="mu-open" {...ia('aria-label', '打开播放器', 'Open player')}><span class="ph">♫</span></button>
+      <div class="info">
+        <p class="small muted" id="mu-label"><T zh="还没有在听的歌" en="Nothing playing yet" /></p>
+        <p class="t title-font" id="mu-title"><T zh="随便听听？" en="Just listen?" /></p>
+        <p class="small muted" id="mu-artist"></p>
+      </div>
+      <div class="acts">
+        <button type="button" class="btn btn--primary" id="mu-toggle" hidden><i class="i-play" aria-hidden="true"></i> <T zh="继续播放" en="Resume" /></button>
+        <button type="button" class="btn" data-play-ids={allIds} data-shuffle><Fragment set:html={ICON_SHUFFLE} /> <T zh={`随机播放全部 ${playable.length} 首`} en={`Shuffle all ${playable.length}`} /></button>
+      </div>
+    </section>
+
+    <!-- 我的电台（个性化推荐网站版，D-268 / D-277）：整卡进 /radio，右边的键直接开电台 -->
+    <section class="mu-radio">
+      <a class="mu-radio-card" href="/radio">
+        <span class="rwaves" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="small mu-radio-kick">((·)) <T zh="为你推荐" en="For you" /></span>
+        <span class="mu-radio-t"><T zh="我的电台" en="My radio" /></span>
+        <span class="mu-radio-s"><T zh="按你的口味一直放下去，越听越懂你" en="Plays on to your taste and learns as you listen" /></span>
+      </a>
+      <button type="button" class="mu-radio-play" data-mu-radio {...ia('aria-label', '播放我的电台', 'Play my radio')}><i class="i-play" aria-hidden="true"></i></button>
+    </section>
+
+    <section>
+      <div class="hd"><h2><T zh="主题电台" en="Topic radio" /></h2><a class="small" href="/browse"><T zh="全部分类 →" en="All topics →" /></a></div>
+      <p class="small muted"><T zh="点一下，随机放这个主题的歌" en="Tap to shuffle a topic" /></p>
+      <div class="shelf">
+        {stations.map((x) => (
+          <div class="st">
+            <button type="button" class="art" data-play-ids={x.ids} data-shuffle {...ia('aria-label', `随机播放「${x.name}」`, `Shuffle “${topicEn(x.name) || x.name}”`)}>
+              <span class="tag tc-u tcv title-font"><T zh={x.name.slice(0, 4)} en={topicEn(x.name) || x.name} /></span><span class="pl"><i class="i-play" aria-hidden="true"></i></span>
+            </button>
+            <a class="nm" href={topicUrl(x.name)}><T zh={x.name} en={topicEn(x.name) || x.name} /></a>
+            <span class="small muted"><T zh={`${x.n} 首`} en={`${x.n} songs`} /></span>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section data-tracks>
+      <div class="hd"><h2><T zh="推荐听听" en="Picks for you" /></h2><button type="button" class="btn btn--ghost sm" data-play-all><i class="i-play" aria-hidden="true"></i> <T zh="全部播放" en="Play all" /></button></div>
+      <div class="shelf" id="mu-picks">
+        {picks.map(({ s }) => (
+          <div class="st">
+            <button type="button" class="art" data-play data-track={track(s)} {...ia('aria-label', `播放「${s.title}」`, `Play “${s.title}”`)}><Cover title={s.title} score={s.evaluation?.theology} class="fill" /><span class="pl"><i class="i-play" aria-hidden="true"></i></span></button>
+            <a class="nm" href={`/song/${s.id}`}>{s.title}</a>
+            <span class="small muted ar"><T zh={s.artist} en={artistEn(s.artist) || s.artist} /></span>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section id="mu-follow-sec" hidden>
+      <div class="hd"><h2><T zh="跟着 TA 听" en="Listen along" /></h2></div>
+      <p class="small muted"><T zh="随机播放你跟随的人收藏的歌" en="Shuffle what the people you follow saved" /></p>
+      <ul class="lists card" id="mu-follow"></ul>
+    </section>
+
+    <section id="mu-feed-sec">
+      <div class="hd"><h2><T zh="大家在听" en="What others play" /></h2><a class="small" href="#" id="mu-feed-reload"><T zh="刷新" en="Refresh" /></a></div>
+      <p class="small muted"><T zh="谁在听、收藏、点赞了什么，点「跟听」接着放 TA 喜欢的歌" en="What people play and like. Tap “Listen along” to keep playing their picks" /></p>
+      <ul class="lists card slf" id="mu-recent">
+        {recent.map((s) => (
+          <li data-sl={s.lang}><span class="ev"><span class="small muted"><T zh="最新收录" en="New" /></span> <a href={`/song/${s.id}`}>{s.title}</a> <span class="small muted">· {s.artist}</span>{!s.evaluation && <Fragment> <span class="cs-pill"><T zh="待评鉴" en="Unreviewed" /></span></Fragment>}</span><button type="button" class="pbtn" data-play data-track={track(s)} aria-label="播放"><i class="i-play" aria-hidden="true"></i></button></li>
+        ))}
+      </ul>
+      <ul class="lists card" id="mu-feed"><li class="muted"><T zh="正在读取…" en="Loading…" /></li></ul>
+      <p class="more-row"><button type="button" class="btn btn--ghost sm" id="mu-feed-more" hidden><T zh="更早的动态" en="Older" /></button></p>
+    </section>
+
+    <section>
+      <div class="hd"><h2><T zh="我的歌单" en="My playlists" /></h2><a class="small" href="/playlists"><T zh="管理 →" en="Manage →" /></a></div>
+      <ul class="lists card" id="mu-mine"></ul>
+    </section>
+
+    <section>
+      <div class="hd"><h2><T zh="大家的歌单" en="Community playlists" /></h2><a class="small" href="/week"><T zh="更多 →" en="More →" /></a></div>
+      <ul class="lists card" id="mu-public"><li class="muted"><T zh="正在读取…" en="Loading…" /></li></ul>
+    </section>
+
+    <p class="small muted"><a href="/songs"><T zh="全部歌曲" en="All songs" /></a> · <a href="/top"><T zh="按评分排行" en="Top rated" /></a></p>
+  </div>
+</Base>
+
+<script>
+  import { h, t } from '../scripts/i18n';
+  import { playlists, marked } from '../scripts/store';
+  import { listPublic } from '../scripts/public';
+  import { listCommunitySongs } from '../scripts/community-songs';
+  import { follows, isFollowing, setFollow, followedSkip } from '../scripts/follow';
+  import { mountFeed, mountFollows, mountRadioButton } from '../scripts/feedview';
+  import { hasMark, isBlocked } from '../scripts/store';
+  import * as P from '../scripts/player';
+  import { ICON_PAUSE } from '../lib/icons';
+  import { paintCover } from '../lib/tier';
+  import { onPage } from '../scripts/page';
+  import { loadPool, poolIds, poolSong, recommend } from '../scripts/reco';
+
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const playableIds = (ids: string[]) => ids.filter(P.playable);
+  const row = (name: string, sub: string, ids: string[], href: string) => {
+    const n = playableIds(ids).length;
+    return `<li><a class="nm" href="${esc(href)}">${esc(name)}</a><span class="small muted">${sub}</span>${
+      n ? `<button type="button" class="pbtn" data-play-ids="${playableIds(ids).join(',')}" aria-label="${esc(t('播放', 'Play'))}"><i class="i-play" aria-hidden="true"></i></button>` : `<span class="small muted">${h('暂无音源', 'No audio')}</span>`
+    }</li>`;
+  };
+
+  onPage('[data-page="music"]', (page, signal) => {
+    // 推荐听听跟着「多听 / 不再听」走（D-94 补）：多听的排最前（不在这 24 首里的照第一张卡片现做），不再听的拿掉
+    const shelf = document.getElementById('mu-picks')!;
+    const base = [...shelf.children] as HTMLElement[];
+    const idOf = (el: HTMLElement) => { try { return JSON.parse(el.querySelector<HTMLElement>('[data-track]')!.dataset.track!).id as string; } catch { return ''; } };
+    const card = (tr: P.Track) => {
+      const el = base[0].cloneNode(true) as HTMLElement;
+      const b = el.querySelector<HTMLElement>('[data-track]')!;
+      b.dataset.track = JSON.stringify(tr);
+      b.setAttribute('aria-label', t(`播放「${tr.t}」`, `Play “${tr.t}”`));
+      paintCover(b.querySelector<HTMLElement>('.tcv')!, tr.t, tr.g, false);
+      const nm = el.querySelector<HTMLAnchorElement>('.nm')!;
+      nm.textContent = tr.t; nm.href = `/song/${tr.id}`;
+      el.querySelector('.ar')!.textContent = tr.a;
+      return el;
+    };
+    // 推荐听听走本机推荐引擎（个性化推荐第 5 步，同安卓 / iOS）：准入 + 口味 + 冷却 + 多听在前；推荐池没拉到就照下面的旧做法
+    const drawReco = () => {
+      const ids = recommend(poolIds(), 24);
+      if (!ids.length || !base.length) return false;
+      shelf.replaceChildren(...ids.map((id) => { const p = poolSong(id)!; return card({ id, t: p.title ?? id, a: p.artist, ...(p.tier ? { g: p.tier as P.Track['g'] } : {}), f: 'HOME_PICKS' }); }));
+      return true;
+    };
+    const drawPicks = async () => {
+      if (!base.length) return;
+      await loadPool();
+      if (signal.aborted || drawReco()) return;
+      // 我的多听在前，跟随的人的多听在后（D-96）；我不听的、跟随的人不听的（我没标多听）都拿掉
+      const isSkip = (id: string) => hasMark('skip', id) || (followedSkip(id) && !hasMark('more', id));
+      const skip = new Set(base.map(idOf).filter(isSkip));
+      const more = [...new Set([...marked('more'), ...follows().flatMap((f) => f.more)])].filter((id) => P.playable(id) && !isSkip(id));
+      const have = new Map(base.map((el) => [idOf(el), el]));
+      const extra = new Map((await P.tracksFromIds(more.filter((id) => !have.has(id)).slice(0, 24))).map((x) => [x.id, x]));
+      if (signal.aborted) return;
+      // 屏蔽的音乐人（D-161）整个不推荐
+      const blockedEl = (el: HTMLElement) => { try { return isBlocked(JSON.parse(el.querySelector<HTMLElement>('[data-track]')!.dataset.track!).a); } catch { return false; } };
+      const first = more.map((id) => have.get(id) ?? (extra.get(id) ? card(extra.get(id)!) : null)).filter((x): x is HTMLElement => !!x && !blockedEl(x));
+      const rest = base.filter((el) => !skip.has(idOf(el)) && !more.includes(idOf(el)) && !blockedEl(el));
+      shelf.replaceChildren(...[...first, ...rest].slice(0, 24));
+    };
+    drawPicks();
+    window.addEventListener('tovcore:store', drawPicks, { signal });
+    window.addEventListener('tovcore:follows', drawPicks, { signal });
+    // 电台卡、跟着 TA 听、大家在听（D-96 / D-130）：和首页共用 scripts/feedview.ts
+    mountRadioButton(page.querySelector<HTMLElement>('[data-mu-radio]')!, signal);
+    mountFollows(document.getElementById('mu-follow-sec')!, document.getElementById('mu-follow')!, signal);
+    mountFeed(document.getElementById('mu-feed')!, document.getElementById('mu-feed-more') as HTMLButtonElement, document.getElementById('mu-feed-reload'), signal);
+    page.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-follow]');
+      if (!b) return;
+      b.disabled = true;
+      await setFollow(b.dataset.follow!, !isFollowing(b.dataset.follow!));
+      b.disabled = false;
+    }, { signal });
+    const label = document.getElementById('mu-label')!;
+    const title = document.getElementById('mu-title')!;
+    const artist = document.getElementById('mu-artist')!;
+    const cover = document.getElementById('mu-open')!;
+    const btn = document.getElementById('mu-toggle')!;
+
+    const drawNow = () => {
+      const cur = P.current();
+      if (!cur) return;
+      label.innerHTML = P.isPlaying() ? h('正在播放', 'Now playing') : h('上次听到', 'Last played');
+      title.textContent = cur.t;
+      artist.textContent = cur.a + (P.queue().length > 1 ? ` · ${t(`队列 ${P.index() + 1} / ${P.queue().length}`, `Queue ${P.index() + 1} / ${P.queue().length}`)}` : '');
+      paintCover(cover, cur.t, cur.g, false); // 代码现画封面（D-91）
+      cover.classList.add('has');
+      btn.hidden = false;
+      btn.innerHTML = P.isPlaying() ? `${ICON_PAUSE} ${h('暂停', 'Pause')}` : `<i class="i-play" aria-hidden="true"></i> ${h('继续播放', 'Resume')}`;
+    };
+    drawNow();
+    window.addEventListener('tovcore:player', drawNow, { signal });
+    window.addEventListener('tovcore:lang', drawNow, { signal });
+    btn.addEventListener('click', () => P.toggle(), { signal });
+    // 全屏播放器的打开按钮在常驻播放条里，借它打开
+    cover.addEventListener('click', () => {
+      if (P.current()) document.querySelector<HTMLElement>('#player [data-pl-open]')?.click();
+    }, { signal });
+
+    const mine = document.getElementById('mu-mine')!;
+    const drawMine = () => {
+      const saved = marked('saved');
+      const rows = [
+        ...(saved.length ? [row(t('收藏', 'Saved'), t(`${saved.length} 首`, `${saved.length} songs`), saved, '/playlists')] : []),
+        ...playlists().map((p) => row(p.name, t(`${p.songs.length} 首`, `${p.songs.length} songs`), p.songs, `/playlists#${p.id}`)),
+      ];
+      mine.innerHTML = rows.join('') || `<li class="muted">${h('还没有歌单。在歌曲旁点「＋」就能选进歌单。', 'No playlists yet. Tap “＋” next to a song to add it.')}</li>`;
+    };
+    drawMine();
+    window.addEventListener('tovcore:store', drawMine, { signal });
+    window.addEventListener('tovcore:lang', drawMine, { signal });
+
+    const pub = document.getElementById('mu-public')!;
+    listPublic(undefined, 8)
+      .then((ls) => {
+        if (signal.aborted) return;
+        pub.innerHTML = ls.map((p) => row(p.name, esc(`${p.author ? p.author + ' · ' : ''}${t(`${p.songs.length} 首`, `${p.songs.length} songs`)}`), p.songs, `/p/${p.code}`)).join('')
+          || `<li class="muted">${h('还没有人公开歌单', 'No public playlists yet')}</li>`;
+      })
+      .catch(() => { pub.innerHTML = `<li class="muted">${h('暂时读不到，稍后再试', 'Couldn’t load right now')}</li>`; });
+
+    const recentUl = document.getElementById('mu-recent');
+    const drawRecentCs = (force = false) => {
+      if (!recentUl) return;
+      listCommunitySongs(force, 6).then((ls) => {
+        if (signal.aborted) return;
+        recentUl.querySelectorAll('[data-mu-cs]').forEach((el) => el.remove());
+        if (!ls.length) return;
+        const frag = document.createDocumentFragment();
+        for (const item of ls) {
+          const li = document.createElement('li');
+          li.setAttribute('data-mu-cs', '1');
+          li.innerHTML = `<span class="ev"><span class="small muted">${h('最新收录', 'New')}</span> <a href="/song/${encodeURIComponent(item.song_id)}">${esc(item.title)}</a> <span class="small muted">· ${esc(item.artist || t('外部收录', 'External'))}</span> <span class="cs-pill">${h('待评鉴', 'Unreviewed')}</span></span><button type="button" class="pbtn" data-mu-cs-play="${esc(item.song_id)}" aria-label="${esc(t('播放', 'Play'))}"><i class="i-play" aria-hidden="true"></i></button>`;
+          frag.appendChild(li);
+        }
+        recentUl.prepend(frag);
+      }).catch(() => {});
+    };
+    drawRecentCs(false);
+    window.addEventListener('tovcore:community-songs-changed', () => drawRecentCs(true), { signal });
+    recentUl?.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-mu-cs-play]');
+      if (!b) return;
+      void P.playIds([b.dataset.muCsPlay!], { shuffle: false, openYtSheet: true });
+    }, { signal });
+  });
+</script>
+
+<style>
+  .mu-radio { position: relative; margin: 8px 0 20px; }
+  .mu-radio-card { --rw-x: 52px; position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; gap: 4px; padding: 20px 96px 20px 20px; border-radius: 22px; color: #fff; text-decoration: none;
+    background: linear-gradient(135deg, #5b3fd0, #8e5be8 60%, #b57ae6); }
+  .mu-radio-kick, .mu-radio-s { color: rgb(255 255 255 / 0.85); }
+  .mu-radio-t { font-size: 1.6rem; font-weight: 700; }
+  .mu-radio-play { position: absolute; right: 26px; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border-radius: 50%; border: 0; background: #fff; color: #5b3fd0; font-size: 1.3rem; cursor: pointer; }
+
+  h1 { margin-bottom: 12px; }
+  section { margin: 0 0 28px; }
+  .hd { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .hd h2 { margin: 0 0 4px; }
+  .sm { padding: 5px 12px; font-size: .85rem; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+  .now { display: flex; align-items: center; gap: 16px; padding: 16px; flex-wrap: wrap; }
+  .now .cover { --tcv-fs: .95rem; flex: none; width: 88px; height: 88px; border-radius: 12px; border: 0; cursor: pointer; background: var(--surface-soft) center / cover no-repeat; color: var(--text-secondary); font-size: 2rem; }
+  .now .cover.has .ph { visibility: hidden; }
+  .now .info { flex: 1; min-width: 160px; }
+  .now .info p { margin: 0; }
+  .now .t { font-size: 1.25rem; font-weight: 700; margin: 2px 0 !important; }
+  .now .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .shelf { display: grid; grid-auto-flow: column; grid-auto-columns: 132px; gap: 14px; overflow-x: auto; padding: 8px 2px 10px; scroll-snap-type: x mandatory; }
+  .st { display: flex; flex-direction: column; min-width: 0; scroll-snap-align: start; }
+  .art { position: relative; width: 132px; height: 132px; border-radius: 12px; border: 1px solid var(--border); cursor: pointer; background: var(--surface-soft) center / cover no-repeat; overflow: hidden; padding: 0; }
+  .art .tag { position: absolute; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 8px; font-size: 1.3rem; line-height: 1.2; }
+  .art :global(.fill) { position: absolute; inset: 0; }
+  .art .pl { position: absolute; right: 8px; bottom: 8px; width: 34px; height: 34px; border-radius: 999px; background: var(--link); color: #fff; display: flex; align-items: center; justify-content: center; font-size: .8rem; opacity: .92; }
+  .art:hover .pl { opacity: 1; transform: scale(1.06); }
+  .nm { margin-top: 6px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+  .ar { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lists { list-style: none; margin: 8px 0 0; padding: 0; overflow: hidden; }
+  .lists :global(li) { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+  .lists :global(li + li) { border-top: 1px solid var(--divider); }
+  .lists :global(.nm) { flex: 1; margin: 0; }
+  .lists :global(.pbtn) { flex: none; width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--link); font-size: .8rem; cursor: pointer; }
+  .lists :global(.fbtn) { flex: none; padding: 5px 12px; font-size: .85rem; }
+  .lists :global(.fbtn.on) { color: var(--text-secondary); }
+  .lists :global(.pbtn:hover) { background: var(--link); color: #fff; }
+  .lists :global(.ev) { flex: 1; min-width: 0; line-height: 1.5; }
+  .lists :global(.dot) { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: #2fb36b; margin-right: 6px; vertical-align: 1px; animation: mu-pulse 1.6s ease-in-out infinite; }
+  #mu-recent { margin-bottom: 8px; }
+  .more-row { text-align: center; margin: 10px 0 0; }
+  @keyframes mu-pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .lists :global(.dot) { animation: none; } }
+  :global(#mu-recent .cs-pill) { display: inline-block; font-size: .72rem; padding: 1px 6px; border-radius: 999px; background: var(--surface-soft); color: var(--text-secondary); border: 1px solid var(--border); margin-left: 4px; }
+</style>

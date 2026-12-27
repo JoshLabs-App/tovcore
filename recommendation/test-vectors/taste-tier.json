@@ -1,0 +1,65 @@
+{
+  "about": "口味三档 OBSERVE / FORMED / CONFIRMED（SPEC §5）。weight = 当前长期权重（已折算）；days = 这个特征最近的证据日汇总（同 user_feature_evidence_daily 一行），age = 离今天几天；pos/neg 是分数绝对值，*_n 是次数，*_strong 是强信号次数，sessions = 当天出现过这个方向证据的不同会话数。",
+  "cases": [
+    { "id": "V01", "t": "T07", "description": "权重够了，但证据只跨 2 天、2 场：还在观察",
+      "input": { "weight": 0.35, "current": "OBSERVE", "pinned": false,
+                 "days": [ {"age": 1, "pos": 1.1, "pos_n": 2, "pos_strong": 1, "pos_sessions": 1, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0},
+                           {"age": 3, "pos": 0.1, "pos_n": 1, "pos_strong": 0, "pos_sessions": 1, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0} ] },
+      "expected": { "tier": "OBSERVE", "direction": "more" } },
+
+    { "id": "V02", "t": "T08", "description": "跨 3 天、3 场、3 次、1 次强信号、权重 ≥0.35：已形成倾向",
+      "input": { "weight": 0.36, "current": "OBSERVE", "pinned": false,
+                 "days": [ {"age": 0, "pos": 1.0, "pos_n": 1, "pos_strong": 1, "pos_sessions": 1, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0},
+                           {"age": 2, "pos": 0.1, "pos_n": 1, "pos_strong": 0, "pos_sessions": 1, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0},
+                           {"age": 5, "pos": 0.1, "pos_n": 1, "pos_strong": 0, "pos_sessions": 1, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0} ] },
+      "expected": { "tier": "FORMED", "direction": "more" } },
+
+    { "id": "V03", "description": "只有听完（没有强信号）：不升档",
+      "input": { "weight": 0.4, "current": "OBSERVE", "pinned": false,
+                 "days": [ {"age": 0, "pos": 0.3, "pos_n": 3, "pos_strong": 0, "pos_sessions": 2, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0},
+                           {"age": 1, "pos": 0.3, "pos_n": 3, "pos_strong": 0, "pos_sessions": 2, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0},
+                           {"age": 2, "pos": 0.3, "pos_n": 3, "pos_strong": 0, "pos_sessions": 2, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0} ] },
+      "expected": { "tier": "OBSERVE", "direction": "more" } },
+
+    { "id": "V04", "t": "T09", "description": "已形成的倾向衰减到 0.19，14 天没有新证据：降回观察",
+      "input": { "weight": 0.19, "current": "FORMED", "pinned": false,
+                 "days": [ {"age": 15, "pos": 1.0, "pos_n": 1, "pos_strong": 1, "pos_sessions": 1, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0} ] },
+      "expected": { "tier": "OBSERVE", "direction": "more" } },
+
+    { "id": "V05", "description": "已形成，权重 0.19 但 10 天前还有证据：先不降（不来回跳）",
+      "input": { "weight": 0.19, "current": "FORMED", "pinned": false,
+                 "days": [ {"age": 10, "pos": 1.0, "pos_n": 1, "pos_strong": 1, "pos_sessions": 1, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0} ] },
+      "expected": { "tier": "FORMED", "direction": "more" } },
+
+    { "id": "V06", "description": "用户固定了：不管权重和证据都是已确认",
+      "input": { "weight": 0.0, "current": "FORMED", "pinned": true, "days": [] },
+      "expected": { "tier": "CONFIRMED", "direction": "more" } },
+
+    { "id": "V07", "description": "反向证据达 1.5 倍、跨 3 天 3 场：取消倾向重新观察",
+      "input": { "weight": 0.4, "current": "FORMED", "pinned": false,
+                 "days": [ {"age": 0, "pos": 1.0, "pos_n": 1, "pos_strong": 1, "pos_sessions": 1, "neg": 1.0, "neg_n": 2, "neg_strong": 0, "neg_sessions": 1},
+                           {"age": 1, "pos": 1.0, "pos_n": 1, "pos_strong": 1, "pos_sessions": 1, "neg": 1.0, "neg_n": 2, "neg_strong": 0, "neg_sessions": 1},
+                           {"age": 2, "pos": 0.0, "pos_n": 0, "pos_strong": 0, "pos_sessions": 0, "neg": 1.0, "neg_n": 2, "neg_strong": 0, "neg_sessions": 1} ] },
+      "expected": { "tier": "OBSERVE", "direction": "more" } },
+
+    { "id": "V08", "description": "负方向（少推荐）也能形成倾向",
+      "input": { "weight": -0.4, "current": "OBSERVE", "pinned": false,
+                 "days": [ {"age": 0, "pos": 0, "pos_n": 0, "pos_strong": 0, "pos_sessions": 0, "neg": 1.5, "neg_n": 1, "neg_strong": 1, "neg_sessions": 1},
+                           {"age": 3, "pos": 0, "pos_n": 0, "pos_strong": 0, "pos_sessions": 0, "neg": 0.5, "neg_n": 1, "neg_strong": 0, "neg_sessions": 1},
+                           {"age": 6, "pos": 0, "pos_n": 0, "pos_strong": 0, "pos_sessions": 0, "neg": 0.5, "neg_n": 1, "neg_strong": 0, "neg_sessions": 1} ] },
+      "expected": { "tier": "FORMED", "direction": "less" } },
+
+    { "id": "V09", "description": "证据很多但权重只有 0.2：观察",
+      "input": { "weight": 0.2, "current": "OBSERVE", "pinned": false,
+                 "days": [ {"age": 0, "pos": 2.0, "pos_n": 2, "pos_strong": 2, "pos_sessions": 2, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0},
+                           {"age": 1, "pos": 2.0, "pos_n": 2, "pos_strong": 2, "pos_sessions": 2, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0} ] },
+      "expected": { "tier": "OBSERVE", "direction": "more" } },
+
+    { "id": "V10", "description": "超过 28 天窗口的证据不算",
+      "input": { "weight": 0.5, "current": "OBSERVE", "pinned": false,
+                 "days": [ {"age": 1, "pos": 1.0, "pos_n": 1, "pos_strong": 1, "pos_sessions": 1, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0},
+                           {"age": 2, "pos": 1.0, "pos_n": 1, "pos_strong": 1, "pos_sessions": 1, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0},
+                           {"age": 30, "pos": 1.0, "pos_n": 1, "pos_strong": 1, "pos_sessions": 1, "neg": 0, "neg_n": 0, "neg_strong": 0, "neg_sessions": 0} ] },
+      "expected": { "tier": "OBSERVE", "direction": "more" } }
+  ]
+}

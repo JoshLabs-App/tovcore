@@ -1,0 +1,8 @@
+---
+// 全部中文歌 /songs/、/songs/<页>/（英文歌在 /songs/en/，D-120）。D-132：打开时才生成，见 components/AllSongs.astro
+import AllSongs from '../../components/AllSongs.astro';
+import { allSongsPaths } from '../../lib/ssr/list-view';
+export const getStaticPaths = () => allSongsPaths('zh');
+const { view } = Astro.props;
+---
+<AllSongs view={view} />

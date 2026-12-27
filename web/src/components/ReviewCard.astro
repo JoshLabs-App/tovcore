@@ -1,0 +1,22 @@
+---
+// 首页歌评卡（同安卓 Home.kt ReviewCard）：封面（左上神学分）+ 歌名 + 一句话评语；data-sl 按界面语言过滤，data-ar 给屏蔽音乐人（D-161）用
+import Cover from './Cover.astro';
+import T from './T.astro';
+import { langGroup, type Song } from '../lib/songs';
+interface Props { s: Song }
+const { s } = Astro.props;
+const ev = s.evaluation!;
+---
+<a class="rc" href={`/song/${s.id}`} data-sl={langGroup(s)} data-ar={s.artist}>
+  <Cover title={s.title} score={ev.theology} class="rc-cover" />
+  <span class="rc-t">{s.title}</span>
+  <span class="rc-s small muted"><T zh={ev.summary || s.artist} en={ev.en?.summary || s.artist} /></span>
+</a>
+
+<style>
+  .rc { display: flex; flex-direction: column; width: 168px; color: inherit; text-decoration: none; scroll-snap-align: start; }
+  .rc:hover { text-decoration: none; }
+  .rc :global(.rc-cover) { width: 168px; height: 168px; border-radius: 14px; }
+  .rc-t { margin-top: 8px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rc-s { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; line-height: 1.4; }
+</style>

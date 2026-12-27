@@ -1,0 +1,59 @@
+---
+// 标记歌曲用途（个性化推荐第 9 步，D-262 / D-271）：节期专用的歌节期外不进我的推荐 / 电台；「平时也能听」盖过歌名默认。只对自己生效。
+// 全站一个弹窗（脚本建在 <html> 下、<body> 外，站内换页不被换掉，同播放器的视频框）；任何地方放 [data-season-tag="歌曲编号"] 的按钮，点了就打开。只对推荐池里的歌有用。
+---
+<script>
+  import { t } from '../scripts/i18n';
+  import { loadPool, poolSong, seasonTag, seasonSeed, setSeasonTag } from '../scripts/reco';
+  import { SEASONS, SEASON_NAME, TAG_NONE, type Season } from '../lib/reco';
+  import { toast } from '../scripts/store';
+
+  const dlg = document.createElement('dialog');
+  dlg.className = 'stag card';
+  dlg.innerHTML = `<form method="dialog"><h3></h3><p class="small muted stag-seed"></p><div class="stag-list" role="radiogroup"></div>
+    <div class="stag-act"><button type="button" class="btn btn--ghost sm" data-stag-clear></button><button class="btn sm" value="close"></button></div></form>`;
+  document.documentElement.appendChild(dlg);
+  const name = (s: Season) => t(...SEASON_NAME[s]);
+  let id = '';
+  function paint() {
+    dlg.querySelector('h3')!.textContent = t('标记歌曲用途', 'Mark song use');
+    dlg.setAttribute('aria-label', t('标记歌曲用途', 'Mark song use'));
+    dlg.querySelector('[data-stag-clear]')!.textContent = t('清除我的标记', 'Clear my mark');
+    dlg.querySelector('[value=close]')!.textContent = t('完成', 'Done');
+    const cur = seasonTag(id), seed = seasonSeed(id);
+    dlg.querySelector('.stag-seed')!.textContent = seed ? t(`没标时按歌名：${name(seed)}专用`, `Default from title: ${name(seed)} only`) : t('没标时：平时也能听', 'Default: fine any time');
+    const opts: [string, string][] = [[TAG_NONE, t('平时也能听', 'Fine any time')], ...SEASONS.map((s): [string, string] => [s, t(`${name(s)}专用`, `${name(s)} only`)])];
+    dlg.querySelector('.stag-list')!.innerHTML = opts.map(([v, label]) =>
+      `<button type="button" class="stag-o" role="radio" aria-checked="${cur === v}" data-stag="${v}">${label.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</button>`).join('');
+    dlg.querySelector<HTMLElement>('[data-stag-clear]')!.hidden = cur === null;
+  }
+  document.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-season-tag]');
+    if (!b) return;
+    e.preventDefault();
+    id = b.dataset.seasonTag || '';
+    await loadPool();
+    if (!poolSong(id)) return toast(t('这首不在推荐里，不用标', 'This song isn’t in recommendations'));
+    paint();
+    dlg.showModal();
+  });
+  dlg.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-stag],[data-stag-clear]');
+    if (!b) { if (e.target === dlg) dlg.close(); return; } // 点遮罩关
+    const v = b.hasAttribute('data-stag-clear') ? null : b.dataset.stag!;
+    try { await setSeasonTag(id, v); } catch (err) { return toast(String((err as Error).message)); }
+    paint();
+    const s = v && v !== TAG_NONE ? (v as Season) : null;
+    toast(v === null ? t('已清除，按默认判断', 'Cleared — back to default') : s ? t(`已标为${name(s)}专用：节期外不再推荐`, `Marked ${name(s)} only — not recommended off-season`) : t('已标为平时也能听', 'Marked as fine any time'));
+  });
+</script>
+
+<style is:global>
+  .stag { max-width: 340px; width: calc(100% - 32px); padding: 20px; border: none; }
+  .stag::backdrop { background: rgb(0 0 0 / 0.35); }
+  .stag h3 { margin: 0 0 4px; }
+  .stag-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+  .stag-o { border: 1px solid var(--border, #ddd); background: none; color: inherit; border-radius: 999px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  .stag-o[aria-checked='true'] { border-color: #5b3fd0; background: rgb(91 63 208 / 0.12); color: #5b3fd0; font-weight: 600; }
+  .stag-act { display: flex; justify-content: space-between; gap: 8px; }
+</style>

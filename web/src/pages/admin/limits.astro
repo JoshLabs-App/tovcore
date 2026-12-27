@@ -1,0 +1,66 @@
+---
+// 管理员：放宽申请（D-309，同安卓 LimitRequestsScreen / LimitRequestScreen）：用户信息 + 最近 20 条修改，放宽 / 拒绝 / 封号
+import Base from '../../layouts/Base.astro';
+import T from '../../components/T.astro';
+---
+<Base title="放宽申请" titleEn="Limit requests" description="唱到管理员：放宽申请。" noindex>
+  <div data-page="admin-limits" class="wrap narrow">
+    <p class="small muted kicker"><a href="/me"><T zh="我的" en="Me" /></a></p>
+    <h1><T zh="放宽申请" en="Requests to lift limits" /></h1>
+    <div id="ad-box"><p class="muted"><T zh="正在读取…" en="Loading…" /></p></div>
+  </div>
+</Base>
+
+<script>
+  import { onPage } from '../../scripts/page';
+  import { t, h } from '../../scripts/i18n';
+  import { esc } from '../../scripts/lyrics';
+  import { songIndex, toast } from '../../scripts/store';
+  import { adminGate, adminRpc, when } from '../../scripts/adminpage';
+  import { revLine } from '../../scripts/revline';
+
+  onPage('[data-page="admin-limits"]', (_page, signal) => {
+    const box = document.getElementById('ad-box')!;
+    let rows: any[] = [];
+    let idx: Awaited<ReturnType<typeof songIndex>> | null = null;
+    const title = (id: string) => idx?.get(id)?.[1];
+    const draw = () => {
+      box.innerHTML = rows.length ? rows.map((r, i) => `<details class="ad-req"><summary><b>${esc(r.display_name || r.email || '')}</b><br><span class="small muted">${h(`注册 ${when(r.registered_at)} · 改过 ${r.total_revisions} 条 · 申请于 ${when(r.requested_at)}`, `Joined ${when(r.registered_at)} · ${r.total_revisions} edits · asked ${when(r.requested_at)}`)}</span>${r.message ? `<br>“${esc(r.message)}”` : ''}</summary>
+        <p class="small">${h('邮箱', 'Email')}：${esc(r.email || '—')} · ${h('被作废的', 'Voided')}：${r.voided_revisions ?? 0}</p>
+        <h3 class="small">${h(`最近改的（${(r.recent ?? []).length}）`, `Recent edits (${(r.recent ?? []).length})`)}</h3>
+        <ul class="ad-rec">${(r.recent ?? []).map((x: any) => `<li>${revLine(x, title)}<br><span class="small muted">${when(x.created_at)}</span></li>`).join('')}</ul>
+        <p class="ad-acts"><button type="button" class="btn btn--primary sm" data-i="${i}" data-act="grant">${h('放宽：以后不限次数', 'Approve: no more limits')}</button><button type="button" class="btn btn--ghost sm" data-i="${i}" data-act="deny">${h('拒绝', 'Decline')}</button><button type="button" class="btn btn--ghost sm danger" data-i="${i}" data-act="ban">${h('封号', 'Ban')}</button></p></details>`).join('')
+        : `<p class="muted">${h('没有待处理的申请', 'No pending requests')}</p>`;
+    };
+    const load = async () => {
+      try { [rows, idx] = await Promise.all([adminRpc<any[]>('tovcore_limit_requests_pending').then((x) => x ?? []), songIndex()]); draw(); }
+      catch (x) { box.innerHTML = `<p class="muted">${esc((x as Error)?.message ?? String(x))}</p>`; }
+    };
+    box.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]'), r = b && rows[Number(b.dataset.i)];
+      if (!b || !r) return;
+      const act = b.dataset.act;
+      if (act === 'ban' && !confirm(t('封号后他做过的所有修改都会退回到他改之前那一版，确定？', 'All of their edits will be rolled back. Ban?'))) return;
+      b.disabled = true;
+      try {
+        if (act === 'grant') { await adminRpc('tovcore_limit_grant', { p_request: r.id }); toast(t('已放宽', 'Approved')); }
+        else if (act === 'deny') { await adminRpc('tovcore_limit_deny', { p_request: r.id }); toast(t('已拒绝', 'Declined')); }
+        else { await adminRpc('tovcore_user_ban', { p_user: r.user_id, p_reason: 'limit request' }); toast(t('已封号', 'Banned')); }
+      } catch (x) { toast((x as Error)?.message ?? String(x)); }
+      await load();
+    }, { signal });
+    window.addEventListener('tovcore:lang', draw, { signal });
+    adminGate(box, signal, load);
+  });
+</script>
+
+<style>
+  .kicker { margin: 0; }
+  #ad-box :global(.ad-req) { padding: 12px 0; border-bottom: 1px solid var(--divider); }
+  #ad-box :global(.ad-req summary) { cursor: pointer; }
+  #ad-box :global(.ad-rec) { list-style: none; padding: 0; margin: 0; }
+  #ad-box :global(.ad-rec li) { padding: 6px 0; }
+  #ad-box :global(.ad-acts) { display: flex; flex-wrap: wrap; gap: 8px; }
+  #ad-box :global(.danger) { color: var(--admin); }
+  #ad-box :global(.ad-void) { text-decoration: line-through; }
+</style>

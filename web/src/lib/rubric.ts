@@ -1,0 +1,28 @@
+// 神学性标准 v2.0 的检查点短名（D-98；丰富度 R1–R10 每条 +0.3），全文 docs/THEOLOGY-RUBRIC.md / .en.md，网站 /standard。
+// 歌曲页列出命中的检查点时用；改标准时和那两份文档一起改。
+export const CHECK_LABEL: Record<string, [zh: string, en: string]> = {
+  B1: ['简化得不够严谨', 'Oversimplified, not wrong'],
+  B2: ['措辞可能被误解', 'Wording open to misreading'],
+  B3: ['明显模糊、易被误解', 'Clearly vague, easily misread'],
+  B4: ['与圣经明显不合', 'Clearly unbiblical'],
+  B5: ['与信经冲突', 'Conflicts with the creeds'],
+  F1: ['整段只讲人、没回到神', 'A section about us that never returns to God'],
+  F2: ['盼望落在人自己', 'Hope rests on ourselves'],
+  F3: ['放进世俗歌也成立', 'Would work as a secular song'],
+  F4: ['整首围绕我的需要', 'Built around my needs'],
+  C1: ['「你」没明写是神', '“You” never named as God'],
+  C2: ['意象缺上下文', 'Imagery lacks context'],
+  C3: ['关键句模糊', 'Key line unclear'],
+  C4: ['一半以上像世俗歌', 'Mostly reads as secular'],
+  C5: ['整首没明写对象是神', 'Never says who “you” is'],
+  R1: ['两种以上具体属性', 'Two or more of God’s attributes'],
+  R2: ['四种以上具体属性', 'Four or more of God’s attributes'],
+  R3: ['讲到神一件具体作为', 'One specific act of God'],
+  R4: ['两件以上不同作为', 'Two or more acts of God'],
+  R5: ['有福音的线索', 'Traces the gospel'],
+  R6: ['转述一段经文', 'Echoes a passage'],
+  R7: ['转述两段以上经文', 'Echoes two or more passages'],
+  R8: ['信仰里的张力或深度', 'Holds tension or depth of faith'],
+  R9: ['明写基督或圣灵', 'Names Christ or the Spirit'],
+  R10: ['明写三一中两位以上', 'Names two or more persons of the Trinity'],
+};

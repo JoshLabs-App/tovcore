@@ -1,0 +1,111 @@
+---
+// D-86：原创诗歌列表。数据在库里（浏览器调 tovcore_originals_list），上传后马上出现，不用重新构建网站。
+import Base from '../../layouts/Base.astro';
+import T from '../../components/T.astro';
+---
+<Base title="原创诗歌" titleEn="Original Songs" description="词曲作者亲自上传的原创敬拜诗歌：歌词、录音、歌谱，授权教会敬拜免费使用。">
+  <div data-page="originals" class="wrap">
+    <h1><T zh="原创诗歌" en="Original Songs" /></h1>
+    <p class="muted intro"><T zh="词曲作者亲自上传的歌：歌词、录音、歌谱都在这里，" en="Songs uploaded by their own writers — lyrics, recordings and sheet music, " /><a href="/originals/license"><T zh="教会敬拜免费使用" en="free for church worship" /></a><T zh="。" en="." /></p>
+    <div class="acts">
+      <a class="btn btn--primary" href="/originals/upload">＋ <T zh="上传我的原创" en="Upload my song" /></a>
+      <a class="btn" href="/originals/license"><T zh="授权条款" en="License terms" /></a>
+    </div>
+
+    <section id="mine" hidden>
+      <h2><T zh="我上传的" en="My uploads" /></h2>
+      <div class="card list"><ul id="mine-list"></ul></div>
+    </section>
+
+    <h2><T zh="最新上传" en="Latest" /></h2>
+    <div class="card list" data-tracks>
+      <ul id="list"><li class="muted"><T zh="正在读取…" en="Loading…" /></li></ul>
+    </div>
+    <button type="button" class="btn" id="more" hidden><T zh="更多" en="More" /></button>
+  </div>
+</Base>
+
+<script>
+  import { t, h } from '../../scripts/i18n';
+  import { onPage } from '../../scripts/page';
+  import { onAuthChange } from '../../scripts/auth';
+  import { listOriginals, myOriginals, originalTrack, REPORT_FOLD, type OriginalRow } from '../../scripts/originals';
+  import { esc } from '../../scripts/lyrics';
+
+  onPage('[data-page="originals"]', (_el, signal) => {
+    const $ = (id: string) => document.getElementById(id)!;
+    const list = $('list');
+    let last = '';
+    let first = true;
+
+    const row = (o: OriginalRow) => {
+      const tr = originalTrack(o);
+      const tags = [o.audio_path ? h('录音', 'Audio') : '', o.scores ? h('歌谱', 'Sheet music') : ''].filter(Boolean).map((x) => `<span class="tag">${x}</span>`).join('');
+      return `<li>
+        ${tr ? `<button type="button" class="ib" data-play data-track='${esc(JSON.stringify(tr))}' aria-label="${esc(t('播放', 'Play'))}"><i class="i-play" aria-hidden="true"></i></button>` : '<span class="ib off" aria-hidden="true">♪</span>'}
+        <div class="m"><a class="t title-font" href="/o/${o.code}">${esc(o.title)}</a>
+        <span class="small muted">${esc(o.credits)}</span> ${tags}</div></li>`;
+    };
+
+    async function load() {
+      try {
+        const rows = await listOriginals(last || undefined);
+        const shown = rows.filter((o) => o.reports < REPORT_FOLD); // 举报够 5 次的不进列表（详情页仍可打开）
+        if (first) list.innerHTML = '';
+        first = false;
+        list.insertAdjacentHTML('beforeend', shown.map(row).join(''));
+        if (!list.children.length) list.innerHTML = `<li class="muted">${h('还没有人上传。你写过敬拜诗歌吗？欢迎做第一个。', 'Nothing yet. Written a worship song? Be the first.')}</li>`;
+        last = rows.at(-1)?.created_at ?? last;
+        $('more').hidden = rows.length < 50;
+      } catch {
+        list.innerHTML = `<li class="muted">${h('读取失败，请检查网络后刷新。', 'Could not load. Check your connection and refresh.')}</li>`;
+      }
+    }
+    load();
+    $('more').addEventListener('click', load, { signal });
+
+    const mineSection = $('mine'), mineList = $('mine-list');
+    const reviewing = location.hash === '#mine';
+    let mineGeneration = 0;
+    function mineMessage(message: string) {
+      mineList.innerHTML = `<li class="muted">${message}</li>`;
+      mineSection.hidden = false;
+    }
+    onAuthChange(async (u) => {
+      const generation = ++mineGeneration;
+      mineList.replaceChildren();
+      mineSection.hidden = true;
+      if (reviewing) mineMessage(u ? h('正在读取…', 'Loading…') : h('请登录上传时使用的账号。', 'Sign in with the account you used to upload.'));
+      if (!u) return;
+      const mine = await myOriginals(u.id).catch(() => null);
+      if (signal.aborted || generation !== mineGeneration) return;
+      if (!mine?.length) {
+        if (reviewing) mineMessage(mine ? h('这个账号还没有上传的作品。', 'This account has no uploads.')
+          : h('未能读取你的作品。请联网刷新，核对后再发布。', 'Could not verify your uploads. Reconnect and refresh before publishing again.'));
+        return;
+      }
+      mineList.innerHTML = mine.map((o) => `<li><div class="m"><a class="t title-font" href="/o/${o.code}">${esc(o.title)}</a>
+        ${o.status === 'hidden' ? `<span class="tag warn">${h('已被撤下', 'Taken down')}</span>` : ''}</div>
+        <a class="btn sm" href="/originals/upload?c=${o.code}">${h('编辑', 'Edit')}</a></li>`).join('');
+      mineSection.hidden = false;
+    }, signal);
+  });
+</script>
+
+<style>
+  h1 { margin-bottom: 4px; }
+  .intro { margin: 0 0 12px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  h2 { font-size: 1.1rem; margin: 18px 0 8px; }
+  .list { padding: 4px 16px; }
+  .list :global(li) { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--divider); }
+  .list :global(li:first-child) { border-top: 0; }
+  .list :global(.m) { flex: 1; min-width: 0; }
+  .list :global(.t) { font-weight: 700; color: var(--text-primary); margin-right: 8px; }
+  .list :global(.ib) { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface, transparent); color: var(--text-primary); cursor: pointer; }
+  .list :global(.ib.off) { display: grid; place-items: center; color: var(--text-tertiary); cursor: default; }
+  .list :global(.tag) { font-size: .75rem; padding: 1px 7px; border-radius: 999px; background: var(--divider); color: var(--text-secondary); margin-left: 4px; }
+  .list :global(.tag.warn) { background: #fde8e8; color: #9b1c1c; }
+  .list :global(.btn.sm) { padding: 4px 12px; font-size: .875rem; }
+  #more { margin-top: 12px; }
+</style>

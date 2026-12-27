@@ -1,0 +1,80 @@
+---
+// 经文诗歌专栏（D-214）：歌词基本照圣经原文唱的歌（和合本逐字比对，覆盖 ≥ 一半），按书卷 → 章排。
+// 数据：web/scripts/scripture-songs.mjs → data/scripture-songs.json → Song.bibleText。
+import Base from '../layouts/Base.astro';
+import SongList from '../components/SongList.astro';
+import T from '../components/T.astro';
+import { songs } from '../lib/songs';
+import { BOOKS } from '../lib/bible';
+import { bookEn } from '../lib/i18n';
+
+const list = songs.filter((s) => s.bibleText);
+const chap = (ref: string) => Number(ref.split(' ')[1]) || 0;
+const groups = BOOKS.map(([code, name]) => ({
+  code, name,
+  songs: list.filter((s) => s.bibleText!.refs[0]?.split(' ')[0] === name)
+    .sort((a, b) => chap(a.bibleText!.refs[0]) - chap(b.bibleText!.refs[0]) || a.title.localeCompare(b.title, 'zh')),
+})).filter((g) => g.songs.length);
+// 上面先放评过分、分最高的 20 首
+const best = list.filter((s) => s.evaluation).sort((a, b) => b.evaluation!.theology - a.evaluation!.theology).slice(0, 20);
+const SHOW = 60; // 每卷先显示的首数，其余就地展开
+---
+<Base title="经文诗歌" titleEn="Scripture songs" description={`歌词基本照圣经原文唱的 ${list.length} 首诗歌，按书卷和章排列：诗篇、主祷文、爱是恒久忍耐……唱歌就是读经。`}>
+  <div class="wrap">
+    <p class="crumb small"><a href="/"><T zh="首页" en="Home" /></a> / <a href="/browse"><T zh="分类" en="Browse" /></a> / <T zh="经文诗歌" en="Scripture songs" /></p>
+    <h1><T zh="经文诗歌" en="Scripture songs" /></h1>
+    <p class="muted"><T zh={`歌词基本照圣经原文（和合本）唱的 ${list.length} 首，唱歌就是读经。按书卷和章排列；每首旁边是主要出处。`} en={`${list.length} songs whose lyrics are sung almost word for word from the Chinese Union Version — singing is reading Scripture. By book and chapter, with the main passage beside each song.`} /></p>
+    <nav class="idx card" aria-label="书卷目录">
+      <h2 class="small muted"><T zh="书卷" en="Books" /></h2>
+      <ol>
+        {groups.map((g) => <li><a href={`#b-${g.code}`}><T zh={g.name} en={bookEn(g.code)} /> <span class="muted">{g.songs.length}</span></a></li>)}
+      </ol>
+    </nav>
+
+    {best.length > 0 && (
+      <section class="best">
+        <h2><T zh="神学评分最高" en="Highest theology rating" /></h2>
+        <SongList songs={best} />
+      </section>
+    )}
+
+    {groups.map((g) => (
+      <section class="card book" id={`b-${g.code}`}>
+        <h2><T zh={g.name} en={bookEn(g.code)} /> <span class="small muted"><T zh={`${g.songs.length} 首`} en={`${g.songs.length} songs`} /></span></h2>
+        <ul class="songs">
+          {g.songs.slice(0, SHOW).map((s) => <li><a href={`/song/${s.id}`}>{s.title}</a> <span class="muted small">{s.artist} · {s.bibleText!.refs.join('、')}</span></li>)}
+        </ul>
+        {g.songs.length > SHOW && (
+          <details class="more">
+            <summary><T zh={`展开其余 ${g.songs.length - SHOW} 首`} en={`Show ${g.songs.length - SHOW} more`} /></summary>
+            <ul class="songs">
+              {g.songs.slice(SHOW).map((s) => <li><a href={`/song/${s.id}`}>{s.title}</a> <span class="muted small">{s.artist} · {s.bibleText!.refs.join('、')}</span></li>)}
+            </ul>
+          </details>
+        )}
+      </section>
+    ))}
+    <p class="small muted note"><T zh="怎么认的：把歌词和和合本逐字比对，连续 6 个字以上和经文一样的算「出自经文」，这部分占歌词一半以上的歌收进来。只认中文歌词，个别改写较多的经文歌可能没收到。" en="How we find them: lyrics are compared character by character with the Chinese Union Version; runs of 6+ identical characters count as Scripture, and songs where that covers at least half the lyrics are listed. Chinese lyrics only; songs that paraphrase heavily may be missed." /></p>
+  </div>
+</Base>
+
+<style>
+  .crumb { margin: 0 0 12px; color: var(--text-secondary); }
+  h1 { margin-bottom: 4px; }
+  .idx { margin-top: 16px; }
+  .idx h2 { margin: 0 0 8px; font-weight: 600; }
+  .idx ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .idx a { display: inline-block; padding: 4px 10px; border-radius: 999px; background: var(--surface-soft); font-size: .875rem; white-space: nowrap; }
+  .idx a:hover { text-decoration: none; filter: brightness(.97); }
+  .idx a span { font-size: .75rem; }
+  .best { margin-top: 24px; }
+  .book { margin-top: 12px; border-left: 4px solid color-mix(in srgb, var(--brand-gold-400) 70%, transparent); scroll-margin-top: 80px; }
+  .book:target { box-shadow: 0 0 0 2px var(--brand-gold-400); }
+  .book h2 { margin: 0 0 8px; font-size: 1.125rem; }
+  .songs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 16px; font-size: .9375rem; line-height: 1.6; }
+  .songs a { color: var(--text-primary); }
+  .more { margin-top: 6px; }
+  .more summary { cursor: pointer; font-size: .875rem; color: var(--brand-gold-600); font-weight: 600; }
+  .more[open] summary { margin-bottom: 4px; }
+  .note { margin-top: 24px; }
+</style>

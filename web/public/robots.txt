@@ -1,0 +1,121 @@
+# 唱到 - 基督教诗歌（TovCore · Open Web）
+# llms.txt: https://tovcore.com/llms.txt
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+# 显式欢迎主流搜索引擎与 AI 爬虫收录、引用（仅屏蔽上述内部系统路径）
+User-agent: GPTBot
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+User-agent: Claude-Web
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+User-agent: anthropic-ai
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+User-agent: CCBot
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+User-agent: meta-externalagent
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+User-agent: cohere-ai
+Allow: /
+Disallow: /admin/
+Disallow: /lab/
+Disallow: /app/
+Disallow: /ssr-data/
+Disallow: /song/__shell__/
+Disallow: /v/__shell__/
+
+Sitemap: https://tovcore.com/sitemap.xml

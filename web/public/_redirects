@@ -1,0 +1,19 @@
+# 公开歌单短链接（D-54）：/p/<短码>；D-188 起打开就是歌词本 /sing/（原 /shared/ 页不再用）
+/p/*  /sing/  200
+# 小组同屏静音跟唱（免登录 8 位去歧义短码，物理隔离 /p/* Universal Links）
+/g/*  /group/  200
+# 投屏（D-208）：/show/<6 位数字码>
+/show/:code  /show/  200
+# 短地址（D-331）：大屏 /ppt/<码>，手机遥控 /r（/show、/remote 照旧能开）
+/ppt/:code  /show/  200
+/r  /remote/  200
+# 极短址：/tv 统一电视网页电台（强开 TV 模式）、/dl 手机下载页、/apk 安卓手机/平板安装包直链
+/tv  /radio?tv=1  302
+/dl  /install/  302
+/apk  https://dl.tovcore.com/downloads/android/tovcore-latest.apk  302
+# 个人页（D-60）：/u/<短码> 由 /user/ 页面读短码去库里取
+/u/*  /user/  200
+# 原创诗歌（D-86）：/o/<短码> 由 /original/ 页面读短码去库里取
+/o/*  /original/  200
+# 交流区帖子（D-381）：/t/<帖子 id> 由 /post/ 页面读 id 去库里取
+/t/*  /post/  200

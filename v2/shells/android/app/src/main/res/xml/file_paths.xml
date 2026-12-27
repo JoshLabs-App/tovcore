@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只放行 cacheDir/apk（App 内更新的安装包）与 cacheDir/share（小组同屏海报分享临时图） -->
+<paths>
+    <cache-path name="apk" path="apk/" />
+    <cache-path name="share" path="share/" />
+</paths>

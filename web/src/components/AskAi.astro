@@ -1,0 +1,28 @@
+---
+// 音乐人页、歌曲页标题旁「问 AI 介绍」✦ 图标（D-494）：服务端出 a.ask-ai[data-ask-ai]（hidden），这里按语言 / 时区填链接再显示，做法见 scripts/askai.ts
+---
+<script>
+  import { onPage } from '../scripts/page';
+  import { artistAiQuery, songAiQuery, askAiUrl } from '../scripts/askai';
+  import { t } from '../scripts/i18n';
+
+  onPage<HTMLAnchorElement>('a.ask-ai[data-ask-ai]', (a, signal) => {
+    const k = a.dataset.askAi, name = a.dataset.name || '';
+    const paint = () => {
+      a.href = askAiUrl(k === 'song' ? songAiQuery(name, a.dataset.artist || '') : artistAiQuery(name, k === 'label'));
+      const l = k === 'song' ? t('问 AI 介绍这首歌', 'Ask AI about this song') : k === 'label' ? t('问 AI 介绍这个发行方', 'Ask AI about this label') : t('问 AI 介绍这个乐团', 'Ask AI about this artist');
+      a.title = l;
+      a.setAttribute('aria-label', l);
+      a.hidden = false;
+    };
+    paint();
+    window.addEventListener('tovcore:lang', paint, { signal });
+  });
+</script>
+
+<style is:global>
+  a.ask-ai { display: inline-flex; align-items: center; justify-content: center; width: 1.6em; height: 1.6em; margin-left: .35em; vertical-align: .15em;
+    font-size: .62em; border-radius: 50%; border: 1px solid var(--border); color: var(--brand-gold-600, var(--text-primary)); text-decoration: none; }
+  a.ask-ai[hidden] { display: none; }
+  a.ask-ai:hover { background: var(--surface-soft); }
+</style>

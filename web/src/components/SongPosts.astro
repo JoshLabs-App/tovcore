@@ -1,0 +1,55 @@
+---
+// 歌曲页「相关讨论」（D-381，同 iOS SongPostsSection / 安卓 SongPosts）：歌曲页版面在 lib/ssr/song-render.ts，
+// 这里不改它，打开歌曲页时把这一块插到异议区（#objs，没评鉴的歌没有）或歌词区（#ulyr）后面。只列真正的讨论帖，点进去看楼层；可以就这首歌发帖。
+---
+
+<script>
+  import { onPage } from '../scripts/page';
+  import { t, h } from '../scripts/i18n';
+  import { getUser } from '../scripts/auth';
+  import { esc } from '../scripts/lyrics';
+  import { toast } from '../scripts/store';
+  import { listPosts, createPost, postError, postUrl } from '../scripts/posts';
+
+  onPage('#objs, #ulyr', async (_el, signal) => {
+    const objs = (document.getElementById('objs') ?? document.getElementById('ulyr'))!;
+    const song = objs.dataset.song;
+    if (!song || document.getElementById('sp-box')) return;
+    const box = document.createElement('section');
+    box.id = 'sp-box'; box.className = 'sp';
+    box.innerHTML = `<div class="sp-hd"><h2>${h('相关讨论', 'Discussions')}</h2><button type="button" class="linkbtn" id="sp-new">${h('就这首歌发帖', 'Start a discussion')}</button></div>
+      <form id="sp-form" hidden><textarea id="sp-text" rows="3" maxlength="5000" required placeholder="${esc(t('你对这首歌的哪句歌词、神学表达或使用场景想讨论？', 'Which lyric, theological point or use of this song would you like to discuss?'))}"></textarea>
+      <input id="sp-scr" class="sp-scr" maxlength="60" placeholder="${esc(t('挂一段经文（选填），如 罗马书 8:28', 'Scripture (optional), e.g. Romans 8:28'))}" />
+      <p class="small muted">${h('正文里写 #词 就是标签。不能有网址、电话、微信 / QQ 等联系方式；请尊重不同宗派的看法，对事不对人。', 'Write #word to tag it. No links, phone numbers or contact handles. Respect other traditions — discuss ideas, not people.')}</p>
+      <p class="small sp-err" id="sp-err" hidden></p><p><button class="btn" type="submit">${h('发布', 'Post')}</button></p></form>
+      <ul class="lists" id="sp-list"></ul>`;
+    objs.after(box);
+    signal.addEventListener('abort', () => box.remove());
+    const list = box.querySelector('#sp-list')!, form = box.querySelector('#sp-form') as HTMLFormElement;
+    const text = box.querySelector('#sp-text') as HTMLTextAreaElement, err = box.querySelector('#sp-err') as HTMLElement;
+    const load = async () => {
+      const rows = await listPosts(10, song).catch(() => []);
+      list.innerHTML = rows.slice(0, 5).map((p) => `<li><a href="${postUrl(p.id)}" class="sp-a">${esc(p.body.slice(0, 120))}</a><br><span class="small muted">${p.mine ? h('我', 'Me') : esc(p.name)} · ${h(`${p.replies} 回复 · 阿们 ${p.amens}`, `${p.replies} replies · ${p.amens} amens`)}</span></li>`).join('')
+        || `<li class="small muted">${h('还没有人讨论这首歌。对哪句歌词、神学表达或使用场景有想法，可以发帖问问大家。', 'No discussions yet. Have a thought on a lyric, its theology or how to use it? Ask everyone.')}</li>`;
+    };
+    box.querySelector('#sp-new')!.addEventListener('click', () => {
+      if (!getUser()) { toast(t('先登录，才能发帖', 'Sign in to post')); document.getElementById('auth-btn')?.click(); return; }
+      form.hidden = !form.hidden; if (!form.hidden) text.focus();
+    }, { signal });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); err.hidden = true;
+      try { const id = await createPost(text.value.trim(), song, (box.querySelector('#sp-scr') as HTMLInputElement).value); location.href = postUrl(id); }
+      catch (x) { err.textContent = postError(x); err.hidden = false; }
+    }, { signal });
+    await load();
+  });
+</script>
+
+<style is:global>
+  .sp { margin: 28px 0; }
+  .sp-hd { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .sp textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); }
+  .sp-a { text-decoration: none; }
+  .sp .sp-scr { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; margin-top: 6px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); }
+  .sp-err { color: var(--danger, #c0392b); }
+</style>

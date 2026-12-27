@@ -1,0 +1,68 @@
+---
+// 用户条款（O-26 / D-47 / D-9）：用户发布的内容（歌词、异议、提交的诗歌）责任在发布者；版权投诉怎么发、我们怎么处理；屡犯封号。
+// 改条款时更新「生效日期」。DMCA 代理人在美国版权局登记好后，把登记的名字补进「版权投诉」一节。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+const MAIL = 'hello@tovcore.com';
+---
+<Base title="用户条款" titleEn="Terms of Use" description="唱到 - 基督教诗歌用户条款：用户发布内容的责任、版权投诉与下架流程。">
+  <div class="wrap narrow prose">
+    <h1><T zh="用户条款" en="Terms of Use" /></h1>
+    <p class="muted small"><T zh="生效日期：2026 年 10 月 8 日" en="Effective: October 8, 2026" /></p>
+
+    <h2><T zh="1. 这是什么网站" en="1. What this site is" /></h2>
+    <T block zh="唱到 - 基督教诗歌（TovCore，tovcore.com）给敬拜诗歌评级：神学性由唱到评鉴模型按公开的评分标准评出，其它几项由用户评。评级是参考意见，不是对任何作者、教会或宗派的判决，也不推荐唱或不唱哪首歌。" en="TovCore Christian Song Reviews (tovcore.com) rates worship songs. Theology ratings come from the TovCore review model following a public standard; the other ratings come from users. Ratings are opinions for reference — not a verdict on any author, church or denomination, and not a recommendation to sing or avoid any song." />
+    <T block zh="使用本站，即表示你同意下面的条款。" en="By using this site you agree to these terms." />
+
+    <h2><T zh="2. 账号" en="2. Your account" /></h2>
+    <T block zh="收藏、歌单不登录也能用（只存在你的浏览器里）。发布歌词、提出异议、投票、提交诗歌需要登录。你的账号名字会显示在你公开发布的内容旁边。请保管好你的登录方式，用你账号做的事由你负责。" en="Saving songs and playlists work without signing in (kept in your browser only). Posting lyrics, objecting, voting and submitting songs require signing in. Your account name is shown next to what you post publicly. Keep your sign-in secure; you are responsible for activity on your account." />
+
+    <h2><T zh="3. 你发布的内容" en="3. What you post" /></h2>
+    <T block zh="你在本站发布的歌词、翻译、改编、异议、提交的诗歌资料等（以下叫「你的内容」），责任在你自己。发布前请确认：" en="You are responsible for the lyrics, translations, adaptations, objections, song submissions and anything else you post (“your content”). Before posting, make sure that:" />
+    <ul>
+      <li><T zh="你有权发布这些内容：是你自己写的、已经进入公有领域的，或者你得到了版权方许可；" en="you have the right to post it — you wrote it, it is in the public domain, or the rights holder has permitted it;" /></li>
+      <li><T zh="翻译和改编受原作版权约束，原作有版权时，发布前需要原作版权方同意；" en="translations and adaptations are subject to the original work’s copyright; if the original is under copyright, you need the rights holder’s permission;" /></li>
+      <li><T zh="内容和这首歌有关，不是广告、垃圾信息、人身攻击或违法内容。" en="it relates to the song and is not advertising, spam, a personal attack or unlawful content." /></li>
+    </ul>
+    <T block zh="你保留你内容的权利，同时授权唱到免费在本站及本站的 App 里展示、保存、排版和转发链接，直到你删掉它或我们按本条款撤下它。你可以随时修改或删除自己发布的歌词。" en="You keep your rights in your content, and you grant TovCore a free licence to display, store, format and link to it on this site and its apps until you delete it or we remove it under these terms. You can edit or delete lyrics you posted at any time." />
+    <T block zh="本站不事先审核用户内容，发布后马上公开。大家可以对内容投「支持 / 不支持」，被多人举报的内容会折叠显示。" en="We don’t review user content before it goes live; it appears immediately. Others can vote “support / don’t support”, and content reported by several people is collapsed." />
+    <T block zh="本站对令人反感的内容和骚扰别人的用户零容忍：色情、暴力、仇恨、人身攻击、骚扰、垃圾广告一律不许发。看到这类内容，请点它旁边的「举报」；不想再看到某个人，可以在他的内容或主页上点「屏蔽」，之后就看不到他发的东西（对方不会知道）。我们会在收到举报后 24 小时内处理：撤下违规内容，并停用发布它的账号。" en="We have zero tolerance for objectionable content and abusive users: sexual, violent, hateful or abusive content, harassment, personal attacks and spam are not allowed. If you see such content, tap “Report” next to it; if you no longer want to see someone, tap “Block” on their content or profile and you won’t see what they post (they won’t be told). We act on reports within 24 hours by removing the content and suspending the account that posted it." />
+
+    <h2><T zh="4. 本站自己的内容" en="4. Our own content" /></h2>
+    <T block zh="评鉴文字、评分标准、网站设计归唱到所有。评鉴里引用的歌词只是很短的片段，用于评论。本站非商业，所有功能免费，不收费、不放广告；站内音乐仅供试听，版权归原作者和出版方；如有版权问题，请按下面第 5 条反馈，我们会下架。" en="Review text, the rating standard and site design belong to TovCore. Reviews quote only short lyric fragments for commentary. This site is non-commercial and free — no fees, no ads; music on this site is for preview only, and all rights belong to the original creators and publishers; if you have a copyright concern, contact us as described in section 5 and we will take it down." />
+
+    <h2 id="copyright"><T zh="5. 版权投诉与下架" en="5. Copyright complaints and takedowns" /></h2>
+    <T block>
+      <Fragment slot="zh">如果你是版权方（或代表版权方），认为本站某处内容侵犯了你的版权，请写信到 <a href={`mailto:${MAIL}`}>{MAIL}</a>，信里写明：</Fragment>
+      <Fragment slot="en">If you own a copyright (or act for the owner) and believe content on this site infringes it, email <a href={`mailto:${MAIL}`}>{MAIL}</a> with:</Fragment>
+    </T>
+    <ol>
+      <li><T zh="被侵权的作品（歌名、作者、出版方）；" en="the work you say is infringed (title, author, publisher);" /></li>
+      <li><T zh="侵权内容在本站的网址（歌曲页链接，并说明是哪一份歌词）；" en="where the content is on our site (the song page link, and which version of the lyrics);" /></li>
+      <li><T zh="你的姓名、联系方式，以及你和版权的关系；" en="your name, contact details and your relationship to the copyright;" /></li>
+      <li><T zh="一句声明：你真诚地相信这一使用没有得到版权方、其代理人或法律的许可，信中内容属实，你有权代表版权方。" en="a statement that you believe in good faith the use is not authorised by the owner, its agent or the law, that the information is accurate, and that you are authorised to act for the owner;" /></li>
+      <li><T zh="你的签名（打字签名即可）。" en="your signature (a typed name is fine)." /></li>
+    </ol>
+    <T block zh="收到完整的通知后，我们会在 24 小时内撤下相关内容，并通知发布它的用户。发布者认为是误撤的，可以回信说明理由（反通知）；版权方在 10 个工作日内没有提起诉讼的，我们可以恢复内容。版权方也可以要求某个作者 / 出版方的作品在本站只显示摘录或只放链接。" en="Once we receive a complete notice, we remove the content within 24 hours and tell the user who posted it. If the poster believes it was removed by mistake, they may reply with a counter-notice; if the rights holder does not file a lawsuit within 10 business days, we may restore it. A rights holder may also ask that its works appear on this site only as excerpts or links." />
+    <T block zh="上传原创诗歌（录音、歌谱、歌词）的，须是作者本人或版权方；冒名上传别人作品的，责任由上传者自负。我们收到投诉、核实后即撤下，并按第 6 条处理该账号。原创上传的授权见「原创诗歌授权」页。" en="If you upload an original song (recording, sheet music, lyrics), you must be its author or rights holder; anyone who uploads someone else’s work as their own bears full responsibility. Once we receive and verify a complaint we remove it and handle the account under section 6. The licence for original uploads is on the Original Songs Licence page." />
+
+    <h2><T zh="6. 屡次侵权和滥用" en="6. Repeat infringers and abuse" /></h2>
+    <T block zh="同一账号被确认侵权三次，或持续发布垃圾、攻击内容的，我们会停用该账号并删除它发布的内容。" en="Accounts found to infringe three times, or that keep posting spam or abuse, will be suspended and their content removed." />
+
+    <h2><T zh="7. 免责" en="7. Disclaimer" /></h2>
+    <T block zh="本站按现状提供，评级和用户内容仅供参考，我们不保证完整、准确或随时可用。对因使用本站造成的间接损失，我们在法律允许的范围内不承担责任。" en="The site is provided as is. Ratings and user content are for reference only; we don’t guarantee they are complete, accurate or always available. To the extent the law allows, we are not liable for indirect losses from using the site." />
+
+    <h2><T zh="8. 条款修改与联系" en="8. Changes and contact" /></h2>
+    <T block>
+      <Fragment slot="zh">条款修改后会更新本页的生效日期，重大修改会在网站上提示。有问题请写信到 <a href={`mailto:${MAIL}`}>{MAIL}</a>。</Fragment>
+      <Fragment slot="en">When these terms change we update the effective date above, and we flag major changes on the site. Questions: <a href={`mailto:${MAIL}`}>{MAIL}</a>.</Fragment>
+    </T>
+  </div>
+</Base>
+
+<style>
+  .narrow { max-width: 760px; }
+  .prose h2 { margin: 1.6em 0 .4em; font-size: 1.1rem; }
+  .prose ul, .prose ol { padding-left: 1.4em; line-height: 1.8; }
+  .prose :global(p) { line-height: 1.8; }
+</style>

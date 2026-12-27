@@ -1,0 +1,361 @@
+---
+import '../styles/tokens.css';
+import { TOVCORE_WEB_DARK_TOKENS } from '../styles/theme-palette';
+
+const darkThemeColor = TOVCORE_WEB_DARK_TOKENS['--surface'];
+---
+<!doctype html>
+<html lang="zh-Hans" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content={darkThemeColor} />
+    <link rel="icon" type="image/png" href="/favicon-64.png" />
+    <title>小组同屏跟唱 · 唱到 - 基督教诗歌</title>
+  </head>
+  <body>
+    <main id="gm-root" class="gm-shell" data-font="lg">
+      <!-- 1. 极简顶栏（<= 44px）：歌单名 · 第 X/N 首 + 状态胶囊 -->
+      <header class="gm-topbar">
+        <div id="gm-top-title" class="gm-top-title">正在连接小组同屏…</div>
+        <span id="gm-status-pill" class="gm-status-pill" data-tone="idle">连接中…</span>
+      </header>
+
+      <!-- 2. 中部自适应舞台：待机/结束歌单预览卡 + 播放态 16:9 画面与歌词 -->
+      <section id="gm-stage" class="gm-stage" data-mode="standby">
+        <div id="gm-sync-banner" class="gm-sync-banner" hidden>
+          <span>组长正在同屏带唱</span>
+          <button id="gm-btn-join-sync" type="button" class="gm-sync-join-btn">切回同步看歌词</button>
+        </div>
+
+        <div id="gm-video-wrap" class="gm-video-wrap" hidden>
+          <div class="gm-video-aspect">
+            <div id="gm-yt-slot"></div>
+          </div>
+          <div id="gm-video-shield" class="gm-video-shield" aria-label="跟随组长同步播放中"></div>
+        </div>
+
+        <div id="gm-track-meta" class="gm-track-meta" hidden>
+          <h1 id="gm-track-title" class="gm-track-title"></h1>
+          <p id="gm-track-artist" class="gm-track-artist"></p>
+        </div>
+
+        <div id="gm-lyrics-scroll" class="gm-lyrics-scroll" hidden>
+          <div id="gm-lyrics-list" class="gm-lyrics-list"></div>
+        </div>
+
+        <div id="gm-standby-card" class="gm-standby-card" hidden>
+          <div class="gm-standby-head">
+            <span class="gm-standby-kicker">唱到 · 小组歌单</span>
+            <h1 id="gm-standby-title" class="gm-standby-title">小组歌单</h1>
+            <p id="gm-standby-meta" class="gm-standby-meta" hidden></p>
+            <div class="gm-standby-actions">
+              <button id="gm-btn-practice-start" type="button" class="gm-act-btn gm-act-btn--primary">循环练唱</button>
+              <a id="gm-btn-slides" href="/show/" class="gm-act-btn">幻灯片投屏</a>
+            </div>
+            <div id="gm-standby-banner" class="gm-standby-banner">点上方「循环练唱」随时开唱；聚会时组长播放后自动手机同步看歌词</div>
+          </div>
+          <ol id="gm-standby-list" class="gm-standby-list"></ol>
+          <a class="gm-app-promo" href="/install">
+            <div class="gm-app-promo-copy">
+              <strong>下载唱到 App</strong>
+              <span>离线循环练唱、投电视、创建自己的敬拜歌单</span>
+            </div>
+            <span class="gm-app-promo-cta">去下载</span>
+          </a>
+        </div>
+
+        <div id="gm-empty-state" class="gm-empty-state" hidden>
+          <h2 id="gm-empty-title" class="gm-empty-title">正在加载小组歌单…</h2>
+          <p id="gm-empty-sub" class="gm-empty-sub">组长点播后，本机将默认静音同步显示画面与歌词。</p>
+        </div>
+
+        <div id="gm-unlock-overlay" class="gm-unlock-overlay" hidden>
+          <button id="gm-unlock-btn" type="button" class="gm-unlock-btn">
+            ▶ 轻触开始同步跟唱（默认静音）
+          </button>
+        </div>
+      </section>
+
+      <!-- 本地循环练唱控制条（练唱模式显示） -->
+      <div id="gm-practice-bar" class="gm-practice-bar" hidden>
+        <button id="gm-pr-prev" type="button" class="gm-pr-btn" aria-label="上一首">上一首</button>
+        <button id="gm-pr-toggle" type="button" class="gm-pr-btn gm-pr-btn--primary">暂停</button>
+        <button id="gm-pr-next" type="button" class="gm-pr-btn" aria-label="下一首">下一首</button>
+        <button id="gm-pr-repeat" type="button" class="gm-pr-btn">列表循环</button>
+        <button id="gm-pr-exit" type="button" class="gm-pr-btn">返回</button>
+      </div>
+
+      <!-- 3. 底栏固定 3 键（热区均 >= 44px） -->
+      <footer class="gm-bottom-bar" role="toolbar" aria-label="跟唱辅助操作">
+        <button id="gm-btn-queue" type="button" class="gm-bar-btn">歌单 (0首)</button>
+        <button id="gm-btn-font" type="button" class="gm-bar-btn">字号：大</button>
+        <button id="gm-btn-mute" type="button" class="gm-bar-btn gm-bar-btn--mute" data-unmuted="0">静音中</button>
+      </footer>
+
+      <!-- 歌单抽屉 -->
+      <div id="gm-drawer-backdrop" class="gm-drawer-backdrop" hidden>
+        <aside class="gm-drawer" role="dialog" aria-label="本次小组歌单">
+          <div class="gm-drawer-head">
+            <div>
+              <h2 class="gm-drawer-title">本次小组歌单</h2>
+              <p id="gm-drawer-note" class="gm-drawer-note">点任意歌曲循环练唱，或跟随组长同步看歌词</p>
+            </div>
+            <button id="gm-drawer-close" type="button" class="gm-drawer-close" aria-label="关闭">✕</button>
+          </div>
+          <div class="gm-drawer-tools">
+            <button id="gm-drawer-practice" type="button" class="gm-act-btn gm-act-btn--primary">循环练唱</button>
+            <a id="gm-drawer-slides" href="/show/" class="gm-act-btn">幻灯片投屏</a>
+          </div>
+          <ol id="gm-drawer-list" class="gm-drawer-list"></ol>
+          <a class="gm-app-promo" href="/install">
+            <div class="gm-app-promo-copy">
+              <strong>下载唱到 App</strong>
+              <span>支持离线练唱、大屏投电视与个人歌单同步</span>
+            </div>
+            <span class="gm-app-promo-cta">去下载</span>
+          </a>
+        </aside>
+      </div>
+
+      <div id="gm-toast" class="gm-toast" role="status" aria-live="polite" hidden></div>
+    </main>
+
+    <script>
+      import { bootGroupMemberPage } from '../scripts/group-member-page.ts';
+      bootGroupMemberPage();
+    </script>
+
+    <style is:global>
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+        background: var(--background); color: var(--text-primary);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .gm-shell {
+        display: flex; flex-direction: column; width: 100%; max-width: 560px;
+        height: 100dvh; margin: 0 auto; background: var(--background); position: relative;
+      }
+      .gm-topbar {
+        height: calc(44px + env(safe-area-inset-top, 0px)); min-height: calc(44px + env(safe-area-inset-top, 0px)); max-height: calc(44px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 12px 0; box-sizing: border-box;
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        background: var(--surface); border-bottom: 1px solid var(--divider);
+      }
+      .gm-top-title {
+        font-size: 13.5px; font-weight: 700; color: var(--text-primary);
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+      }
+      .gm-status-pill {
+        flex-shrink: 0; font-size: 11.5px; font-weight: 600; padding: 4px 9px;
+        border-radius: 999px; background: var(--surface-soft);
+        color: var(--text-secondary); border: 1px solid var(--border);
+      }
+      .gm-status-pill[data-tone="live"] {
+        background: var(--success-bg); color: var(--success); border-color: var(--success);
+      }
+      .gm-stage {
+        flex: 1; min-height: 0; display: flex; flex-direction: column;
+        position: relative; overflow: hidden;
+      }
+      .gm-stage[data-mode="video-only"] { justify-content: center; }
+      .gm-video-wrap {
+        position: relative; width: 100%; flex-shrink: 0;
+        background: var(--surface); border-bottom: 1px solid var(--divider);
+      }
+      .gm-video-aspect { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; }
+      .gm-video-aspect iframe, #gm-yt-slot {
+        position: absolute; inset: 0; width: 100%; height: 100%; border: 0;
+      }
+      .gm-video-shield {
+        position: absolute; inset: 0; z-index: 4; cursor: default; touch-action: none;
+      }
+      .gm-track-meta { padding: 10px 16px 6px; flex-shrink: 0; }
+      .gm-stage[data-mode="video-only"] .gm-track-meta { text-align: center; padding: 20px 20px 8px; }
+      .gm-track-title { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.3; color: var(--text-primary); }
+      .gm-stage[data-mode="video-only"] .gm-track-title { font-size: 21px; }
+      .gm-track-artist { margin: 3px 0 0; font-size: 13px; color: var(--text-secondary); }
+      .gm-lyrics-scroll {
+        flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px 40px; overscroll-behavior: contain;
+      }
+      .gm-lyrics-list { display: flex; flex-direction: column; gap: 14px; }
+      .gm-lyric-line {
+        margin: 0; color: var(--text-secondary); line-height: 1.5; font-weight: 500;
+        display: flex; flex-direction: column; gap: 3px;
+        transition: color 0.2s ease, transform 0.2s ease;
+      }
+      .gm-lyric-main { display: block; }
+      .gm-lyric-sub {
+        display: block; font-size: 0.86em; line-height: 1.45;
+        color: var(--text-tertiary); font-weight: 500;
+      }
+      .gm-shell[data-font="md"] .gm-lyric-line { font-size: 17px; }
+      .gm-shell[data-font="lg"] .gm-lyric-line { font-size: 21px; }
+      .gm-shell[data-font="xl"] .gm-lyric-line { font-size: 26px; }
+      .gm-lyric-line.is-active { color: var(--rating-filled); font-weight: 800; }
+      .gm-lyric-line.is-active .gm-lyric-sub { color: var(--text-primary); font-weight: 700; }
+      .gm-standby-card {
+        flex: 1; min-height: 0; display: flex; flex-direction: column;
+        margin: 14px 14px 12px; border-radius: 18px;
+        background: var(--surface); border: 1px solid var(--border); overflow: hidden;
+      }
+      .gm-standby-head {
+        padding: 18px 18px 14px; border-bottom: 1px solid var(--divider);
+        background: var(--surface-elevated);
+      }
+      .gm-standby-kicker {
+        display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em;
+        color: var(--rating-filled); margin-bottom: 6px;
+      }
+      .gm-standby-title { margin: 0; font-size: 20px; font-weight: 800; color: var(--text-primary); line-height: 1.3; }
+      .gm-standby-meta { margin: 5px 0 0; font-size: 13px; color: var(--text-secondary); line-height: 1.45; }
+      .gm-standby-banner {
+        margin-top: 12px; padding: 9px 12px; border-radius: 11px;
+        background: var(--tag-theology-bg); border: 1px solid var(--button-secondary-border);
+        color: var(--text-primary); font-size: 13px; font-weight: 600; line-height: 1.45;
+      }
+      .gm-standby-list {
+        flex: 1; min-height: 0; margin: 0; padding: 10px 12px 16px;
+        list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+      }
+      .gm-empty-state { margin: auto; padding: 28px 24px; text-align: center; }
+      .gm-empty-title { margin: 0 0 8px; font-size: 19px; color: var(--text-primary); }
+      .gm-empty-sub { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text-secondary); }
+      .gm-unlock-overlay {
+        position: absolute; inset: 0; z-index: 12; background: var(--phone-stage-scrim);
+        display: flex; align-items: center; justify-content: center; padding: 20px;
+      }
+      .gm-stage[data-mode="video-lyrics"] .gm-unlock-overlay {
+        bottom: auto; width: 100%; aspect-ratio: 16 / 9; padding: 12px;
+      }
+      .gm-stage[data-mode="audio-lyrics"] .gm-unlock-overlay {
+        bottom: auto; padding: 12px 16px; background: transparent; pointer-events: none;
+      }
+      .gm-stage[data-mode="audio-lyrics"] .gm-unlock-btn { pointer-events: auto; }
+      .gm-unlock-overlay[hidden], .gm-drawer-backdrop[hidden], .gm-toast[hidden],
+      .gm-video-wrap[hidden], .gm-track-meta[hidden], .gm-lyrics-scroll[hidden],
+      .gm-standby-card[hidden], .gm-standby-meta[hidden], .gm-empty-state[hidden],
+      .gm-sync-banner[hidden], .gm-practice-bar[hidden] {
+        display: none !important;
+      }
+      .gm-sync-banner {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 8px 12px; background: var(--success-bg); border-bottom: 1px solid var(--success);
+        color: var(--text-primary); font-size: 13px; font-weight: 700; flex-shrink: 0;
+      }
+      .gm-sync-join-btn {
+        min-height: 36px; padding: 0 12px; border-radius: 999px; border: 0;
+        background: var(--button-primary); color: var(--button-primary-text);
+        font-size: 12.5px; font-weight: 700; cursor: pointer;
+      }
+      .gm-standby-actions, .gm-drawer-tools {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px;
+      }
+      .gm-drawer-tools { padding: 10px 12px 4px; margin-top: 0; }
+      .gm-act-btn {
+        min-height: 44px; padding: 0 12px; border-radius: 12px;
+        border: 1px solid var(--border); background: var(--surface-soft);
+        color: var(--text-primary); font-size: 14px; font-weight: 700;
+        display: inline-flex; align-items: center; justify-content: center;
+        text-decoration: none; cursor: pointer;
+      }
+      .gm-act-btn--primary {
+        background: var(--button-primary); color: var(--button-primary-text); border-color: transparent;
+      }
+      .gm-app-promo {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 12px 14px; border-top: 1px solid var(--divider);
+        background: var(--surface-elevated); text-decoration: none; color: var(--text-primary);
+        flex-shrink: 0;
+      }
+      .gm-app-promo-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+      .gm-app-promo-copy strong { font-size: 13.5px; font-weight: 800; }
+      .gm-app-promo-copy span { font-size: 12px; color: var(--text-secondary); }
+      .gm-app-promo-cta {
+        flex-shrink: 0; min-height: 34px; padding: 0 12px; border-radius: 999px;
+        border: 1px solid var(--button-secondary-border); background: var(--tag-theology-bg);
+        color: var(--text-primary); font-size: 12.5px; font-weight: 700;
+        display: inline-flex; align-items: center;
+      }
+      .gm-practice-bar {
+        display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
+        padding: 8px 12px 2px; background: var(--surface); border-top: 1px solid var(--divider);
+        flex-shrink: 0;
+      }
+      .gm-pr-btn {
+        min-height: 42px; border-radius: 10px; border: 1px solid var(--border);
+        background: var(--surface-soft); color: var(--text-primary);
+        font-size: 12.5px; font-weight: 700; padding: 0 4px; cursor: pointer;
+      }
+      .gm-pr-btn--primary {
+        background: var(--button-primary); color: var(--button-primary-text); border-color: transparent;
+      }
+      .gm-unlock-btn {
+        min-height: 58px; padding: 14px 24px; border-radius: 999px;
+        border: 1px solid var(--button-secondary-border); background: var(--button-primary);
+        color: var(--button-primary-text); font-size: 16px; font-weight: 800;
+        cursor: pointer; box-shadow: var(--phone-shadow);
+      }
+      .gm-bottom-bar {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+        padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+        background: var(--surface); border-top: 1px solid var(--divider); flex-shrink: 0;
+      }
+      .gm-bar-btn {
+        min-height: 46px; border-radius: 12px; border: 1px solid var(--border);
+        background: var(--surface-soft); color: var(--text-primary);
+        font-size: 13.5px; font-weight: 700; padding: 0 8px; cursor: pointer;
+      }
+      .gm-bar-btn--mute[data-unmuted="1"] {
+        background: var(--tag-content-bg); color: var(--rating-filled); border-color: var(--rating-filled);
+      }
+      .gm-drawer-backdrop {
+        position: fixed; inset: 0; z-index: 30; background: var(--phone-stage-scrim);
+        display: flex; align-items: flex-end; justify-content: center;
+      }
+      .gm-drawer {
+        width: 100%; max-width: 560px; max-height: 74dvh; background: var(--surface-elevated);
+        border-top: 1px solid var(--border); border-radius: 20px 20px 0 0;
+        display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom, 12px);
+      }
+      .gm-drawer-head {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 14px 16px 10px; border-bottom: 1px solid var(--divider);
+      }
+      .gm-drawer-title { margin: 0; font-size: 16px; font-weight: 800; }
+      .gm-drawer-note { margin: 2px 0 0; font-size: 12px; color: var(--text-secondary); }
+      .gm-drawer-close {
+        min-width: 44px; min-height: 44px; border: 0; border-radius: 999px;
+        background: var(--surface-soft); color: var(--text-primary); font-size: 16px; cursor: pointer;
+      }
+      .gm-drawer-list {
+        margin: 0; padding: 8px 12px 16px; list-style: none;
+        overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+      }
+      .gm-q-row {
+        display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+        border-radius: 12px; background: var(--surface-soft); cursor: pointer;
+      }
+      .gm-q-row.is-current {
+        background: var(--tag-theology-bg); border: 1px solid var(--button-secondary-border);
+      }
+      .gm-q-num { font-size: 12.5px; font-weight: 700; color: var(--text-tertiary); width: 22px; }
+      .gm-q-body { flex: 1; min-width: 0; }
+      .gm-q-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .gm-q-artist { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+      .gm-q-badge {
+        font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+        background: var(--button-primary); color: var(--button-primary-text);
+      }
+      .gm-toast {
+        position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 40;
+        padding: 9px 16px; border-radius: 999px; background: var(--probe-toast-bg);
+        color: var(--probe-toast-fg); border: 1px solid var(--probe-hud-border);
+        font-size: 13px; font-weight: 600; white-space: nowrap;
+        max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis;
+      }
+    </style>
+  </body>
+</html>

@@ -1,0 +1,40 @@
+---
+// 每节经文一页（D-82）：短网址 /v/jhn-3-16，经文原文（和合本 + WEB）+ 引用这节的诗歌，可分享。
+// D-132：打开时才生成，同歌曲页（pages/song/[id].astro）：版面在 lib/ssr/list-render.ts 的 renderVerse()，
+// 正式构建只出外壳 /v/__shell__/ + 数据 /ssr-data/v/<分片>.bin，线上 functions/v/[[path]].ts 现做；本机 dev 照常每节一页。
+import Base from '../../layouts/Base.astro';
+import { verseSongs } from '../../lib/verses';
+import { verseView } from '../../lib/ssr/list-view';
+import { renderVerse } from '../../lib/ssr/list-render';
+import { SHELL } from '../../lib/ssr/html';
+import { SHELL_ONLY } from '../../lib/ssr/build';
+
+export function getStaticPaths() {
+  if (SHELL_ONLY) return [{ params: { slug: '__shell__' }, props: { v: null } }];
+  return verseSongs().map((v) => ({ params: { slug: v.slug }, props: { v } }));
+}
+const { v } = Astro.props as { v: Parameters<typeof verseView>[0] | null };
+const page = v ? renderVerse(verseView(v)) : null;
+const head = page?.head ?? { title: SHELL.title, titleEn: SHELL.titleEn, description: SHELL.desc, jsonld: [SHELL.ld] as unknown as object[] };
+---
+<Base title={head.title} titleEn={head.titleEn} description={head.description} jsonld={head.jsonld.length ? head.jsonld : undefined}>
+  <Fragment set:html={page?.body ?? SHELL.body} />
+</Base>
+
+<script>
+  import { onPage } from '../../scripts/page';
+  import { bindShareButtons } from '../../scripts/share';
+  onPage('[data-share]', () => bindShareButtons());
+</script>
+
+<style is:global>
+  /* 正文由 lib/ssr/list-render.ts 拼出、不带 Astro 作用域属性（D-132），样式改成全局 + 前缀 */
+  [data-page="verse"] .crumb { margin: 0 0 12px; color: var(--text-secondary); }
+  [data-page="verse"] h1 { margin-bottom: 12px; }
+  [data-page="verse"] blockquote { margin: 0 0 14px; padding: 18px 20px; font-size: 1.125rem; line-height: 1.9; }
+  [data-page="verse"] blockquote p { margin: 0 0 .6em; }
+  [data-page="verse"] blockquote .en { font-family: inherit; font-size: 1rem; color: var(--text-secondary); }
+  [data-page="verse"] blockquote .src { margin: 0; font-family: var(--font-body, inherit); }
+  [data-page="verse"] sup { color: var(--theology-rating-filled); font-size: .7em; margin-right: 3px; font-weight: 700; white-space: nowrap; }
+  [data-page="verse"] h2 { font-size: 1.125rem; margin: 22px 0 8px; }
+</style>

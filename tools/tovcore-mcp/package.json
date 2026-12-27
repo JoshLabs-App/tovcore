@@ -1,0 +1,26 @@
+{
+  "name": "tovcore-mcp",
+  "version": "2.2.0",
+  "description": "Zero-dependency local stdio MCP bridge for TovCore Christian Worship & Theological Review (https://tovcore.com/api/mcp)",
+  "type": "module",
+  "bin": {
+    "tovcore-mcp": "./index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT",
+  "homepage": "https://tovcore.com/mcp/",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "worship",
+    "tovcore",
+    "christian-music",
+    "theology"
+  ]
+}

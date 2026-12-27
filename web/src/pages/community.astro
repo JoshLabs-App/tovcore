@@ -1,0 +1,60 @@
+---
+// 交流（D-379 / D-380）：手机底栏正中间一格，同 iOS CommunityView / 安卓 CommunityScreen。
+// 现在人少，主体是动态流（谁在听 / 收藏 / 赞 / 歌单 / 歌词 / 发帖 / 回复）；顶上发帖框、「回复我的」（D-381）。动态流和首页、音乐页共用 scripts/feedview.ts
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+import FeedbackPrompt from '../components/FeedbackPrompt.astro';
+---
+<Base title="社区" titleEn="Community" description="唱到社区：大家在听、收藏、点赞了哪些敬拜诗歌。" noindex>
+  <div data-page="community" class="wrap">
+    <div class="hd"><h1><T zh="社区" en="Community" /></h1><span><a class="small" href="/mentions" id="cm-mentions" hidden><T zh="回复我的" en="Replies to me" /><b id="cm-unread"></b></a> <a class="small" href="#" id="cm-feed-reload"><T zh="刷新" en="Refresh" /></a></span></div>
+    <FeedbackPrompt />
+    <!-- 第二版入口（D-385）：搜索 / 关注的人 / 我收藏的 + 常用标签 -->
+    <nav class="cm-chips" id="cm-chips">
+      <a class="chip" href="/posts?feedback=1"><T zh="反馈与回复" en="Feedback and replies" /></a>
+      <a class="chip" href="/posts?search=1"><T zh="搜索帖子" en="Search" /></a>
+      <a class="chip" href="/posts?scope=following" data-need-login><T zh="关注的人" en="Following" /></a>
+      <a class="chip" href="/posts?scope=saved" data-need-login><T zh="我收藏的" en="Saved" /></a>
+    </nav>
+    <a class="cm-compose" href="/compose" data-need-login><T zh="写点什么，和大家聊聊…" en="Say something to everyone…" /></a>
+    <p class="small muted"><T zh="大家在听、收藏、发帖、回复；点「跟听」接着放 TA 喜欢的歌" en="What people play, save, post and reply. Tap “Listen along” to keep playing their picks" /></p>
+    <ul class="lists card" id="cm-feed"><li class="muted"><T zh="正在读取…" en="Loading…" /></li></ul>
+    <p class="more-row"><button type="button" class="btn btn--ghost sm" id="cm-feed-more" hidden><T zh="更早的动态" en="Older" /></button></p>
+  </div>
+</Base>
+
+<script>
+  import { onPage } from '../scripts/page';
+  import { mountFeed } from '../scripts/feedview';
+  import { t } from '../scripts/i18n';
+  import { getUser, onAuthChange } from '../scripts/auth';
+  import { toast } from '../scripts/store';
+  import { postUnread, topTags } from '../scripts/posts';
+  import { esc } from '../scripts/lyrics';
+  onPage('[data-page="community"]', (_page, signal) => {
+    const ml = document.getElementById('cm-mentions')!, un = document.getElementById('cm-unread')!;
+    const chips = document.getElementById('cm-chips')!;
+    topTags().then((tags) => { if (!signal.aborted) chips.insertAdjacentHTML('beforeend', tags.map((g) => `<a class="chip" href="/posts?tag=${encodeURIComponent(g)}">#${esc(g)}</a>`).join('')); });
+    _page.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('[data-need-login]') && !getUser()) { e.preventDefault(); toast(t('先登录', 'Sign in first')); document.getElementById('auth-btn')?.click(); }
+    }, { signal });
+    const badge = async () => { ml.hidden = !getUser(); const n = await postUnread(); un.textContent = n ? ` (${n})` : ''; };
+    onAuthChange(() => { badge(); }, signal);
+    const timer = setInterval(() => { if (!document.hidden) badge(); }, 60_000);
+    signal.addEventListener('abort', () => clearInterval(timer));
+    mountFeed(document.getElementById('cm-feed')!, document.getElementById('cm-feed-more') as HTMLButtonElement, document.getElementById('cm-feed-reload'), signal, 40, true);
+  });
+</script>
+
+<style>
+  .hd { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .more-row { text-align: center; }
+  .cm-compose { display: block; min-height: 48px; padding: 14px; margin: 6px 0 16px; border-radius: 12px; background: var(--surface-soft); color: var(--text-secondary); }
+  .cm-form textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); }
+  .cm-form p { margin: 6px 0; }
+  .cm-scr { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; margin-top: 6px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); }
+  .cm-chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; scrollbar-width: none; }
+  .cm-chips .chip { flex: none; font-size: .9rem; padding: 6px 12px; border-radius: 16px; background: var(--surface-soft, var(--border)); color: var(--link); text-decoration: none; white-space: nowrap; }
+  #cm-unread { color: var(--danger, #c0392b); }
+  .err { color: var(--danger, #c0392b); }
+</style>

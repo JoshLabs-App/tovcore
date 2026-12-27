@@ -1,0 +1,221 @@
+---
+// 敬拜团体世界地图（D-474）：每个团体按所在城市点在地图上，点的颜色 = 光谱位置色（同 lib/spectrum，左灵恩橙 → 右保守青）；
+// 教会 / 网络 / 厂牌关系（data/group-atlas.json networks，只收资料写明的）用线连起来。地图底图见 lib/world-land.ts。
+import T from './T.astro';
+import { atlasGroups, atlasNetworks, BANDS, spectrumColor, type Place } from '../lib/groups';
+import { artistUrl } from '../lib/songs';
+import { LAND_PATH, MAP_W, MAP_H, MAP_TOP } from '../lib/world-land';
+
+const xy = (p: { lat: number; lng: number }) => [((p.lng + 180) / 360) * MAP_W, ((MAP_TOP - p.lat) / 360) * MAP_W] as const;
+const R = 5.5; // 点半径，单位 = 屏幕 px（脚本按缩放换算）
+
+const REGIONS = [
+  { id: 'world', zh: '全球', en: 'World', vb: [0, 0, MAP_W, MAP_H] },
+  { id: 'na', zh: '北美', en: 'North America', vb: [130, 84, 200, 84] },
+  { id: 'eu', zh: '欧洲', en: 'Europe', vb: [430, 58, 160, 64] },
+  { id: 'asia', zh: '东亚 / 东南亚', en: 'East & SE Asia', vb: [700, 100, 290, 140] },
+  { id: 'oc', zh: '澳洲', en: 'Australia', vb: [760, 250, 240, 110] },
+] as const;
+const regionOf = (p?: Place) => !p ? 'none' : p.lng < -30 ? 'na' : p.lng < 60 ? 'eu' : p.lat < -10 ? 'oc' : 'asia';
+
+const netOf = new Map<string, string[]>();
+for (const n of atlasNetworks) for (const m of n.members) netOf.set(m, [...(netOf.get(m) ?? []), n.id]);
+const nameOf = (raw: string) => atlasGroups.find((g) => g.name === raw)?.name ?? raw;
+
+const groups = atlasGroups.map((g) => {
+  const score = g.orientation.orientationScore ?? 50;
+  return {
+    name: g.name, url: artistUrl(g.name), place: g.place, region: regionOf(g.place),
+    color: spectrumColor(score), band: g.band, score,
+    church: g.church, tradition: g.tradition, nets: netOf.get(g.name) ?? [],
+  };
+});
+
+// 同一城市的团体合成一个钉子，钉子里的点围一圈
+const pins = new Map<string, typeof groups>();
+for (const g of groups) if (g.place) { const k = `${g.place.lat},${g.place.lng}`; pins.set(k, [...(pins.get(k) ?? []), g]); }
+const pinList = [...pins.values()].map((gs) => {
+  const [x, y] = xy(gs[0].place!), n = gs.length, ring = n === 1 ? 0 : R * (n <= 3 ? 1.25 : 1.6);
+  return { x, y, gs, place: gs[0].place!, dots: gs.map((g, i) => ({ g, dx: ring * Math.cos((i / n) * 2 * Math.PI - Math.PI / 2), dy: ring * Math.sin((i / n) * 2 * Math.PI - Math.PI / 2) })) };
+});
+
+// 关系线：有 hub 的从 hub 连到每个成员；没有的成员之间依次连。线略弯，避开重叠
+const curve = (a: readonly [number, number], b: readonly [number, number]) => {
+  const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  return `M${a[0].toFixed(1)} ${a[1].toFixed(1)}Q${(mx - dy * 0.2).toFixed(1)} ${(my + dx * 0.2).toFixed(1)} ${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+};
+const nets = atlasNetworks.map((n) => {
+  const pts = n.members.map((m) => groups.find((g) => g.name === nameOf(m))?.place).filter((p): p is Place => !!p).map(xy);
+  const segs = n.hub ? pts.map((p) => [xy(n.hub!), p] as const) : pts.slice(1).map((p, i) => [pts[i], p] as const);
+  return { ...n, members: n.members.map(nameOf), d: segs.filter(([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.5).map(([a, b]) => curve(a, b)).join(''), hubXY: n.hub ? xy(n.hub) : null };
+});
+
+const regionLists = [...REGIONS.slice(1), { id: 'none', zh: '地区待补', en: 'Location unknown' }].map((r) => ({ ...r, gs: groups.filter((g) => g.region === r.id).sort((a, b) => b.score - a.score) }));
+const bands = BANDS.filter((b) => b.id !== 'none').slice().reverse(); // 偏灵恩 / 中间 / 偏保守
+const payload = { groups: groups.map(({ name, url, place, color, church, tradition, nets: ns, band }) => ({ name, url, place, color, church, tradition, nets: ns, band })), nets: nets.map(({ id, zh, en, basis }) => ({ id, zh, en, basis })), regions: Object.fromEntries(REGIONS.map((r) => [r.id, r.vb])) };
+---
+<section class="gmap" aria-labelledby="gmap-h">
+  <h2 id="gmap-h"><T zh="世界地图：教会、地区、网络" en="World map: churches, places, networks" /></h2>
+  <p class="muted small"><T zh="每个点是一个团体，放在它的教会 / 发源城市；颜色是它在光谱上的位置（橙 = 偏灵恩，青 = 偏保守）。线把同一间教会、同一个网络或厂牌的团体连起来，只连资料里写明的关系。点一下看详情。" en="Each dot is a group at its church or home city; the colour is its place on the spectrum (orange = charismatic, teal = conservative). Lines join groups from the same church, network or label — only ties stated in the sources. Tap a dot for details." /></p>
+
+  <div class="gmap-bar" role="group" aria-label="地区">
+    {REGIONS.map((r, i) => <button type="button" data-region={r.id} aria-pressed={i === 0 ? 'true' : 'false'}><T zh={r.zh} en={r.en} /></button>)}
+  </div>
+
+  <div class="gmap-frame">
+    <svg class="gmap-svg" viewBox={`0 0 ${MAP_W} ${MAP_H}`} preserveAspectRatio="xMidYMid meet" style="--k:1.43" role="img" aria-label="敬拜团体世界地图">
+      <path class="land" d={LAND_PATH} />
+      <g class="nets">
+        {nets.map((n) => <g data-net={n.id}>
+          <path d={n.d} vector-effect="non-scaling-stroke"><title>{n.zh}</title></path>
+          {n.hubXY && <g class="hub" style={`transform:translate(${n.hubXY[0]}px,${n.hubXY[1]}px) scale(var(--k))`}><rect x="-3.5" y="-3.5" width="7" height="7" transform="rotate(45)" /><title>{n.hub!.zh}</title></g>}
+        </g>)}
+      </g>
+      <g class="pins">
+        {pinList.map((p) => (
+          <g class="pin" role="button" tabindex="0" data-key={`${p.place.lat},${p.place.lng}`} aria-label={`${p.place.zh}：${p.gs.map((g) => g.name).join('、')}`} style={`transform:translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) scale(var(--k))`}>
+            <circle class="hit" r={R * 2.6} />
+            {p.dots.map(({ g, dx, dy }) => <circle class="dot" cx={dx.toFixed(2)} cy={dy.toFixed(2)} r={R} fill={g.color} data-name={g.name} data-band={g.band} data-nets={g.nets.join(' ')} />)}
+            <title>{p.place.zh}：{p.gs.map((g) => g.name).join('、')}</title>
+          </g>
+        ))}
+      </g>
+    </svg>
+    <div class="gmap-legend" aria-hidden="true"><span><T zh="偏灵恩" en="Charismatic" /></span><i></i><span><T zh="偏保守" en="Conservative" /></span></div>
+  </div>
+
+  <div class="gmap-filters">
+    <div class="row" role="group" aria-label="光谱">
+      <span class="lab small muted"><T zh="光谱" en="Spectrum" /></span>
+      {bands.map((b) => <button type="button" data-band={b.id} aria-pressed="false"><i style={`background:${spectrumColor(b.id === 'cha' ? 85 : b.id === 'mid' ? 50 : 10)}`}></i><T zh={b.zh} en={b.en} /></button>)}
+    </div>
+    <div class="row" role="group" aria-label="网络">
+      <span class="lab small muted"><T zh="教会 / 网络" en="Church / network" /></span>
+      {nets.map((n) => <button type="button" data-net={n.id} aria-pressed="false"><T zh={n.zh} en={n.en} /></button>)}
+    </div>
+  </div>
+
+  <div class="gmap-info" aria-live="polite"><p class="muted small"><T zh="点地图上的点，或上面的网络，看是哪些团体。" en="Tap a dot or a network above to see the groups." /></p></div>
+
+  <div class="gmap-regions">
+    {regionLists.filter((r) => r.gs.length).map((r) => (
+      <div class="reg">
+        <h3><T zh={r.zh} en={r.en} /> <span class="muted small">{r.gs.length}</span></h3>
+        <ul>{r.gs.map((g) => <li><a href={g.url}><i style={`background:${g.color}`}></i>{g.name}</a>{g.place && <span class="muted small"> · <T zh={g.place.zh} en={g.place.en} /></span>}</li>)}</ul>
+      </div>
+    ))}
+  </div>
+  <script type="application/json" id="gmap-data" set:html={JSON.stringify(payload)} />
+</section>
+
+<script>
+  type ZhEn = { zh: string; en: string };
+  type G = { name: string; url: string; place?: { zh: string; en: string; lat: number; lng: number; approx?: boolean }; color: string; church?: ZhEn; tradition?: ZhEn; nets: string[]; band: string };
+  type N = { id: string; zh: string; en: string; basis: ZhEn };
+  const root = document.querySelector<HTMLElement>('.gmap');
+  if (root) {
+    const data = JSON.parse(document.getElementById('gmap-data')!.textContent!) as { groups: G[]; nets: N[]; regions: Record<string, number[]> };
+    const svg = root.querySelector<SVGSVGElement>('.gmap-svg')!, info = root.querySelector<HTMLElement>('.gmap-info')!;
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    const t = (v?: ZhEn) => (v ? (v.en && v.en !== v.zh ? `<span class="i-zh" lang="zh-Hans">${esc(v.zh)}</span><span class="i-en" lang="en">${esc(v.en)}</span>` : esc(v.zh)) : '');
+    const netById = new Map(data.nets.map((n) => [n.id, n]));
+    let vb = data.regions.world.slice();
+
+    // 点的大小按屏幕像素固定：--k = 每屏幕像素对应多少地图单位
+    const fit = () => { const r = svg.getBoundingClientRect(), w = r.width || 700, h = r.height || 280; svg.style.setProperty('--k', String(Math.max(vb[2] / w, vb[3] / h))); };
+    const setVB = (to: number[]) => {
+      const from = vb.slice(), t0 = performance.now(), reduce = document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const step = (now: number) => {
+        const p = reduce ? 1 : Math.min(1, (now - t0) / 350), e = 1 - (1 - p) ** 3;
+        vb = from.map((v, i) => v + (to[i] - v) * e);
+        svg.setAttribute('viewBox', vb.map((v) => v.toFixed(1)).join(' ')); fit();
+        if (p < 1) requestAnimationFrame(step);
+      };
+      if (reduce) step(t0); else requestAnimationFrame(step);
+    };
+    fit(); addEventListener('resize', fit);
+
+    root.querySelectorAll<HTMLButtonElement>('.gmap-bar button').forEach((b) => b.addEventListener('click', () => {
+      root.querySelectorAll('.gmap-bar button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      setVB(data.regions[b.dataset.region!]);
+    }));
+
+    const card = (g: G) => `<li><a href="${g.url}"><i style="background:${g.color}"></i>${esc(g.name)}</a>`
+      + (g.place ? `<span class="muted small"> · ${t(g.place)}${g.place.approx ? '<span class="i-zh">（只知大致地区）</span><span class="i-en"> (region only)</span>' : ''}</span>` : '')
+      + (g.church || g.tradition ? `<div class="small muted">${[t(g.church), t(g.tradition)].filter(Boolean).join(' · ')}</div>` : '')
+      + (g.nets.length ? `<div class="small">${g.nets.map((id) => `<button type="button" class="chip" data-net="${id}">${t(netById.get(id))}</button>`).join(' ')}</div>` : '') + '</li>';
+    const show = (title: string, gs: G[], note = '') => {
+      info.innerHTML = `<h3>${title}</h3>${note}<ul>${gs.map(card).join('')}</ul>`;
+      info.querySelectorAll<HTMLButtonElement>('.chip').forEach((c) => c.addEventListener('click', () => pickNet(c.dataset.net!)));
+    };
+
+    // 高亮：选中的网络 / 光谱分段之外的点变淡
+    const bandsOn = new Set<string>(); let netOn = '';
+    const paint = () => {
+      root.querySelectorAll<SVGCircleElement>('.dot').forEach((d) => {
+        const okB = !bandsOn.size || bandsOn.has(d.dataset.band!), okN = !netOn || (d.dataset.nets ?? '').split(' ').includes(netOn);
+        d.classList.toggle('dim', !(okB && okN));
+      });
+      root.querySelectorAll<SVGGElement>('.nets > g').forEach((g) => g.classList.toggle('on', g.dataset.net === netOn));
+      root.querySelectorAll('.gmap-filters [data-net]').forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.net === netOn)));
+      svg.classList.toggle('focus', !!netOn);
+    };
+    const pickNet = (id: string) => {
+      netOn = netOn === id ? '' : id; paint();
+      const n = netById.get(id);
+      if (netOn && n) show(t(n), data.groups.filter((g) => g.nets.includes(id)), `<p class="small muted">${t(n.basis)}</p>`);
+    };
+    root.querySelectorAll<HTMLButtonElement>('.gmap-filters [data-net]').forEach((b) => b.addEventListener('click', () => pickNet(b.dataset.net!)));
+    root.querySelectorAll<HTMLButtonElement>('.gmap-filters [data-band]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.band!; bandsOn.has(id) ? bandsOn.delete(id) : bandsOn.add(id);
+      b.setAttribute('aria-pressed', String(bandsOn.has(id))); paint();
+    }));
+
+    root.querySelectorAll<SVGGElement>('.pin').forEach((p) => {
+      const open = () => {
+        root.querySelectorAll('.pin.sel').forEach((x) => x.classList.remove('sel')); p.classList.add('sel');
+        const gs = data.groups.filter((g) => g.place && `${g.place.lat},${g.place.lng}` === p.dataset.key);
+        show(t(gs[0].place), gs);
+      };
+      p.addEventListener('click', open);
+      p.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    });
+  }
+</script>
+
+<style>
+  .gmap { margin: 8px 0 28px; }
+  .gmap h2 { margin: 0 0 4px; font-size: 1.25rem; }
+  .gmap-bar, .gmap-filters .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0; }
+  .gmap button { font: inherit; font-size: .85rem; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .gmap button[aria-pressed='true'] { border-color: var(--link); color: var(--link); background: var(--surface-soft); }
+  .gmap-filters .lab { min-width: 5.5em; }
+  .gmap i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .gmap-frame { position: relative; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-soft); overflow: hidden; }
+  .gmap-svg { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 392; max-height: 70vh; touch-action: manipulation; }
+  .land { fill: color-mix(in srgb, var(--text-tertiary) 32%, var(--surface-soft)); stroke: none; }
+  .nets path { fill: none; stroke: var(--text-tertiary); stroke-width: 1.2; stroke-dasharray: 3 3; opacity: .55; }
+  .nets .hub rect { fill: var(--surface); stroke: var(--text-secondary); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+  .nets .hub { transform-box: view-box; }
+  .gmap-svg.focus .nets > g:not(.on) { opacity: .15; }
+  .nets > g.on path { stroke: var(--link); stroke-width: 2; opacity: 1; }
+  .pin { cursor: pointer; transform-box: view-box; outline: none; }
+  .pin .hit { fill: transparent; }
+  .pin .dot { stroke: var(--surface); stroke-width: 1.4; transition: opacity .2s; }
+  .pin .dot.dim { opacity: .15; }
+  .pin:hover .dot, .pin:focus-visible .dot, .pin.sel .dot { stroke: var(--text-primary); }
+  .gmap-legend { position: absolute; left: 10px; bottom: 8px; display: flex; align-items: center; gap: 6px; font-size: .72rem; color: var(--text-secondary); background: color-mix(in srgb, var(--surface) 85%, transparent); padding: 3px 8px; border-radius: 999px; }
+  .gmap-legend i { width: 70px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #E57633, #F4B266, #B7C99A, #2E7D8A, #0F4C5C); }
+  .gmap-info { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .gmap-info :global(h3) { margin: 0 0 6px; font-size: 1rem; }
+  .gmap-info :global(ul), .gmap-regions ul { list-style: none; margin: 0; padding: 0; }
+  .gmap-info :global(li) { padding: 6px 0; border-top: 1px solid var(--divider); }
+  .gmap-info :global(li:first-child) { border-top: 0; }
+  .gmap-info :global(a), .gmap-regions a { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .gmap-info :global(i) { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  .gmap-info :global(.chip) { margin-top: 4px; font-size: .75rem; padding: 2px 8px; }
+  .gmap-regions { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 20px; margin-top: 8px; }
+  .gmap-regions h3 { font-size: .95rem; margin: 6px 0; }
+  .gmap-regions li { padding: 2px 0; font-size: .9rem; }
+  .gmap-regions a { font-weight: 500; }
+</style>

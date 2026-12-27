@@ -1,0 +1,54 @@
+{
+  "about": "反馈动作改哪些权重（SPEC §3）。输入 long / session 是当前权重（已按半衰折算），features 是这首歌的特征键。期望只列出有变化的键之外的完整结果。",
+  "cases": [
+    { "id": "F01", "t": "T01", "description": "少推荐这类只改勾选的那个主题",
+      "input": { "long": {"theme:hope": 0.3, "theme:grace": 0.2, "artist:A": 0.1}, "session": {},
+                 "features": ["theme:hope", "theme:grace", "artist:A", "lang:zh"],
+                 "action": "DOWNWEIGHT_FEATURE", "chosen": ["theme:hope"] },
+      "expected": { "event": true, "long": {"theme:hope": 0.04, "theme:grace": 0.2, "artist:A": 0.1}, "session": {} } },
+
+    { "id": "F02", "t": "T02", "description": "少推荐弹层直接关掉：不算反馈",
+      "input": { "long": {"theme:hope": 0.3}, "session": {}, "features": ["theme:hope", "artist:A"],
+                 "action": "DOWNWEIGHT_FEATURE", "chosen": [] },
+      "expected": { "event": false, "long": {"theme:hope": 0.3}, "session": {} } },
+
+    { "id": "F03", "description": "少推荐最多勾 2 个，勾 3 个整次拒绝",
+      "input": { "long": {"theme:hope": 0.3}, "session": {}, "features": ["theme:hope", "theme:grace", "artist:A"],
+                 "action": "DOWNWEIGHT_FEATURE", "chosen": ["theme:hope", "theme:grace", "artist:A"] },
+      "expected": { "event": false, "error": "too_many", "long": {"theme:hope": 0.3}, "session": {} } },
+
+    { "id": "F04", "t": "T03", "description": "多推荐这类只改贡献最大的那个特征（nudge：0.4 + 0.2×0.6）",
+      "input": { "long": {"theme:hope": 0.4, "theme:grace": 0.1}, "session": {}, "features": ["theme:hope", "theme:grace", "lang:zh"],
+                 "action": "BOOST_FEATURE" },
+      "expected": { "event": true, "target": "theme:hope", "long": {"theme:hope": 0.52, "theme:grace": 0.1}, "session": {} } },
+
+    { "id": "F05", "description": "没有够大的正向特征就不提供多推荐",
+      "input": { "long": {"theme:hope": -0.2}, "session": {"artist:A": 0.05}, "features": ["theme:hope", "artist:A"],
+                 "action": "BOOST_FEATURE" },
+      "expected": { "event": false, "error": "unavailable", "long": {"theme:hope": -0.2}, "session": {"artist:A": 0.05} } },
+
+    { "id": "F06", "t": "T12", "description": "这首不适合现在：只改这一场，所有特征 −0.30，长期不动",
+      "input": { "long": {"theme:hope": 0.5}, "session": {"theme:hope": 0.1}, "features": ["theme:hope", "artist:A"],
+                 "action": "NOT_NOW" },
+      "expected": { "event": true, "long": {"theme:hope": 0.5}, "session": {"theme:hope": -0.23, "artist:A": -0.3} } },
+
+    { "id": "F07", "t": "T04", "description": "不再推荐这首：只排除这首，权重不动，不屏蔽音乐人",
+      "input": { "long": {"artist:A": 0.3}, "session": {}, "features": ["artist:A"], "song": "s1", "artist": "A",
+                 "action": "EXCLUDE_SONG" },
+      "expected": { "event": true, "excluded_songs": ["s1"], "blocked_artists": [], "long": {"artist:A": 0.3}, "session": {} } },
+
+    { "id": "F08", "description": "越接近 +1 动得越少（0.95 + 0.2×0.05）",
+      "input": { "long": {"theme:hope": 0.95}, "session": {}, "features": ["theme:hope"], "action": "BOOST_FEATURE" },
+      "expected": { "event": true, "target": "theme:hope", "long": {"theme:hope": 0.96}, "session": {} } },
+
+    { "id": "F09", "description": "撤销 = 写回改之前的值，作为一次新写入",
+      "input": { "long": {"theme:hope": 0.52, "theme:grace": 0.1}, "session": {}, "features": ["theme:hope"],
+                 "action": "UNDO", "undo": {"key": "theme:hope", "old": 0.4, "new": 0.52, "age_seconds": 6} },
+      "expected": { "event": true, "long": {"theme:hope": 0.4, "theme:grace": 0.1}, "session": {} } },
+
+    { "id": "F10", "description": "超过 10 秒不能从提示条撤销（去「学到了什么」页改）",
+      "input": { "long": {"theme:hope": 0.52}, "session": {}, "features": ["theme:hope"],
+                 "action": "UNDO", "undo": {"key": "theme:hope", "old": 0.4, "new": 0.52, "age_seconds": 11} },
+      "expected": { "event": false, "error": "expired", "long": {"theme:hope": 0.52}, "session": {} } }
+  ]
+}

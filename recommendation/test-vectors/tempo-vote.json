@@ -1,0 +1,52 @@
+{
+  "about": "快慢票（SPEC §6）。state.status：AUTO（没人投，用推算）/ PROVISIONAL（一票改过，30 天观察期）/ SETTLED（过了观察期没争议）/ DISPUTED（多人反对，已退回，待复核）。effective：s / f / \"\"（没定）。votes 按顺序投，day = 第几天。expected.lanes = 这首进哪条路线。",
+  "cases": [
+    { "id": "TV01", "t": "T10", "description": "一票就改全站，标暂定、记原值",
+      "input": { "state": {"effective": "s", "status": "AUTO", "previous": null, "changed_day": null},
+                 "votes": [ {"user": "u1", "value": "f", "day": 0} ], "today": 0 },
+      "expected": { "effective": "f", "status": "PROVISIONAL", "previous": "s", "lanes": ["f"], "audit": 1 } },
+
+    { "id": "TV02", "t": "T11", "description": "30 天内 3 人反对、最近反方 3/4 ≥ 60%：退回原值，待复核，两条路线都放",
+      "input": { "state": {"effective": "s", "status": "AUTO", "previous": null, "changed_day": null},
+                 "votes": [ {"user": "u1", "value": "f", "day": 0}, {"user": "u2", "value": "s", "day": 5},
+                            {"user": "u3", "value": "s", "day": 7}, {"user": "u4", "value": "s", "day": 10} ], "today": 10 },
+      "expected": { "effective": "s", "status": "DISPUTED", "previous": "f", "lanes": ["s", "f"], "audit": 2 } },
+
+    { "id": "TV03", "description": "反对 3 人但支持的也多（3/6 = 50%）：保持暂定",
+      "input": { "state": {"effective": "s", "status": "AUTO", "previous": null, "changed_day": null},
+                 "votes": [ {"user": "u1", "value": "f", "day": 0}, {"user": "u5", "value": "f", "day": 1}, {"user": "u6", "value": "f", "day": 2},
+                            {"user": "u2", "value": "s", "day": 5}, {"user": "u3", "value": "s", "day": 7}, {"user": "u4", "value": "s", "day": 10} ], "today": 10 },
+      "expected": { "effective": "f", "status": "PROVISIONAL", "previous": "s", "lanes": ["f"], "audit": 1 } },
+
+    { "id": "TV04", "description": "观察期过了没争议算定下；之后再有人投反票，照一票生效再改",
+      "input": { "state": {"effective": "s", "status": "AUTO", "previous": null, "changed_day": null},
+                 "votes": [ {"user": "u1", "value": "f", "day": 0}, {"user": "u2", "value": "s", "day": 31} ], "today": 31 },
+      "expected": { "effective": "s", "status": "PROVISIONAL", "previous": "f", "lanes": ["s"], "audit": 2 } },
+
+    { "id": "TV05", "description": "原来没快慢（推算也分不出）被投成快，又被多人反对：退回没定，两条路线都放",
+      "input": { "state": {"effective": "", "status": "AUTO", "previous": null, "changed_day": null},
+                 "votes": [ {"user": "u1", "value": "f", "day": 0}, {"user": "u2", "value": "s", "day": 1},
+                            {"user": "u3", "value": "s", "day": 2}, {"user": "u4", "value": "s", "day": 3} ], "today": 3 },
+      "expected": { "effective": "", "status": "DISPUTED", "previous": "f", "lanes": ["s", "f"], "audit": 2 } },
+
+    { "id": "TV06", "description": "投的人自己改回去、没别人投：恢复原样",
+      "input": { "state": {"effective": "s", "status": "AUTO", "previous": null, "changed_day": null},
+                 "votes": [ {"user": "u1", "value": "f", "day": 0}, {"user": "u1", "value": "s", "day": 1} ], "today": 1 },
+      "expected": { "effective": "s", "status": "AUTO", "previous": null, "lanes": ["s"], "audit": 2 } },
+
+    { "id": "TV07", "description": "暂定期间的反票不马上翻（只计入争议），避免来回翻",
+      "input": { "state": {"effective": "s", "status": "AUTO", "previous": null, "changed_day": null},
+                 "votes": [ {"user": "u1", "value": "f", "day": 0}, {"user": "u2", "value": "s", "day": 3} ], "today": 3 },
+      "expected": { "effective": "f", "status": "PROVISIONAL", "previous": "s", "lanes": ["f"], "audit": 1 } },
+
+    { "id": "TV08", "description": "同一人重复投同一边只算一票",
+      "input": { "state": {"effective": "s", "status": "AUTO", "previous": null, "changed_day": null},
+                 "votes": [ {"user": "u1", "value": "f", "day": 0}, {"user": "u2", "value": "s", "day": 1}, {"user": "u2", "value": "s", "day": 2},
+                            {"user": "u2", "value": "s", "day": 3}, {"user": "u3", "value": "s", "day": 4} ], "today": 4 },
+      "expected": { "effective": "f", "status": "PROVISIONAL", "previous": "s", "lanes": ["f"], "audit": 1 } },
+
+    { "id": "TV09", "description": "没人投、推算也分不出：只在路线歌不够时补位（lanes 为空）",
+      "input": { "state": {"effective": "", "status": "AUTO", "previous": null, "changed_day": null}, "votes": [], "today": 0 },
+      "expected": { "effective": "", "status": "AUTO", "previous": null, "lanes": [], "audit": 0 } }
+  ]
+}

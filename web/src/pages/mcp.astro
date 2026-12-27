@@ -1,0 +1,458 @@
+---
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+
+const mcpEndpoint = 'https://tovcore.com/api/mcp';
+const sampleConfig = JSON.stringify(
+  {
+    mcpServers: {
+      tovcore: {
+        url: mcpEndpoint,
+      },
+    },
+  },
+  null,
+  2,
+);
+
+const sampleAuthedConfig = JSON.stringify(
+  {
+    mcpServers: {
+      tovcore: {
+        url: mcpEndpoint,
+        headers: {
+          Authorization: 'Bearer tvc_your_personal_ai_token',
+        },
+      },
+    },
+  },
+  null,
+  2,
+);
+
+const scenarios = [
+  {
+    num: '01',
+    titleZh: '讲道经文一键配主日歌单',
+    titleEn: 'Sermon Passage → Sunday Worship Setlist',
+    promptZh: '「这周牧师讲罗马书 8 章，帮我排 4 首中文敬拜歌，开场快歌、结尾回应慢歌，不要 Bethel 系，发我唱到。」',
+    promptEn: '“Pastor is preaching Romans 8 this Sunday. Plan 4 worship songs (fast open → slow response), no Bethel, send to my TovCore.”',
+    flowZh: '自动调用 search_by_scripture → plan_worship_setlist → get_song_detail 附神学理由 → propose_setlist_save 推送到手机收件箱，1 秒确认入库。',
+    flowEn: 'Calls search_by_scripture → plan_worship_setlist → get_song_detail → propose_setlist_save into your TovCore inbox for 1-tap approval.',
+  },
+  {
+    num: '02',
+    titleZh: '敬拜团歌单神学体检',
+    titleEn: 'Worship Team Setlist Theology Audit',
+    promptZh: '「同工发来这 5 首歌，帮我查查神学稳不稳、有没有触碰 D-428 护栏，偏弱的给 2 首同主题高分替代曲。」',
+    promptEn: '“Audit these 5 candidate songs for theological soundness, D-428 guardrails, and tempo arc; suggest safer replacements.”',
+    flowZh: '调用 audit_setlist 批量体检均分、风险点与节奏曲线，并用 find_similar_songs 给出稳妥替代方案，直接生成可发群的审歌纪要。',
+    flowEn: 'Runs audit_setlist for batch score/risk/tempo checks and find_similar_songs for high-scoring alternatives.',
+  },
+  {
+    num: '03',
+    titleZh: '懂我们教会的避重排歌',
+    titleEn: 'Church-Aware Non-Repeating Planning',
+    promptZh: '「看看我最近建的歌单，避开前四周唱过的歌，为受难周祷告会排 4 首安静默想诗歌。」',
+    promptEn: '“Check my recent playlists, skip anything sung in the last 4 weeks, and plan 4 contemplative songs for Good Friday.”',
+    flowZh: '通过个人 AI 密钥调用 get_my_playlists 自动提取近期曲目作排除项，结合负向约束定制歌单，也可用 propose_playlist_patch 提议替换旧歌单里的某首歌。',
+    flowEn: 'Uses get_my_playlists with a revocable Personal AI Token to exclude recent songs and stage updates via propose_playlist_patch.',
+  },
+  {
+    num: '04',
+    titleZh: '个人灵修 / 查经伴读',
+    titleEn: 'Personal Devotion & Bible Study Companion',
+    promptZh: '「我正在读诗篇 23 篇，推荐 3 首忠于经文、适合安静祷告的慢歌，并告诉我歌词怎么呼应经文。」',
+    promptEn: '“I am studying Psalm 23. Recommend 3 biblically faithful slow songs and explain how the lyrics echo the passage.”',
+    flowZh: '结合 search_by_scripture 与 R2 分片完整评鉴正文（get_song_detail），返回有依据的神学解析与可直达试听/Markdown 档案链接。',
+    flowEn: 'Combines search_by_scripture with full R2 theological dossiers (get_song_detail) and direct listen/Markdown URLs.',
+  },
+  {
+    num: '05',
+    titleZh: '社区缺口反哺自进化',
+    titleEn: 'Community Catalog Gap Self-Evolution',
+    promptZh: '当全生态 AI 反复检索某首新歌或经文主题但曲库尚未收录/未评鉴时……',
+    promptEn: 'Whenever external AI agents search for an unlisted song or unreviewed hymn…',
+    flowZh: '系统以零 PII 方式自动记录匿名缺口计数，反哺唱到（TovCore）每周增量采集与神学评鉴流水线——越被 AI 调用，净库越全越准。',
+    flowEn: 'Unmatched queries are logged anonymously (zero PII) to feed TovCore’s weekly incremental harvest & review pipeline.',
+  },
+  {
+    num: '06',
+    titleZh: '一句话做敬拜投影片',
+    titleEn: 'One Sentence → Worship Slides',
+    promptZh: '「这周讲罗马书 8 章，排 4 首歌，直接做成投影片给我。」',
+    promptEn: '“Preaching Romans 8 this week — plan 4 songs and make the slides.”',
+    flowZh: '排好歌单后调用 create_worship_slides，歌词只从唱到 PPT 版数据取（缺了用支持最多的歌词种子生成并标注），返回 PPTX 下载链接 + 电视投屏链接，缺歌词的歌明确列出跳过。投屏背景是北美大教会式大动态效果库：星尘深空 / 光束扫射 / 水波荡漾 / 余烬上升 / 极光光带 / 霓虹抽象 / 几何多边形 / 彩绘玻璃光 / 纯黑极简，按快慢歌自动匹配，相邻歌曲效果+颜色必不同。',
+    flowEn: 'After planning, create_worship_slides builds the deck from TovCore PPT-lyrics data only and returns a PPTX download URL plus a TV projector URL; songs without lyrics are listed and skipped. Projector backgrounds use a big-motion effect library (stardust / beams / water / embers / aurora / neon / geometric / stained-glass / pure-black), auto-matched to song tempo with adjacent songs always differing.',
+  },
+];
+
+const tools = [
+  { name: 'get_system_manifest', tier: 'Tier 0 · 只读', descZh: '自省契约：返回曲库规模、0–10 神学评分标准、D-428 护栏、六大场景与工具索引', descEn: 'Returns catalog size, 0-10 theological scale, D-428 guard, 6 scenarios, and tool index' },
+  { name: 'search_songs', tier: 'Tier 0 · 只读', descZh: '按歌名、歌手、语种、最低神学分、节奏与负向排除词检索净库', descEn: 'Search songs by keyword, artist, language, min score, tempo, and exclusions' },
+  { name: 'search_by_scripture', tier: 'Tier 0 · 只读', descZh: '按圣经书卷/章节（如诗篇、罗马书、约翰福音）检索呼应诗歌', descEn: 'Find worship songs anchored to a Bible book or scripture reference' },
+  { name: 'get_song_detail', tier: 'Tier 0 · 只读', descZh: '读取 R2 分片完整神学评鉴正文、B/F/C/R 维度分、风险命中、焦点四问与标准/Markdown 链接', descEn: 'Get full R2 theological dossier (summary, B/F/C/R breakdown, hits, scripture refs, Markdown URL)' },
+  { name: 'list_popular_songs', tier: 'Tier 0 · 只读', descZh: '查看全站最常唱敬拜诗歌榜单与会众节奏投票', descEn: 'List most-played worship songs and community tempo votes' },
+  { name: 'plan_worship_setlist', tier: 'Tier 0 · 只读', descZh: '按开场快歌 → 颂赞宣信 → 回应慢歌自动编排高分敬拜流程（支持负向约束重排）', descEn: 'Deterministically plan a worship flow honoring theological score & negative constraints' },
+  { name: 'audit_setlist', tier: 'Tier 0 · 只读', descZh: '对 1–20 首候选曲做批量神学与节奏体检，标出低分/D-428 预警并自动附高分替代曲', descEn: 'Batch audit 1-20 candidate songs for theological floor, D-428 hits, tempo arc, and safer replacements' },
+  { name: 'find_similar_songs', tier: 'Tier 0 · 只读', descZh: '按同主题、同经文、同语种与节奏寻找神学更稳妥的相似替代诗歌', descEn: 'Find theologically solid alternatives sharing theme, scripture, language, or tempo' },
+  { name: 'get_my_playlists', tier: 'Tier 0 · 需密钥', descZh: '读取本人已建歌单（支持个人 AI 密钥 tvc_...），帮 AI 自动避开近期刚唱过的歌', descEn: 'Read your own playlists (Personal AI Token tvc_... or Bearer JWT) to avoid repeating recent songs' },
+  { name: 'propose_setlist_save', tier: 'Tier 1 · 两阶段确认', descZh: '提交新歌单保存提案至用户收件箱或生成 1 秒确认链接，物理禁止越权直接改库', descEn: 'Stage a new setlist proposal for 1-tap owner confirmation; never mutates playlists directly' },
+  { name: 'propose_playlist_patch', tier: 'Tier 1 · 两阶段确认', descZh: '提交对已有歌单的替换/增删修改提案，经本人 1 秒确认后方生效', descEn: 'Stage a patch proposal to update an existing playlist with 1-tap owner confirmation' },
+  { name: 'propose_live_queue', tier: 'Tier 1 · 两阶段确认', descZh: '提交小组同屏 / 电视投屏现场队列提案，主领点一下即可上屏开唱', descEn: 'Stage a Group Live / TV Cast worship queue proposal for 1-tap launch' },
+  { name: 'create_worship_slides', tier: 'Tier 1 · 成品出口', descZh: '歌单生成投影片：返回 PPTX 下载链接 + 电视投屏链接 + 每首屏数清单；大动态效果库 8 种（星尘深空/光束扫射/水波荡漾/余烬上升/极光光带/霓虹抽象/几何多边形/彩绘玻璃光）按快慢歌自动选、相邻必不同；歌词只从唱到数据取，缺歌词列出跳过，deck 30 天过期', descEn: 'Turn a setlist into slides: PPTX download + TV projector URL + per-song manifest; 8 big-motion background effects auto-matched to tempo, adjacent songs always differ; lyrics only from TovCore data, decks expire in 30 days' },
+  { name: 'list_my_proposals', tier: 'Tier 0 · 需密钥', descZh: '查询当前账户收件箱中的待确认/已确认提案', descEn: 'List pending/confirmed proposals in the owner inbox' },
+];
+---
+
+<Base
+  title="唱到 MCP · 开放接入与六大 AI 场景"
+  titleEn="TovCore · Remote MCP & AI Scenarios"
+  description="唱到 - 基督教诗歌开放式 Remote MCP 底座：让 Claude、Cursor、ChatGPT 等全生态 AI 直接接入 42,986 首净库、完整神学评鉴、六大敬拜场景与两阶段确认接管。"
+>
+  <article class="mcp-page wrap">
+    <header class="mcp-hero">
+      <p class="mcp-badge"><T zh="唱到 · 开放 MCP v2.3" en="TovCore · Remote MCP v2.3" /></p>
+      <h1><T zh="让全生态 AI 接入有神学护栏的敬拜诗歌底座" en="Connect any AI client to a theologically-reviewed worship catalog" /></h1>
+      <p class="mcp-lead">
+        <T
+          zh="免注册、零密钥即可只读接入 42,986 首敬拜诗歌净库、完整 R2 神学评鉴正文、圣经经文对照、D-428 护栏与 3 套开箱即用敬拜 Prompts。写入歌单与现场投屏队列采用两阶段确认机制，绝不越权修改个人数据。"
+          en="Connect Claude, Cursor, or ChatGPT via Streamable HTTP JSON-RPC 2.0. Read-only lookup, full theological dossiers, resources, and prompts work with zero setup; writes require 1-tap owner confirmation."
+        />
+      </p>
+      <div class="mcp-quick-links">
+        <a class="mcp-pill-link" href="/llms.txt">llms.txt</a>
+        <a class="mcp-pill-link" href="/llms-full.txt">llms-full.txt</a>
+        <a class="mcp-pill-link" href="/.well-known/mcp.json">.well-known/mcp.json</a>
+        <a class="mcp-pill-link" href="/openapi.json">openapi.json</a>
+        <a class="mcp-pill-link" href="/slides/effects/"><T zh="投影片效果库" en="Slide Effect Library" /></a>
+      </div>
+    </header>
+
+    <section class="mcp-card">
+      <div class="mcp-card-head">
+        <h2><T zh="1. 六大核心落地场景" en="1. Six Real-World AI Worship Scenarios" /></h2>
+        <span class="mcp-pill">Claude · ChatGPT · Cursor</span>
+      </div>
+      <div class="mcp-scenarios">
+        {scenarios.map((s) => (
+          <div class="mcp-scenario-item">
+            <div class="mcp-scenario-head">
+              <span class="mcp-scenario-num">{s.num}</span>
+              <h3><T zh={s.titleZh} en={s.titleEn} /></h3>
+            </div>
+            <p class="mcp-scenario-prompt"><T zh={s.promptZh} en={s.promptEn} /></p>
+            <p class="mcp-scenario-flow"><T zh={s.flowZh} en={s.flowEn} /></p>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="mcp-card">
+      <div class="mcp-card-head">
+        <h2><T zh="2. Streamable HTTP 端点与 Markdown 直出" en="2. Streamable HTTP Endpoint & Markdown Negotiation" /></h2>
+        <span class="mcp-pill">JSON-RPC 2.0 · MCP 2025-06-18</span>
+      </div>
+      <div class="mcp-endpoint-row">
+        <code id="mcp-url">{mcpEndpoint}</code>
+        <button type="button" class="mcp-btn" data-copy-text={mcpEndpoint}><T zh="复制地址" en="Copy URL" /></button>
+      </div>
+      <p class="mcp-note">
+        <T
+          zh="任意歌曲页均支持低 Token Markdown 直出：在请求头带 Accept: text/markdown，或直接访问 https://tovcore.com/song/{id}.md。旧版仅支持 stdio 的客户端也可使用本地代理：npx tovcore-mcp。"
+          en="Any song page serves clean Markdown via Accept: text/markdown or /song/{id}.md. Local stdio clients can bridge via npx tovcore-mcp."
+        />
+      </p>
+    </section>
+
+    <section class="mcp-card">
+      <div class="mcp-card-head">
+        <h2><T zh="3. 一键接入 Claude / Cursor / 通用 MCP 客户端" en="3. Quick Config for Claude / Cursor / MCP Clients" /></h2>
+        <button type="button" class="mcp-btn primary" data-copy-text={sampleConfig}><T zh="复制只读 JSON" en="Copy Read-Only JSON" /></button>
+      </div>
+      <pre class="mcp-code"><code>{sampleConfig}</code></pre>
+      <div class="mcp-card-head" style="margin-top:6px;">
+        <strong style="font-size:0.92rem;"><T zh="绑定个人歌单与提案收件箱（在「我的」页一键生成可吊销密钥 tvc_...）" en="Personal Playlists & Proposal Inbox (Generate a revocable tvc_... token in Me)" /></strong>
+        <button type="button" class="mcp-btn" data-copy-text={sampleAuthedConfig}><T zh="复制授权模板" en="Copy Authed JSON" /></button>
+      </div>
+      <pre class="mcp-code"><code>{sampleAuthedConfig}</code></pre>
+    </section>
+
+    <section class="mcp-card">
+      <div class="mcp-card-head">
+        <h2><T zh="4. 开放工具清单（14 项）+ Resources & Prompts" en="4. Available MCP Tools (14) + Resources & Prompts" /></h2>
+        <span class="mcp-pill">D-428 Guard · Two-Phase Lock</span>
+      </div>
+      <div class="mcp-tools">
+        {tools.map((item) => (
+          <div class="mcp-tool-item">
+            <div class="mcp-tool-top">
+              <code>{item.name}</code>
+              <span class="mcp-tier">{item.tier}</span>
+            </div>
+            <p><T zh={item.descZh} en={item.descEn} /></p>
+          </div>
+        ))}
+      </div>
+      <p class="mcp-note">
+        <T
+          zh="内置 Resources：tovcore://rubric（评分标准）、tovcore://scenarios（六大场景）、tovcore://themes（主题/书卷词表）、tovcore://song/{songId}（单曲完整神学档案）。内置 Prompts：sunday-worship-planner、sermon-to-songs、setlist-theology-audit。"
+          en="Built-in Resources: tovcore://rubric, tovcore://scenarios, tovcore://themes, tovcore://song/{songId}. Built-in Prompts: sunday-worship-planner, sermon-to-songs, setlist-theology-audit."
+        />
+      </p>
+    </section>
+
+    <section class="mcp-card">
+      <div class="mcp-card-head">
+        <h2><T zh="5. 在线实时连通测试" en="5. Live Connectivity Probe" /></h2>
+        <button type="button" id="mcp-probe-btn" class="mcp-btn primary"><T zh="测试 get_system_manifest" en="Run get_system_manifest" /></button>
+      </div>
+      <pre id="mcp-probe-out" class="mcp-code"><code>点击上方按钮，直接向 /api/mcp 发送实时 JSON-RPC 2.0 请求…</code></pre>
+    </section>
+  </article>
+</Base>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('[data-copy-text]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const text = btn.dataset.copyText || '';
+      try {
+        await navigator.clipboard.writeText(text);
+        const orig = btn.textContent;
+        btn.textContent = '✓ 已复制';
+        setTimeout(() => {
+          btn.textContent = orig;
+        }, 1600);
+      } catch {}
+    });
+  });
+
+  const probeBtn = document.getElementById('mcp-probe-btn') as HTMLButtonElement | null;
+  const probeOut = document.getElementById('mcp-probe-out');
+  probeBtn?.addEventListener('click', async () => {
+    if (!probeOut) return;
+    probeBtn.disabled = true;
+    probeOut.textContent = '请求中…';
+    try {
+      const res = await fetch('/api/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'get_system_manifest', arguments: {} },
+        }),
+      });
+      const data = await res.json();
+      probeOut.textContent = JSON.stringify(data?.result?.structuredContent ?? data, null, 2);
+    } catch (err) {
+      probeOut.textContent = String(err);
+    } finally {
+      probeBtn.disabled = false;
+    }
+  });
+</script>
+
+<style>
+  .mcp-page {
+    padding-block: 28px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .mcp-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mcp-badge {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    background: var(--surface-soft);
+    color: var(--link);
+    border: 1px solid var(--border);
+  }
+  .mcp-hero h1 {
+    font-size: clamp(1.45rem, 3vw, 2rem);
+    line-height: 1.25;
+  }
+  .mcp-lead {
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+  .mcp-quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .mcp-pill-link {
+    font-size: 0.8rem;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--surface-soft);
+    color: var(--link);
+    border: 1px solid var(--border);
+    text-decoration: none;
+  }
+  .mcp-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .mcp-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .mcp-card-head h2 {
+    font-size: 1.05rem;
+    margin: 0;
+  }
+  .mcp-pill {
+    font-size: 0.78rem;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--surface-soft);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+  }
+  .mcp-scenarios {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+  }
+  .mcp-scenario-item {
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mcp-scenario-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .mcp-scenario-num {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--link);
+    border: 1px solid var(--border);
+  }
+  .mcp-scenario-head h3 {
+    font-size: 0.95rem;
+    margin: 0;
+  }
+  .mcp-scenario-prompt {
+    font-size: 0.84rem;
+    margin: 0;
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .mcp-scenario-flow {
+    font-size: 0.82rem;
+    margin: 0;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+  .mcp-endpoint-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+  }
+  .mcp-endpoint-row code {
+    font-size: 0.9rem;
+    word-break: break-all;
+  }
+  .mcp-code {
+    margin: 0;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    overflow-x: auto;
+    font-size: 0.84rem;
+    line-height: 1.5;
+  }
+  .mcp-note {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    line-height: 1.55;
+  }
+  .mcp-btn {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    color: var(--text);
+    font-size: 0.84rem;
+    cursor: pointer;
+  }
+  .mcp-btn.primary {
+    background: var(--link);
+    color: var(--surface);
+    border-color: var(--link);
+  }
+  .mcp-tools {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 10px;
+  }
+  .mcp-tool-item {
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mcp-tool-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .mcp-tool-top code {
+    font-size: 0.86rem;
+    font-weight: 700;
+  }
+  .mcp-tier {
+    font-size: 0.72rem;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+  }
+  .mcp-tool-item p {
+    margin: 0;
+    font-size: 0.83rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+</style>

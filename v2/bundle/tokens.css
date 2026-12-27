@@ -1,0 +1,44 @@
+/* TovCore V2 Sanctuary 单一系统色彩令牌表（唯一真源：web/src/styles/theme-palette.ts）
+   业务页面与组件 CSS 严禁私自裸写 #hex / rgb() / hsl()，统一引用本表语义变量。 */
+:root,
+[data-theme="dark"],
+[data-theme="light"] {
+  --shell-gap: #000000;
+  --background: #121212;
+  --surface: #121212;
+  --surface-elevated: #1A1A22;
+  --surface-soft: #24242E;
+  --surface-hover: #2E2E3B;
+  --quick-card-bg: #262632;
+  --player-bar: #000000;
+  --mini-player-bg: #2B1F4E;
+  --text-primary: #FFFFFF;
+  --text-secondary: #B3B3B3;
+  --text-tertiary: #7F7F8C;
+  --border: rgba(255, 255, 255, 0.08);
+  --divider: rgba(255, 255, 255, 0.07);
+
+  /* TovCore Signature Accent */
+  --primary: #8B5CF6;
+  --primary-hover: #9F75FF;
+  --primary-text: #FFFFFF;
+  --theology-bg: rgba(139, 92, 246, 0.18);
+  --theology-text: #CDB8FF;
+  --theology-border: rgba(139, 92, 246, 0.35);
+  --gold-bg: rgba(246, 201, 139, 0.14);
+  --gold-text: #F6C98B;
+  --admin: #FBBF24;
+  --admin-bg: rgba(251, 191, 36, 0.14);
+  --admin-border: rgba(251, 191, 36, 0.36);
+  --danger: #F87171;
+  --danger-bg: rgba(248, 113, 113, 0.14);
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+
+  /* 浮层胶囊、提示条与遮罩语义色（群组页等复用） */
+  --utility-pill-bg: #1F1F29;
+  --probe-hud-border: rgba(167, 139, 250, 0.42);
+  --probe-toast-bg: rgba(26, 26, 34, 0.96);
+  --probe-toast-fg: #FFFFFF;
+  --phone-stage-scrim: rgba(6, 6, 12, 0.88);
+  --phone-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+}

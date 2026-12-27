@@ -1,0 +1,41 @@
+---
+import Base from '../layouts/Base.astro';
+import { marked } from 'marked';
+// 标准只维护一份：直接读 docs/THEOLOGY-RUBRIC.md，渲染前去掉内部备注（来源、给提示词的说明）
+import raw from '../../../docs/THEOLOGY-RUBRIC.md?raw';
+// 英文版（D-43）：docs/THEOLOGY-RUBRIC.en.md，改中文标准时要同步改它
+import rawEn from '../../../docs/THEOLOGY-RUBRIC.en.md?raw';
+import T from '../components/T.astro';
+
+const md = raw
+  .split('\n')
+  .filter((l) => !l.startsWith('来源：'))
+  .join('\n')
+  .replace('（写进 AI 提示词，最重要）', '（最重要）')
+  .replace('## AI 容易犯的错（提示词里逐条防）', '## 评鉴时特别防范的错误')
+  .replace(/\bAI\b/g, '评鉴模型'); // D-27：对外不写 AI
+const html = await marked.parse(md);
+const mdEn = rawEn
+  .split('\n')
+  .filter((l) => !l.startsWith('Source:'))
+  .join('\n')
+  .replace(' (to be written into the AI prompt; most important)', ' (most important)')
+  .replace('## Common AI Mistakes (guard against each in the prompt)', '## Mistakes the Review Guards Against')
+  .replace(/\bThe AI\b/g, 'The review model')
+  .replace(/\bAI\b/g, 'review model');
+const htmlEn = await marked.parse(mdEn);
+---
+<Base title="神学评分标准" titleEn="Theology Standard" description="唱到神学性评分标准：合乎圣经、神学焦点、神学表达清晰度三小项的评分细则与不可扣分原则。">
+  <article class="wrap">
+    <div class="card prose">
+      <p class="small muted intro"><T zh="每首歌的神学性评级都由唱到评鉴模型按下面这份公开标准评出。改标准会升版本号，并重新评鉴全部诗歌。" en="Every theology rating is produced by the TovCore review model against the public standard below. Any change to the standard bumps its version number, and every song is reviewed again." /></p>
+      <p class="small muted intro"><T zh="2026 年 10 月起正在换新标准 v3.3（总分 = 底分 7.0 ＋ 内容丰富度 − 扣分），赞美之泉、约书亚乐团、Hillsong 已按新标准重评，其余歌陆续重评。重评期间两套分数并存，新标准评下来平均低约 0.9 分。下面仍是旧标准全文，新标准定稿后替换。" en="From October 2026 we are moving to standard v3.3 (score = base 7.0 + richness − deductions). Stream of Praise, Joshua Band and Hillsong have been re-rated; other songs follow. Until then both scales coexist; the new standard scores about 0.9 lower on average. The full text below is still the old standard until v3.3 is finalized." /></p>
+      <div class="i-zh" set:html={html} />
+      <div class="i-en" lang="en" set:html={htmlEn} />
+    </div>
+  </article>
+</Base>
+
+<style>
+  .intro { margin-top: 0; }
+</style>

@@ -1,0 +1,41 @@
+---
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+<Base title="发帖" titleEn="New post" noindex>
+  <div class="wrap" data-page="compose"><h1><T zh="发帖" en="New post" /></h1>
+    <form id="cm-form" class="cm-form">
+      <label for="cm-text"><T zh="正文" en="Post" /></label><textarea id="cm-text" rows="3" maxlength="5000" required></textarea>
+      <label for="cm-scr"><T zh="挂一段经文（选填）" en="Scripture (optional)" /></label><input id="cm-scr" class="cm-scr" maxlength="60" />
+      <p class="small muted"><T zh="正文里写 #词 就是标签，比如 #主日敬拜。不能有网址、电话、微信 / QQ 等联系方式；请尊重不同宗派的看法，对事不对人。" en="Write #word in the text to tag it, e.g. #SundayWorship. No links, phone numbers or contact handles. Respect other traditions — discuss ideas, not people." /></p>
+      <p class="small err" id="cm-err" hidden></p>
+      <p><button class="btn" type="submit" id="cm-send"><T zh="发布" en="Post" /></button></p>
+    </form>
+  </div>
+</Base>
+<script>
+  import { navigate } from 'astro:transitions/client';
+  import { onPage } from '../scripts/page';
+  import { t } from '../scripts/i18n';
+  import { getUser } from '../scripts/auth';
+  import { toast } from '../scripts/store';
+  import { createPost, postError, postUrl } from '../scripts/posts';
+  onPage('[data-page="compose"]', (page, signal) => {
+    const form = page.querySelector<HTMLFormElement>('form')!, text = page.querySelector<HTMLTextAreaElement>('#cm-text')!, scr = page.querySelector<HTMLInputElement>('#cm-scr')!, err = page.querySelector<HTMLElement>('#cm-err')!;
+    text.placeholder = t('写点什么，和大家聊聊…一首歌、一句歌词、敬拜里的事都可以', 'Say something to everyone… a song, a lyric, something from worship');
+    scr.placeholder = t('如 罗马书 8:28', 'e.g. Romans 8:28');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); err.hidden = true;
+      if (!getUser()) { toast(t('先登录，才能发帖', 'Sign in to post')); document.getElementById('auth-btn')?.click(); return; }
+      const btn = page.querySelector<HTMLButtonElement>('#cm-send')!; btn.disabled = true;
+      try { const id = await createPost(text.value.trim(), null, scr.value); if (!signal.aborted) await navigate(postUrl(id)); }
+      catch (x) { if (!signal.aborted) { err.textContent = postError(x); err.hidden = false; } }
+      finally { btn.disabled = false; }
+    }, { signal });
+  });
+</script>
+<style>
+  label { display: block; margin: 16px 0 6px; font-weight: 600; }
+  textarea, input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); font: inherit; }
+  .err { color: var(--danger, #c0392b); }
+</style>

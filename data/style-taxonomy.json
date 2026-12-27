@@ -1,0 +1,39 @@
+{
+  "version": "style-v1",
+  "note": "D-225 推荐用的风格标签：情绪基调 / 能量 / 曲风。只描述歌听起来什么样，和 taxonomy.json（主题、环节、形式）分开，改这里只重跑 trial/style_tag.py。 sounds（D-306）：声音风格，听起来什么样，用户标、以后音频模型打底。",
+  "moods": [
+    {"code": "celebration", "zh": "欢庆喜乐", "en": "Celebration", "rule": "歌词以欢呼、喜乐、庆祝为主"},
+    {"code": "awe", "zh": "敬畏庄严", "en": "Awe", "rule": "歌词以神的圣洁、威严、伟大为主，口吻庄重"},
+    {"code": "intimate", "zh": "亲密温柔", "en": "Intimate", "rule": "像对神倾心说话，爱慕、亲近、温柔"},
+    {"code": "contemplative", "zh": "安静默想", "en": "Contemplative", "rule": "安静、等候、默想、安息"},
+    {"code": "penitent", "zh": "认罪痛悔", "en": "Penitent", "rule": "明写认罪、悔改、破碎"},
+    {"code": "longing", "zh": "渴慕呼求", "en": "Longing", "rule": "渴慕、呼求、迫切祈求神来"},
+    {"code": "hope_comfort", "zh": "盼望安慰", "en": "Hope & Comfort", "rule": "在难处中得安慰、有盼望、被扶持"},
+    {"code": "triumph", "zh": "宣告得胜", "en": "Triumph", "rule": "宣告得胜、争战、能力、坚定的宣告"},
+    {"code": "dedication", "zh": "委身立志", "en": "Dedication", "rule": "立志跟随、奉献、差遣"},
+    {"code": "lament", "zh": "哀叹诉说", "en": "Lament", "rule": "向神诉苦、问为什么、哀伤"}
+  ],
+  "energies": [
+    {"code": "high", "zh": "快", "en": "Upbeat", "rule": "节奏明快、适合拍手跳跃的赞美"},
+    {"code": "mid", "zh": "中", "en": "Mid-tempo", "rule": "中速，既不激昂也不安静"},
+    {"code": "low", "zh": "慢", "en": "Slow", "rule": "慢歌、抒情、安静敬拜"}
+  ],
+  "styles": [
+    {"code": "hymn", "zh": "传统圣诗", "en": "Hymn", "rule": "传统圣诗：多节、押韵、文言或旧式用语，或年代久远"},
+    {"code": "modern_worship", "zh": "现代敬拜", "en": "Modern Worship", "rule": "现代敬拜团体风格：重复副歌、桥段、口语化"},
+    {"code": "ccm", "zh": "福音流行", "en": "CCM", "rule": "个人演唱的福音流行歌，叙事或见证感强，不太像会众唱"},
+    {"code": "scripture_song", "zh": "经文诗歌", "en": "Scripture Song", "rule": "歌词几乎照搬经文"},
+    {"code": "children", "zh": "儿童诗歌", "en": "Children", "rule": "明显写给儿童唱"},
+    {"code": "choral", "zh": "诗班合唱", "en": "Choral", "rule": "诗班 / 合唱作品，结构复杂、篇幅长"}
+  ],
+  "sounds": [
+    {"code": "band", "zh": "乐队摇滚", "en": "Band & Rock", "rule": "鼓、电吉他、贝斯撑满，副歌层层推高，现场感强"},
+    {"code": "electronic", "zh": "电子流行", "en": "Electronic Pop", "rule": "合成器、电子鼓、流行制作，律动感强"},
+    {"code": "piano", "zh": "钢琴抒情", "en": "Piano Ballad", "rule": "钢琴或弦乐垫底，人声在前，鼓很少或没有"},
+    {"code": "acoustic", "zh": "原声民谣", "en": "Acoustic & Folk", "rule": "木吉他为主，简单温暖，像围在一起唱"},
+    {"code": "choir", "zh": "诗班管弦", "en": "Choir & Orchestra", "rule": "合唱团、管弦乐或管风琴为主"},
+    {"code": "gospel", "zh": "福音灵魂", "en": "Gospel & Soul", "rule": "黑人福音、灵魂乐：大和声、领唱和诗班一呼一应"},
+    {"code": "chinese_folk", "zh": "中国民歌风", "en": "Chinese Folk", "rule": "五声音阶、旋律朴素，像中国民歌（如迦南诗选）"},
+    {"code": "instrumental", "zh": "纯音乐", "en": "Instrumental", "rule": "没有人声，只有乐器"}
+  ]
+}

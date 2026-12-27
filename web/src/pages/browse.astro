@@ -1,0 +1,378 @@
+---
+import Base from '../layouts/Base.astro';
+import FormZone from '../components/FormZone.astro';
+import SearchBox from '../components/SearchBox.astro';
+import { songs, byTopic, byArtist, byBook, topicUrl, artistUrl, bookUrl, langGroup, SERIES, SERIES_GROUPS, seriesSongs, seriesUrl, TEACHING } from '../lib/songs';
+import { BOOKS } from '../lib/bible';
+const popularTiers = [true]; // 热门始终可用，排名在打开时从全站播放统计读取
+import { THEMES, SCENE_LIST, byTheme, byScene, artistInfoOf } from '../lib/ssr/list-view';
+import { artistPortrait } from '../lib/artist-portraits';
+import { ERAS, ERA_LIVE } from '../lib/era';
+import { azGroups } from '../lib/az';
+
+// 主题 = 受控 40 个分 4 组（D-242），场景 = 节期与圣礼 + 聚会环节（D-241）；组内按首数排。爱赞美原标签不再列，只留给搜索
+const group = <T extends { group?: string; g?: string }>(list: T[], n: (x: T) => number, key: (x: T) => string) =>
+  [...new Set(list.map(key))].map((g) => [g, list.filter((x) => key(x) === g && n(x) > 0).sort((a, b) => n(b) - n(a))] as const).filter(([, l]) => l.length);
+const themeGroups = group(THEMES, (t) => byTheme.get(t.code)?.length ?? 0, (t) => t.group);
+const sceneGroups = group(SCENE_LIST, (t) => byScene.get(t.key)?.length ?? 0, (t) => t.g);
+const GROUP_EN: Record<string, string> = { '救恩与福音': 'Salvation & Gospel', '神是谁 / 神的作为': 'Who God Is & What God Does', '基督 / 圣灵': 'Christ & the Spirit', '基督徒生命': 'Christian Life' };
+const nThemes = themeGroups.reduce((n, [, l]) => n + l.length, 0), nScenes = sceneGroups.reduce((n, [, l]) => n + l.length, 0);
+const artists = [...byArtist].sort((a, b) => b[1].length - a[1].length);
+// 音乐人默认 A–Z（D-405）：每个字母前一个小标题；「歌最多」用 CSS order 按 --o（歌数名次）重排，不用再出一份
+const artistRank = new Map(artists.map(([a], i) => [a, i]));
+const artistAZ = azGroups(artists, ([a]) => a);
+const books = BOOKS.filter(([c]) => byBook.has(c));
+// 系列（D-420，跟安卓 D-418）：按组（诗歌本 / 儿童诗歌 / 专辑系列）列，组内照 data/series.json 的顺序（首数多的在前）
+const seriesGroups = SERIES_GROUPS.map((g) => [g, SERIES.filter((x) => x.group === g.code).map((x) => [x, seriesSongs(x).length] as const).filter(([, n]) => n)] as const).filter(([, l]) => l.length);
+const nSeries = seriesGroups.reduce((n, [, l]) => n + l.length, 0);
+// 音乐人按年代筛（D-294）：团体按成立年、个人按出道年；顶上一排年代胶囊，浏览器里按 data-era 藏行
+const artistEra = new Map(ERA_LIVE ? artists.map(([a]) => [a, artistInfoOf(a).era]) : []);
+const eraN = ERAS.map((e) => ({ ...e, n: [...artistEra.values()].filter((x) => x === e.key).length })).filter((e) => e.n);
+import T from '../components/T.astro';
+import PickSwitch from '../components/PickSwitch.astro';
+import { artistEn, bookEn } from '../lib/i18n';
+import { LANGS } from '../lib/revisions';
+import { hasAudio } from '../lib/audio';
+// 按语言（D-352）：中文 / 英文链到全部歌曲页，韩文 / 日文歌少，直接列在这里（按分排）
+const byLang = new Map(LANGS.map(([k]) => [k, songs.filter((s) => s.lang === k)]));
+// 最新收录（D-357）：只列真有可播音源（MP3 或官方 YouTube，不含伯特利禁播）的歌，按收录日期倒序最多列 300 首
+const shownBy = (s: (typeof songs)[number]) => s.addedVer || s.artist;
+const roundRobinByArtist = (list: typeof songs) => {
+  const buckets = new Map<string, typeof songs>();
+  for (const s of [...list].sort((a, b) => shownBy(a).localeCompare(shownBy(b)) || a.title.localeCompare(b.title))) {
+    const k = shownBy(s);
+    (buckets.get(k) ?? buckets.set(k, []).get(k)!).push(s);
+  }
+  const queues = [...buckets.values()];
+  const out: typeof songs = [];
+  for (let round = 0, moved = true; moved; round += 1) {
+    moved = false;
+    for (const q of queues) {
+      if (round < q.length) { out.push(q[round]); moved = true; }
+    }
+  }
+  return out;
+};
+const interleaveDay = (list: typeof songs) => {
+  const zhQ = roundRobinByArtist(list.filter((s) => s.lang !== 'en'));
+  const enQ = roundRobinByArtist(list.filter((s) => s.lang === 'en'));
+  const out: typeof songs = [];
+  for (let i = 0; i < Math.max(zhQ.length, enQ.length); i += 1) {
+    if (i < zhQ.length) out.push(zhQ[i]);
+    if (i < enQ.length) out.push(enQ[i]);
+  }
+  return out;
+};
+const playableAdded = songs.filter((s) => s.added && hasAudio(s.id));
+const allDatesDesc = [...new Set(playableAdded.map((s) => s.added!))].sort((a, b) => b.localeCompare(a));
+const newest = allDatesDesc.flatMap((d) => interleaveDay(playableAdded.filter((s) => s.added === d))).slice(0, 300);
+const newDays = [...new Set(newest.map((s) => s.added!))].map((d) => [d, newest.filter((s) => s.added === d), playableAdded.filter((s) => s.added === d).length] as const);
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayZh = (d: string) => `${Number(d.slice(5, 7))} 月 ${Number(d.slice(8, 10))} 日`, dayEn = (d: string) => `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
+const fewLang = (k: string) => [...(byLang.get(k) ?? [])].sort((a, b) => (b.evaluation?.theology ?? 0) - (a.evaluation?.theology ?? 0));
+---
+<Base title="分类" titleEn="Browse" description={`按主题、音乐人、经文书卷浏览 ${songs.length} 首敬拜诗歌。`}>
+  <div data-page="browse" class="wrap">
+    <PickSwitch on="browse" />
+    <h1><T zh="分类" en="Browse" /></h1>
+    <T block>
+      <Fragment slot="zh"><p class="muted intro">共 {songs.length} 首，可以按主题、音乐人或经文书卷浏览。找不到想要的歌？<a href="/submit">告诉我们</a>。</p></Fragment>
+      <Fragment slot="en"><p class="muted intro">{songs.length} songs, by topic, artist or book of the Bible. Can’t find a song? <a href="/submit">Tell us</a>.</p></Fragment>
+    </T>
+    <SearchBox />
+
+    <div class="tabs" role="tablist">
+      {popularTiers.length > 0 && <button role="tab" aria-selected="true" data-tab="popular"><T zh="热门" en="Popular" /></button>}
+      {newest.length > 0 && <button role="tab" aria-selected="false" data-tab="new"><T zh="最新收录" en="New" /></button>}
+      <button role="tab" aria-selected="false" data-tab="forms"><T zh="歌词 / 歌谱" en="Lyrics & charts" /></button>
+      <button role="tab" aria-selected={popularTiers.length ? 'false' : 'true'} data-tab="topic"><T zh="主题" en="Topics" /> <span>{nThemes}</span></button>
+      <button role="tab" aria-selected="false" data-tab="scene"><T zh="场景" en="Occasions" /> <span>{nScenes}</span></button>
+      <button role="tab" aria-selected="false" data-tab="artist"><T zh="音乐人" en="Artists" /> <span>{artists.length}</span></button>
+      <button role="tab" aria-selected="false" data-tab="book"><T zh="经文" en="Scripture" /> <span>{books.length}</span></button>
+      <button role="tab" aria-selected="false" data-tab="lang"><T zh="语言" en="Language" /></button>
+      {nSeries > 0 && <button role="tab" aria-selected="false" data-tab="series"><T zh="系列" en="Series" /> <span>{nSeries}</span></button>}
+      {TEACHING.length > 0 && <button role="tab" aria-selected="false" data-tab="teach"><T zh="教学" en="Lessons" /> <span>{TEACHING.length}</span></button>}
+    </div>
+
+    {popularTiers.length > 0 && (
+      <section class="card pane" data-pane="popular">
+        <p class="small muted"><T zh="按全站累计有效播放量排序（听满 30 秒计一次），每分钟更新。" en="Ranked by site-wide plays of at least 30 seconds. Updates every minute." /></p>
+        <p data-popular-status><T zh="正在读取热门…" en="Loading popular artists…" /></p>
+        <ul class="tags" data-popular-list></ul>
+      </section>
+    )}
+
+    {newest.length > 0 && (
+      <section class="card pane" data-pane="new" hidden>
+        <div class="cs-filter" role="group" aria-label="最新收录筛选">
+          <button type="button" class="cs-fbtn" data-new-filter="all" aria-pressed="true"><T zh="全部" en="All" /></button>
+          <button type="button" class="cs-fbtn" data-new-filter="rated" aria-pressed="false"><T zh="只看已评鉴" en="Reviewed only" /></button>
+        </div>
+        <div data-cs-new-wrap hidden></div>
+        {newDays.map(([d, l, n]) => {
+          const ratedCount = l.filter((x) => Boolean(x.evaluation)).length;
+          return (
+            <div data-new-day-group data-day-zh={dayZh(d)} data-day-en={dayEn(d)} data-day-total={String(n)} data-day-rated={String(ratedCount)}>
+              <h3 class="small muted lbl"><span class="i-zh" lang="zh-Hans" data-day-count-zh>{`${dayZh(d)} · ${n} 首`}</span><span class="i-en" lang="en" data-day-count-en>{`${dayEn(d)} · ${n} songs`}</span></h3>
+              <ul class="newl">
+                {l.map((x) => (
+                  <li data-unrated={!x.evaluation ? '1' : undefined}>
+                    <a href={`/song/${x.id}`}>{x.title}</a>{' '}
+                    <span class="small muted">{x.addedVer ? <T zh={`新增 ${x.addedVer} 的版本`} en={`New: ${artistEn(x.addedVer) || x.addedVer}’s version`} /> : <T zh={x.artist} en={artistEn(x.artist) || x.artist} />}</span>
+                    {!x.evaluation && <Fragment>{' '}<span class="cs-pill"><T zh="待评鉴" en="Unreviewed" /></span></Fragment>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </section>
+    )}
+
+    <section class="pane" data-pane="forms" hidden><FormZone /></section>
+    <section class="card pane" data-pane="topic" hidden={popularTiers.length > 0}>
+      {themeGroups.map(([g, l]) => (
+        <>
+          <h3 class="small muted lbl"><T zh={g} en={GROUP_EN[g] ?? g} /></h3>
+          <ul class="tags">{l.map((t) => <li><a class="tag tag--theology chip" href={`/theme/${t.code}/`}><T zh={t.zh} en={t.en} /> <span>{byTheme.get(t.code)!.length}</span></a></li>)}</ul>
+        </>
+      ))}
+    </section>
+
+    <section class="card pane" data-pane="scene" hidden>
+      {sceneGroups.map(([g, l]) => (
+        <>
+          <h3 class="small muted lbl"><T zh={g === 'o' ? '节期与圣礼' : '聚会环节'} en={g === 'o' ? 'Seasons & sacraments' : 'In the service'} /></h3>
+          <ul class="tags">{l.map((t) => <li><a class="tag chip" href={`/scene/${t.key}/`}><T zh={t.zh} en={t.en} /> <span>{byScene.get(t.key)!.length}</span></a></li>)}</ul>
+        </>
+      ))}
+    </section>
+
+    <section class="card pane" data-pane="artist" hidden>
+      {eraN.length > 0 && (
+        <div class="srcf small era-f" role="group" aria-label="按年代筛选">
+          <button type="button" data-era-btn="" aria-pressed="true"><T zh="全部" en="All" /></button>
+          {eraN.map((e) => <button type="button" data-era-btn={e.key} aria-pressed="false"><T zh={`${e.zh} ${e.n}`} en={`${e.en} ${e.n}`} /></button>)}
+        </div>
+      )}
+      <div class="srcf small az-sort" role="group" aria-label="排序">
+        <button type="button" data-az-sort="az" aria-pressed="true">A–Z</button>
+        <button type="button" data-az-sort="count" aria-pressed="false"><T zh="歌最多" en="Most songs" /></button>
+      </div>
+      <ul class="tags slf azl" data-sort="az">
+        {artistAZ.map(([l, xs]) => (
+          <>
+            <li class="azh" aria-hidden="true">{l}</li>
+            {xs.map(([a, list]) => {
+              const pt = artistPortrait(a);
+              return <li data-sl={list[0] && langGroup(list[0])} data-era={artistEra.get(a) ?? ''} style={`--o:${artistRank.get(a)}`}><a class="tag chip" href={artistUrl(a)}>{pt && <img class="av-xs" src={pt.avatar} alt="" loading="lazy" decoding="async" width="22" height="22" />}<T zh={a} en={artistEn(a)} /> <span>{list.length}</span></a></li>;
+            })}
+          </>
+        ))}
+      </ul>
+    </section>
+
+    <section class="card pane" data-pane="book" hidden>
+      <p class="ss"><a href="/scripture-songs"><T zh="经文诗歌 · 歌词照圣经原文唱的歌 →" en="Scripture songs · lyrics sung straight from the Bible →" /></a></p>
+      {(['旧约', '新约'] as const).map((tm) => (
+        <>
+          <h3 class="small muted lbl"><T zh={tm} en={tm === '旧约' ? 'Old Testament' : 'New Testament'} /></h3>
+          <ul class="tags">
+            {books.filter(([, , t]) => t === tm).map(([c, n]) => (
+              <li><a class="tag chip" href={bookUrl(c)}><T zh={n} en={bookEn(c)} /> <span>{byBook.get(c)!.length}</span></a></li>
+            ))}
+          </ul>
+        </>
+      ))}
+    </section>
+    <section class="card pane" data-pane="lang" hidden>
+      <ul class="tags">
+        {LANGS.filter(([k]) => byLang.get(k)!.length).map(([k, zh, en]) => (
+          <li><a class="tag chip" href={k === 'zh' ? '/songs/' : k === 'en' ? '/songs/en/' : `#lang-${k}`}><T zh={zh} en={en} /> <span>{byLang.get(k)!.length}</span></a></li>
+        ))}
+      </ul>
+      {LANGS.filter(([k]) => k !== 'zh' && k !== 'en' && byLang.get(k)!.length).map(([k, zh, en]) => (
+        <>
+          <h3 class="small muted lbl" id={`lang-${k}`}><T zh={`${zh}歌`} en={`${en} songs`} /></h3>
+          <ul class="tags">
+            {fewLang(k).map((x) => <li><a class="tag chip" href={`/song/${x.id}`}>{x.title}</a></li>)}
+          </ul>
+        </>
+      ))}
+      <p class="small muted"><T zh="语言标错了？播放时点歌名下面的语言标签就能改。" en="Wrong language? Tap the language tag under the song while it plays to fix it." /></p>
+    </section>
+    {nSeries > 0 && (
+      <section class="card pane" data-pane="series" hidden>
+        {seriesGroups.map(([g, list]) => (
+          <>
+            <h3 class="small muted lbl"><T zh={g.name} en={g.en} /></h3>
+            <ul class="serl">
+              {list.map(([x, n]) => <li><a href={seriesUrl(x) + '/'}><T zh={x.name} en={x.en || x.name} /><span class="small muted"><T zh={`${x.albums.length} 卷 · ${n}`} en={`${x.albums.length} vols · ${n}`} /></span></a></li>)}
+            </ul>
+          </>
+        ))}
+      </section>
+    )}
+    {/* 教学（D-427）：音乐人官方频道的教弹 / 教唱 / 带敬拜教学视频，不当歌，点了去 YouTube 看 */}
+    {TEACHING.length > 0 && (
+      <section class="card pane" data-pane="teach" hidden>
+        <ul class="teach">
+          {TEACHING.map((x) => (
+            <li><a href={`https://www.youtube.com/watch?v=${x.youtube}`} target="_blank" rel="noopener">
+              <img src={`https://i.ytimg.com/vi/${x.youtube}/mqdefault.jpg`} alt="" loading="lazy" width="160" height="90" />
+              <span><b>{x.title}</b><span class="small muted">{x.artist} · YouTube</span></span>
+            </a></li>
+          ))}
+        </ul>
+      </section>
+    )}
+  </div>
+</Base>
+
+<script>
+  import { onPage } from '../scripts/page';
+  import { loadPopular } from '../scripts/popular';
+  import { listCommunitySongs, type CommunitySong } from '../scripts/community-songs';
+  import { h, t } from '../scripts/i18n';
+  import * as P from '../scripts/player';
+
+  onPage('[data-page="browse"]', (_el, signal) => {
+    loadPopular(_el as HTMLElement, signal);
+    const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+    const panes = [...document.querySelectorAll<HTMLElement>('[data-pane]')];
+    const show = (k: string) => {
+      tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === k)));
+      panes.forEach((p) => (p.hidden = p.dataset.pane !== k));
+      try { sessionStorage.setItem('browse-tab', k); } catch {}
+    };
+    tabs.forEach((t) => t.addEventListener('click', () => show(t.dataset.tab!), { signal }));
+    const qp = new URLSearchParams(location.search).get('tab');
+    if (qp && tabs.some((t) => t.dataset.tab === qp)) show(qp);
+    else { try { const k = sessionStorage.getItem('browse-tab'); if (k && tabs.some((t) => t.dataset.tab === k)) show(k); } catch {} }
+
+    // 实时公共收录（2A）：合并到「最新收录」顶部，支持「全部 / 只看已评鉴」筛选
+    const esc = (x: string) => x.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+    const csWrap = document.querySelector<HTMLElement>('[data-cs-new-wrap]');
+    const filterBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-new-filter]')];
+    let ratedOnly = false;
+    let csItems: CommunitySong[] = [];
+    const renderCommunity = () => {
+      if (!csWrap) return;
+      if (ratedOnly || !csItems.length) { csWrap.hidden = true; return; }
+      csWrap.hidden = false;
+      csWrap.innerHTML = `<h3 class="small muted lbl">${h(`最新提交 · ${csItems.length} 首`, `Recently added · ${csItems.length}`)}</h3><ul class="newl newl-cs">`
+        + csItems.map((s) => `<li><a href="/song/${encodeURIComponent(s.song_id)}">${esc(s.title)}</a> <span class="small muted">${esc(s.artist || t('外部收录', 'External'))}</span> <span class="cs-pill">${h('待评鉴', 'Unreviewed')}</span><button type="button" class="cs-play" data-cs-play="${esc(s.song_id)}" aria-label="${esc(t(`播放：${s.title}`, `Play: ${s.title}`))}">▶</button></li>`).join('')
+        + '</ul>';
+    };
+    const applyStaticRatedFilter = () => {
+      document.querySelectorAll<HTMLElement>('[data-new-day-group]').forEach((grp) => {
+        let vis = 0;
+        grp.querySelectorAll<HTMLElement>('li').forEach((li) => {
+          const hide = ratedOnly && li.dataset.unrated === '1';
+          li.hidden = hide;
+          if (!hide) vis += 1;
+        });
+        grp.hidden = vis === 0;
+        const cnt = ratedOnly ? grp.dataset.dayRated : grp.dataset.dayTotal;
+        const zhEl = grp.querySelector<HTMLElement>('[data-day-count-zh]');
+        const enEl = grp.querySelector<HTMLElement>('[data-day-count-en]');
+        if (zhEl && cnt != null) zhEl.textContent = `${grp.dataset.dayZh} · ${cnt} 首`;
+        if (enEl && cnt != null) enEl.textContent = `${grp.dataset.dayEn} · ${cnt} songs`;
+      });
+    };
+    filterBtns.forEach((b) => b.addEventListener('click', () => {
+      ratedOnly = b.dataset.newFilter === 'rated';
+      filterBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      renderCommunity();
+      applyStaticRatedFilter();
+    }, { signal }));
+    csWrap?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-cs-play]');
+      if (!btn) return;
+      void P.playIds([btn.dataset.csPlay!], { shuffle: false, openYtSheet: true });
+    }, { signal });
+    const loadCs = (force = false) => {
+      void listCommunitySongs(force, 60).then((list) => {
+        if (signal.aborted) return;
+        csItems = list;
+        renderCommunity();
+      }).catch(() => {});
+    };
+    loadCs(false);
+    window.addEventListener('tovcore:community-songs-changed', () => loadCs(true), { signal });
+    // 音乐人按年代筛（D-294）：再点一次同一个 = 全部
+    const eraBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-era-btn]')];
+    eraBtns.forEach((b) => b.addEventListener('click', () => {
+      const k = b.getAttribute('aria-pressed') === 'true' && b.dataset.eraBtn ? '' : b.dataset.eraBtn!;
+      eraBtns.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.eraBtn === k)));
+      document.querySelectorAll<HTMLElement>('[data-pane="artist"] li[data-era]').forEach((li) => (li.hidden = !!k && li.dataset.era !== k));
+      syncHeads();
+    }, { signal }));
+    // 音乐人 A–Z / 歌最多（D-405）
+    const azl = document.querySelector<HTMLElement>('.azl');
+    const sortBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-az-sort]')];
+    sortBtns.forEach((b) => b.addEventListener('click', () => {
+      sortBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      if (azl) azl.dataset.sort = b.dataset.azSort!;
+    }, { signal }));
+    // 字母下一个都看不见（年代筛掉 / 语言藏掉）就把字母也藏起来
+    function syncHeads() {
+      let head: HTMLElement | null = null, any = false;
+      const done = () => { if (head) head.hidden = !any; };
+      for (const li of azl?.children ?? []) {
+        const el = li as HTMLElement;
+        if (el.classList.contains('azh')) { done(); head = el; any = false; }
+        else if (!el.hidden && getComputedStyle(el).display !== 'none') any = true;
+      }
+      done();
+    }
+    syncHeads();
+    const mo = new MutationObserver(syncHeads);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-lang', 'data-both'] });
+    signal.addEventListener('abort', () => mo.disconnect());
+
+  });
+</script>
+
+<style>
+  /* 系列（D-420，同安卓 SeriesList）：一行一个，右边「N 卷 · M」 */
+  .serl { list-style: none; padding: 0; margin: 0 0 8px; }
+  .teach { list-style: none; padding: 0; margin: 0; }
+  .teach a { display: flex; gap: 12px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--border); color: var(--text-primary); text-decoration: none; }
+  .teach img { width: 120px; height: 68px; object-fit: cover; border-radius: 8px; flex: none; background: #000; }
+  .teach a > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .serl a { display: flex; justify-content: space-between; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--border); color: var(--text-primary); text-decoration: none; }
+  h1 { margin-bottom: 4px; }
+  .intro { margin: 0 0 14px; }
+  .az-sort { margin-bottom: 8px; }
+  .azl .azh { flex-basis: 100%; font-size: .8125rem; font-weight: 600; color: var(--link); margin: 10px 0 0; }
+  .azl .azh:first-child { margin-top: 0; }
+  .azl[data-sort='count'] .azh { display: none; }
+  .azl[data-sort='count'] > li { order: var(--o); }
+  .tabs { display: flex; gap: 4px; margin: 20px 0 12px; border-bottom: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .tabs button { white-space: nowrap; flex: none; }
+  .newl { list-style: none; margin: 0 0 8px; padding: 0; columns: 2 280px; column-gap: 24px; }
+  .newl li { padding: 3px 0; break-inside: avoid; }
+  .tabs button {
+    font: inherit; background: none; border: 0; cursor: pointer; padding: 8px 14px;
+    color: var(--text-secondary); border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tabs button span { font-size: .8125rem; opacity: .7; }
+  .tabs button[aria-selected='true'] { color: var(--link); border-bottom-color: var(--link); font-weight: 600; }
+  .linkbtn { font: inherit; font-size: .875rem; background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; }
+  .lbl { margin: 12px 0 8px; font-weight: 600; }
+  .lbl:first-child { margin-top: 0; }
+  .chip:hover { text-decoration: none; filter: brightness(.97); }
+  .chip span { opacity: .65; margin-left: 2px; }
+  :global([data-page="browse"] .chip .i-zh), :global([data-page="browse"] .chip .i-en) { opacity: 1; margin-left: 0; }
+  :global([data-page="browse"] .av-xs) { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; vertical-align: -5px; margin: -2px 6px -2px -3px; border: 1px solid var(--border); background: #0B0F19; filter: grayscale(100%) contrast(1.04); }
+  .none { margin: 8px 0 0; }
+  .ss { margin: 0 0 8px; font-weight: 600; }
+  .cs-filter { display: flex; gap: 8px; margin-bottom: 10px; }
+  .cs-fbtn { border: 1px solid var(--border); background: none; color: var(--text-secondary); border-radius: 999px; min-height: 38px; padding: 6px 14px; display: inline-flex; align-items: center; justify-content: center; font: inherit; font-size: .875rem; cursor: pointer; }
+  .cs-fbtn[aria-pressed="true"] { border-color: var(--link); color: var(--link); background: var(--surface-soft); font-weight: 600; }
+  :global([data-page="browse"] .newl-cs li) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  :global([data-page="browse"] .cs-pill) { display: inline-block; font-size: .75rem; padding: 1px 7px; border-radius: 999px; background: var(--surface-soft); color: var(--text-secondary); border: 1px solid var(--border); }
+  :global([data-page="browse"] .cs-play) { margin-left: auto; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); border-radius: 999px; width: 28px; height: 28px; cursor: pointer; font-size: .75rem; flex: none; }
+  :global([data-page="browse"] .cs-play:hover) { color: var(--link); border-color: var(--link); }
+</style>

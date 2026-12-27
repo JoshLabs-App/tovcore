@@ -1,0 +1,136 @@
+---
+// 分享出来的歌单（只读）：内容编在网址里 ?n=名称&s=id,id,…，不需要服务器（D-32）。
+// 模板歌单另带 &t=主题&v=经文&p=位置代码（D-53），按位置分组显示。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+import { ICON_SHUFFLE } from '../lib/icons';
+---
+<Base noindex title="分享的歌单" titleEn="Shared Playlist" description="团队分享的敬拜歌单，附唱到神学评鉴。">
+  <div data-page="playlist" class="wrap">
+    <p class="small muted kicker"><T zh="分享的歌单" en="Shared playlist" /></p>
+    <h1 id="pl-name"><T zh="歌单" en="Playlist" /></h1>
+    <p class="muted" id="pl-meta"></p>
+    <div class="card list" id="pl-songs"></div>
+    <div class="acts">
+      <button type="button" class="btn btn--primary" id="pl-play" data-play-ids=""><i class="i-play" aria-hidden="true"></i> <T zh="循环练唱" en="Loop Practice" /></button>
+      <button type="button" class="btn" id="pl-group-sync"><T zh="手机同步看歌词" en="Sync Lyrics" /></button>
+      <button type="button" class="btn" id="pl-tv"><T zh="电视播放" en="Play on TV" /></button>
+      <button type="button" class="btn" id="pl-shuffle" data-play-ids="" data-shuffle><Fragment set:html={ICON_SHUFFLE} /> <T zh="随机" en="Shuffle" /></button>
+      <button type="button" class="btn" id="pl-save"><T zh="另存为我的歌单" en="Save a copy" /></button>
+      <button type="button" class="btn" id="pl-text"><T zh="复制为文字" en="Copy as text" /></button>
+    </div>
+    <a class="card app-banner" href="/install">
+      <div>
+        <strong><T zh="下载唱到 App" en="Get the TovCore App" /></strong>
+        <p class="small muted"><T zh="离线循环练唱、大屏投电视、手机同步看歌词与管理歌单" en="Offline loop practice, TV cast, live lyric sync & playlists" /></p>
+      </div>
+      <span class="btn btn--primary sm"><T zh="去下载" en="Download" /></span>
+    </a>
+    <T block>
+      <Fragment slot="zh"><p class="small muted note">神学性由唱到评鉴模型按<a href="/standard">公开标准</a>评出；「未评」表示还没评鉴。</p></Fragment>
+      <Fragment slot="en"><p class="small muted note">Theology is rated by the TovCore review model against a <a href="/standard">public standard</a>. “Not rated” means it hasn’t been reviewed yet.</p></Fragment>
+    </T>
+  </div>
+</Base>
+
+<script>
+  import { theoPill } from '../lib/icons';
+  import { t, h } from '../scripts/i18n';
+  import { createPlaylist, songIndex, toast } from '../scripts/store';
+  import { planFromParams, planText } from '../scripts/plan';
+  import { isOriginalId, isUrlExtId, isYtExtId, originalCode, ytExtVid } from '../lib/ext-tracks';
+  import { openTvCast } from '../scripts/tv-cast';
+  import { openWebGroupShareForPlaylist } from '../scripts/group-host-web';
+  import { onPage } from '../scripts/page';
+  import { navigate } from 'astro:transitions/client';
+
+  onPage('[data-page="playlist"]', (_el, signal) => {
+    const q = new URLSearchParams(location.search);
+    const name = (q.get('n') || t('歌单', 'Playlist')).slice(0, 40);
+    const ids = (q.get('s') || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 100);
+    const plan = planFromParams(q, ids);
+    for (const b of ['pl-play', 'pl-shuffle']) {
+      const el = document.getElementById(b)!;
+      el.dataset.playIds = ids.join(','); // 音乐模式（D-63）
+      if (plan?.videos && Object.keys(plan.videos).length) el.dataset.playVids = JSON.stringify(plan.videos);
+      if (plan?.ext && Object.keys(plan.ext).length) el.dataset.playExt = JSON.stringify(plan.ext);
+    }
+    const tvBtn = document.getElementById('pl-tv') as HTMLButtonElement;
+    tvBtn.disabled = !ids.length;
+    tvBtn.addEventListener('click', () => openTvCast({ name, songs: ids, plan }), { signal });
+    const grpBtn = document.getElementById('pl-group-sync') as HTMLButtonElement;
+    grpBtn.disabled = !ids.length;
+    grpBtn.addEventListener('click', () => {
+      void openWebGroupShareForPlaylist({ id: `url:${name}`, name, songs: ids, updated: Date.now(), plan });
+    }, { signal });
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+    document.getElementById('pl-name')!.textContent = name;
+    document.title = `${name} · ${t('唱到 - 基督教诗歌', 'TovCore Christian Song Reviews')}`;
+    document.getElementById('pl-meta')!.innerHTML = [
+      h(`${ids.length} 首`, `${ids.length} ${ids.length === 1 ? 'song' : 'songs'}`),
+      plan?.theme ? `${h('主题', 'Theme')}：${esc(plan.theme)}` : '',
+      plan?.text ? `${h('经文', 'Scripture')}：${esc(plan.text)}` : '',
+    ].filter(Boolean).join(' · ');
+
+    songIndex().then((idx) => {
+      const ext = plan?.ext;
+      const li = (id: string) => {
+        if (isYtExtId(id)) {
+          const vid = ytExtVid(id);
+          const meta = ext?.[id];
+          return `<li><span class="t title-font">${esc(meta?.t || `YouTube (${vid})`)}</span>${meta?.a ? `<span class="small muted">${esc(meta.a)}</span>` : ''} <span class="small muted">${h('YouTube 外链 · 未评鉴', 'YouTube · Unreviewed')}</span></li>`;
+        }
+        if (isOriginalId(id)) {
+          const code = originalCode(id);
+          const meta = ext?.[id];
+          return `<li><a class="t title-font" href="/o/${encodeURIComponent(code)}">${esc(meta?.t || id)}</a>${meta?.a ? `<span class="small muted">${esc(meta.a)}</span>` : ''} <span class="small muted">${h('原创诗歌', 'Original song')}</span></li>`;
+        }
+        if (isUrlExtId(id)) {
+          const meta = ext?.[id];
+          return `<li><span class="t title-font">${esc(meta?.t || id)}</span>${meta?.a ? `<span class="small muted">${esc(meta.a)}</span>` : ''} <span class="small muted">${h('外部音频', 'External audio')}</span></li>`;
+        }
+        const r = idx.get(id);
+        return r
+          ? `<li><a class="t title-font" href="/song/${id}">${esc(r[1])}</a><span class="small muted">${esc(r[3])}</span><span class="th small">${theoPill(r[5])}</span></li>`
+          : `<li><span class="muted">${h('（这首歌已不在目录里）', '(This song is no longer in the catalog)')}</span></li>`;
+      };
+      document.getElementById('pl-songs')!.innerHTML = !ids.length
+        ? `<p class="muted">${h('这个链接里没有歌。', 'This link has no songs.')}</p>`
+        : `<ol>${ids.map((id) => li(id)).join('')}</ol>`;
+      const titleOf = (id: string) => {
+        const meta = ext?.[id];
+        if (meta?.t) return meta.t + (meta.a ? t(`（${meta.a}）`, ` (${meta.a})`) : '');
+        const r = idx.get(id);
+        return r ? r[1] + (r[3] ? t(`（${r[3]}）`, ` (${r[3]})`) : '') : id;
+      };
+
+      document.getElementById('pl-text')!.addEventListener('click', async () => {
+        const text = plan ? planText(name, ids, plan, titleOf, location.href) : `${name}\n${ids.map((id, i) => `${i + 1}. ${titleOf(id)}`).join('\n')}\n${location.href}`;
+        try { await navigator.clipboard.writeText(text); toast(t('已复制歌单文字', 'Playlist copied as text')); } catch { prompt(t('复制下面的内容：', 'Copy this:'), text); }
+      });
+    });
+
+    document.getElementById('pl-save')!.addEventListener('click', () => {
+      const p = createPlaylist(name, ids, plan);
+      toast(t('已保存', 'Saved'));
+      navigate(`/playlists#${p.id}`);
+    });
+  });
+</script>
+
+<style>
+  .kicker { margin: 0; }
+  h1 { margin-bottom: 2px; }
+  .list { padding: 8px 20px; margin: 14px 0; }
+  .list :global(ol) { list-style: decimal; padding-left: 24px; margin: 0; }
+  .list :global(li) { display: list-item; padding: 10px 0; border-top: 1px solid var(--divider); }
+  .list :global(ol:first-child li:first-child) { border-top: 0; }
+  .list :global(.slot) { font-size: 1rem; margin: 12px 0 2px; }
+  .list :global(.t) { font-weight: 700; color: var(--text-primary); margin-right: 10px; }
+  .list :global(.th) { margin-left: 10px; color: var(--theology-rating-filled); }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .app-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; text-decoration: none; color: inherit; }
+  .app-banner p { margin: 2px 0 0; }
+  .note { margin-top: 16px; }
+</style>

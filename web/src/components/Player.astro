@@ -1,0 +1,748 @@
+---
+// 音乐模式（D-63）：底部常驻播放条 + 点开的全屏播放页（封面、进度、上一首 / 下一首、随机、循环、播放队列）。
+// 放在 Base 里，transition:persist，换页不重画、不停播。逻辑在 scripts/player.ts。
+import T from './T.astro';
+import MiniPlayerButton from './MiniPlayerButton.astro';
+import { ia } from '../lib/i18n';
+import { transportHTML, seekHTML } from '../lib/player-controls';
+import SeasonTag from './SeasonTag.astro';
+---
+<SeasonTag />
+<div id="player" class="pl" hidden>
+  <div class="mini" role="region" {...ia('aria-label', '播放器', 'Player')}>
+    <button type="button" class="m-open" data-pl-open>
+      <span class="cv m-cv"></span>
+      <span class="m-txt"><span class="m-t"></span><span class="m-a small muted"></span></span>
+    </button>
+    <MiniPlayerButton />
+    <!-- 循环键放底部播放条（D-394 补 2，同安卓 MiniPlayer）：电台里只在不循环 / 单曲之间切 -->
+    <Fragment set:html={transportHTML({ base: 'ib', repeat: { cls: 'sm m-rp', hook: 'data-pl-rp', at: 'start' }, prev: { cls: 'm-pv', hook: 'data-pl-prev' }, play: { cls: 'm-pp', hook: 'data-pl-toggle' }, next: { cls: 'm-nx', hook: 'data-pl-next' } })} />
+    <!-- 顶边细进度条（同安卓 MiniSeek）：看起来 2px，触摸区 16px，点哪跳哪、按住拖动 -->
+    <Fragment set:html={seekHTML({ kind: 'mini', cls: 'm-seek' })} />
+  </div>
+
+  <!-- 电台全屏页（D-396，同安卓 FullRadio AudioFull）：横屏全屏看视频时下一首是音频，留在全屏里换成这页；左边大封面 + 光谱光，右边歌名、进度（点哪跳哪）、上一首 · 播放 · 下一首 · 循环 -->
+  <div class="afull" aria-hidden="true">
+    <button type="button" class="af-x" data-pl-afx {...ia('aria-label', '退出全屏', 'Exit full screen')}>✕</button>
+    <div class="cv af-cv"></div>
+    <div class="af-info">
+      <p class="af-k small"></p>
+      <p class="af-t title-font"></p>
+      <p class="af-a"></p>
+      <Fragment set:html={seekHTML({ kind: 'bar', cls: 'af-seek' })} />
+      <div class="af-ctl"><Fragment set:html={transportHTML({ base: 'ib', prev: { hook: 'data-pl-prev' }, play: { cls: 'big', hook: 'data-pl-toggle' }, next: { hook: 'data-pl-next' }, repeat: { cls: 'sm af-rp', hook: 'data-pl-rp', at: 'end' } })} /></div>
+    </div>
+  </div>
+
+  <div class="full" data-pl-full hidden role="dialog" aria-modal="true" {...ia('aria-label', '正在播放', 'Now playing')}>
+    <div class="f-in">
+      <div class="f-head">
+        <button type="button" class="ib" data-pl-close {...ia('aria-label', '收起', 'Collapse')}><i class="i-expand" aria-hidden="true"></i></button>
+        <span class="small muted"><T zh="正在播放" en="Now playing" /></span>
+        <MiniPlayerButton />
+        <!-- 定时关闭（D-351，JOSHUA 2026-10-11）：月亮，开着时显示剩余时间 -->
+        <span class="slp">
+          <button type="button" class="ib sl-b" data-pl-sleep aria-haspopup="menu" aria-expanded="false" {...ia('aria-label', '定时关闭', 'Sleep timer')}><i class="i-bedtime" aria-hidden="true"></i><span class="sl-left small"></span></button>
+          <span class="sl-menu card" role="menu" hidden>
+            <span class="small muted sl-h"><T zh="定时关闭" en="Sleep timer" /></span>
+            {[15, 30, 45, 60, 90].map((m) => <button type="button" role="menuitem" data-sleep={m}><T zh={`${m} 分钟`} en={`${m} min`} /></button>)}
+            <button type="button" role="menuitem" data-sleep="song"><T zh="放完这首" en="End of song" /></button>
+            <button type="button" role="menuitem" data-sleep="off" class="sl-off" hidden><T zh="关闭定时" en="Turn off timer" /></button>
+          </span>
+        </span>
+      </div>
+      <div class="f-main">
+        <div class="cv f-cv"></div>
+        <div class="f-info">
+          <a class="f-t title-font" href="#"></a>
+          <a class="f-a muted" href="#"></a>
+          <a class="f-r" href="#" hidden></a>
+          <div class="f-castbar" role="group" {...ia('aria-label', '宽屏与电视播放', 'Widescreen and TV playback')}>
+            <button type="button" class="f-castbtn" data-pl-widescreen>⛶ <T zh="宽屏全屏" en="Widescreen" /></button>
+            <button type="button" class="f-castbtn f-castbtn--tv" data-pl-tvcast><T zh="播放到电视" en="Play on TV" /></button>
+            <button type="button" class="f-castbtn f-castbtn--group" data-pl-groupsync hidden><T zh="同屏" en="Group Sync" /></button>
+          </div>
+          <div class="f-dock"><!-- 播放控制钉在底部（D-324，同 iOS） -->
+          <Fragment set:html={seekHTML({ kind: 'range', cls: 'f-seek', times: true })} />
+          <div class="f-ctl"><Fragment set:html={transportHTML({ base: 'ib', repeat: { cls: 'sm', hook: 'data-pl-repeat', at: 'start' }, prev: { hook: 'data-pl-prev' }, play: { cls: 'big', hook: 'data-pl-toggle' }, next: { hook: 'data-pl-next' }, shuffle: { cls: 'sm', hook: 'data-pl-shuffle' } })} /></div>
+          </div>
+          <div class="f-why" hidden></div><!-- 电台在放时「为什么放这首？」（D-302，同安卓 NowPlaying WhyRow） -->
+          <div class="f-fb" role="group" {...ia('aria-label', '我对这首', 'My take on this song')}>
+            <button type="button" class="fb" data-pl-mark="saved" aria-pressed="false" {...ia('aria-label', '收藏', 'Save')}><span class="fb-i" data-i="i-fav" data-on="i-fav-on"><i class="i-fav" aria-hidden="true"></i></span></button>
+            <button type="button" class="fb" data-add="" data-pl-add {...ia('aria-label', '选入歌单', 'Add to playlist')}><i class="i-pladd" aria-hidden="true"></i></button>
+            <button type="button" class="fb" data-pl-more-artist aria-pressed="false" hidden {...ia('aria-label', '收藏这个乐团', 'Save this artist')}><i class="i-person" aria-hidden="true"></i></button>
+            <button type="button" class="fb" data-pl-mark="skip" aria-pressed="false" {...ia('aria-label', '不再推荐这首', 'Don’t recommend')}><i class="i-block" aria-hidden="true"></i></button>
+            <span class="f-more-wrap"><button type="button" class="fb" data-pl-more aria-haspopup="menu" aria-expanded="false" {...ia('aria-label', '更多', 'More')}>⋯</button>
+              <span class="sl-menu f-more-menu card" role="menu" hidden>
+                <button type="button" role="menuitem" data-pl-copy><T zh="复制链接" en="Copy link" /></button>
+                <button type="button" role="menuitem" data-season-tag="" data-pl-stag hidden><T zh="标记歌曲用途" en="Mark song use" /></button>
+                <button type="button" role="menuitem" data-pl-block aria-pressed="false"><T zh="屏蔽…" en="Block…" /></button>
+              </span>
+            </span>
+          </div>
+          <div class="f-srcsw" role="group" hidden {...ia('aria-label', '音源', 'Audio source')}>
+            <button type="button" class="fb" data-pl-src="zanmei" aria-pressed="true"><T zh="爱赞美" en="Zanmei" /></button>
+            <button type="button" class="fb" data-pl-src="yt" aria-pressed="false"><T zh="YouTube 官方" en="YouTube (official)" /></button>
+          </div>
+          <div class="f-act">
+            <a class="small muted f-src" target="_blank" rel="noopener" href="#"><T zh="音源：爱赞美" en="Audio: Zanmei" /></a>
+            <a class="small muted f-orig" href="#" hidden><T zh="原创 · 作者授权教会免费使用" en="Original · author-authorized for free church use" /></a>
+          </div>
+          <!-- 帮大家认识这首歌（D-372）：语言 / 节奏 / 风格 / 声音小标签放一起，同电台页（D-368），标题和说明都藏掉 -->
+          <div class="f-song" hidden>
+            <p class="f-dt"><T zh="帮大家认识这首歌" en="Help others know this song" /></p>
+            <span class="f-lang" hidden></span><!-- D-352 这首的语言，点开下拉改（scripts/songlang.ts） -->
+            <div class="f-tempo"></div>
+          </div>
+          <section class="f-rev" hidden {...ia('aria-label', '神学性', 'Theology')}><h3 class="f-rev-h"><T zh="神学性" en="Theology" /></h3><div class="f-rev-b"></div><a class="lk f-rev-more" href="#"><T zh="评分明细" en="Score breakdown" /><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:3px" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></section>
+          <details class="f-lyrics" hidden><summary><T zh="歌词" en="Lyrics" /></summary><div class="f-lyrics-body"></div><a class="f-lyrics-link lk" href="#"><T zh="查看 / 发布歌词" en="View / post lyrics" /><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:3px" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></details>
+        </div>
+      </div>
+      <div class="f-q">
+        <div class="q-head">
+          <h2 class="q-h"><T zh="播放队列" en="Queue" /><span class="q-n muted"></span></h2>
+          <button type="button" class="lk" data-pl-saveq><T zh="存为歌单" en="Save as playlist" /></button>
+          <button type="button" class="lk" data-pl-clear><T zh="清空" en="Clear" /></button>
+        </div>
+        <ol class="q-list"></ol>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  import '../scripts/mini-player';
+  import { displayLyrics } from '../scripts/bilingual-lyrics';
+  import { t, h, lang } from '../scripts/i18n';
+  import { createPlaylist, toast, hasMark, toggleMark, isMoreArtist, type Mark } from '../scripts/store';
+  import * as P from '../scripts/player';
+  import { getWebGroupHostStatus, openWebGroupShareForCurrentQueue } from '../scripts/group-host-web';
+  import { isCustomTrackId, isYtExtId, isUrlExtId, isUploadedMediaUrl, cleanExtMap, type ExtTrackMap } from '../lib/ext-tracks';
+  import { theoPill } from '../lib/icons';
+  import { playIcon } from '../lib/player-controls';
+  import { loadPool, poolSong, poolReady, songBlocked, explainSong, reasonText } from '../scripts/reco';
+  import { openBlockDialog } from '../scripts/blockdialog';
+  import { paintCover, motionClass } from '../lib/tier';
+  import { startTempoVote } from '../scripts/tempo';
+  import { glow, leanOf } from '../scripts/lean';
+  import { startTagVote } from '../scripts/tagvote';
+  import { ICON_REPEAT, ICON_REPEAT_ONE } from '../lib/icons';
+  import { mountWhy } from '../scripts/why';
+  import { mountLangChip } from '../scripts/songlang';
+  import { songLyrics } from '../scripts/staticlyrics';
+
+  const root = document.getElementById('player')!;
+  const full = root.querySelector<HTMLElement>('[data-pl-full]')!;
+  const lyrics = root.querySelector<HTMLDetailsElement>('.f-lyrics')!, lyricsBody = root.querySelector<HTMLElement>('.f-lyrics-body')!;
+  let lyricsFor = '', lyricsRun = 0;
+  async function loadLyrics() {
+    const cur = P.current(); if (!cur || !lyrics.open) return;
+    if (cur.lyr?.trim()) {
+      lyricsBody.replaceChildren();
+      const p = document.createElement('p');
+      p.textContent = cur.lyr.trim();
+      lyricsBody.append(p);
+      return;
+    }
+    if (isCustomTrackId(cur.id)) {
+      lyricsBody.textContent = t('这首歌暂未附歌词', 'No lyrics attached for this track');
+      return;
+    }
+    const run = ++lyricsRun;
+    lyricsBody.textContent = t('载入中…', 'Loading…');
+    const { data, error } = await songLyrics(cur.id);
+    if (run !== lyricsRun || P.current()?.id !== cur.id) return;
+    const rows = (data ?? []).filter((r: { body?: string; status?: string }) => r.status !== 'hidden' && r.body?.trim());
+    const selected = document.documentElement.dataset.both ? rows : [rows.find((r: { lang?: string }) => r.lang?.split('-')[0] === lang()) ?? rows[0]].filter(Boolean);
+    lyricsBody.replaceChildren();
+    if (!selected.length) lyricsBody.textContent = error ? t('没连上，收起再打开重试', 'Couldn’t connect. Close and reopen to retry') : t('这首歌还没有歌词，可以在歌曲页发布', 'No lyrics yet — you can post them on the song page');
+    for (const body of new Set(selected.map(r => displayLyrics(rows, r)))) { const p = document.createElement('p'); p.textContent = body; lyricsBody.append(p); }
+  }
+  lyrics.addEventListener('toggle', () => { if (lyrics.open) void loadLyrics(); });
+  for (const event of ['tovcore:lang', 'tovcore:both']) addEventListener(event, () => { if (lyrics.open) void loadLyrics(); });
+  const moreMenu = root.querySelector<HTMLElement>('.f-more-menu')!, moreButton = root.querySelector<HTMLElement>('[data-pl-more]')!;
+  const closeMore = () => { moreMenu.hidden = true; moreButton.setAttribute('aria-expanded', 'false'); };
+
+  // 定时关闭（D-351）：剩余时间每秒刷一次（只在开着时）
+  const slMenu = root.querySelector<HTMLElement>('.sl-menu')!;
+  function paintSleep() {
+    const z = P.sleep(), on = !!z.at || z.afterSong;
+    const left = z.at ? Math.max(0, Math.round((z.at - Date.now()) / 1000)) : 0;
+    root.querySelector('.sl-b')!.classList.toggle('on', on);
+    root.querySelector('.sl-left')!.textContent = z.at ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : z.afterSong ? t('这首完', 'After this song') : '';
+    root.querySelector<HTMLElement>('.sl-off')!.hidden = !on;
+  }
+  setInterval(() => { if (P.sleep().at) paintSleep(); }, 1000);
+  addEventListener('tovcore:player', paintSleep);
+  const seekEl = root.querySelector<HTMLInputElement>('.seek')!;
+  const qList = root.querySelector<HTMLOListElement>('.q-list')!;
+  const a = P.media;
+  let mDrag: number | null = null, hintFor = ''; // 底部进度条拖动中的位置（0..1）；弱提示推荐原因上次报的是哪首
+  let mHold: { f: number; until: number } | null = null; // 松手后等引擎报到新位置前，进度条先停在松手处
+  mountWhy(root.querySelector<HTMLElement>('.f-why')!, new AbortController().signal); // 播放器跨页常驻，不用拆
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const fmt = (s: number) => (isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
+  // 封面代码现画、按评分分级上色（D-91）：小图放歌名第一个字，全屏放歌名
+  const cover = (el: Element, cur: P.Track, small: boolean) => paintCover(el as HTMLElement, cur.t, cur.g, small);
+
+  // 神学评论（JOSHUA 2026-10-07）：评论文字不进 ratings-index（几千首太大），切歌时取一次歌曲页、拿它的 .verdict 摘要
+  const rev = root.querySelector<HTMLElement>('.f-rev')!;
+  const revCache = new Map<string, Promise<{ v: string; tp: string; ok: boolean }>>();
+  const tempoBox = root.querySelector<HTMLElement>('.f-tempo')!, songBox = root.querySelector<HTMLElement>('.f-song')!;
+  let tempoAbort: AbortController | null = null;
+  let revId: string | null = '';
+  function review(id: string | null) {
+    if (id === revId) return;
+    revId = id;
+    rev.hidden = true;
+    tempoAbort?.abort(); tempoAbort = null; tempoBox.innerHTML = ''; songBox.hidden = true;
+    if (!id) return;
+    if (!revCache.has(id)) revCache.set(id, fetch(`/song/${id}/`).then((r) => (r.ok ? r.text() : ''))
+      .then((html) => { const d = new DOMParser().parseFromString(html, 'text/html');
+        return { v: d.querySelector('.theo .verdict')?.innerHTML ?? '', tp: (d.querySelector('[data-tempo-song]')?.outerHTML ?? '') + (d.querySelector('[data-tv-target]')?.outerHTML ?? ''), ok: !!d.querySelector('.theo') }; })
+      .catch(() => ({ v: '', tp: '', ok: false })));
+    revCache.get(id)!.then(({ v: html, tp, ok }) => {
+      if (revId !== id) return;
+      // 快歌 / 慢歌投票（D-222）：边听边纠正，不用进歌曲页；卡片照搬歌曲页那张
+      if (tp) { tempoBox.innerHTML = tp; songBox.hidden = false; tempoAbort = new AbortController(); startTempoVote(tempoBox, tempoAbort.signal); startTagVote(tempoBox, tempoAbort.signal); } // + 风格 / 声音（D-306）
+      if (!ok) return;
+      // 没评的同安卓显示「神学性 · 还没有评鉴」（D-302）
+      rev.querySelector('.f-rev-b')!.innerHTML = html || t('还没有评鉴', 'Not reviewed yet');
+      const more = rev.querySelector<HTMLAnchorElement>('.f-rev-more')!;
+      more.href = `/song/${id}#r-h`;
+      more.hidden = !html;
+      rev.hidden = false;
+    });
+  }
+
+  // 歌手名点了去音乐人页：名字 → 网址的表第一次用时取（/artist-urls.json，几百个音乐人，约 20KB）
+  let urlMap: Promise<Record<string, string>> | null = null;
+  const artistUrls = () => (urlMap ??= fetch('/artist-urls.json').then((r) => (r.ok ? r.json() : {})).catch(() => { urlMap = null; return {}; }));
+
+  let qSig = '';
+  const langChip = mountLangChip(root.querySelector<HTMLElement>('.f-lang')!);
+  function render() {
+    const cur = P.current();
+    root.hidden = !cur;
+    document.documentElement.classList.toggle('has-player', !!cur);
+    if (!cur) { if (!full.hidden) close(); return; }
+    const playing = P.isPlaying();
+    root.querySelectorAll('[data-pl-toggle]').forEach((b) => { b.innerHTML = playIcon(playing); });
+    root.querySelectorAll('.m-t').forEach((el) => (el.textContent = cur.t));
+    // 弱提示（同安卓 Player.hint）：淡字、没有底色，几秒后换回歌手名
+    const mA = root.querySelector<HTMLElement>('.m-a')!, hn = P.hint();
+    if (mDrag === null) { mA.textContent = hn ?? cur.a; mA.classList.toggle('hint', !!hn); }
+    // 电台每换一首，弱提示一行推荐原因（同安卓 Player.kt surfaces RADIO → explain）
+    if (cur.id !== hintFor) {
+      hintFor = cur.id;
+      const r = P.radio();
+      if (r.on && !isCustomTrackId(cur.id)) void loadPool().then(() => { const e = P.current()?.id === cur.id ? explainSong(cur.id, r.lane) : null; const tx = e ? reasonText(e.reason, e.key, r.lane) : ''; if (tx) P.showHint(tx, 5000); });
+    }
+    cover(root.querySelector('.m-cv')!, cur, true);
+    cover(root.querySelector('.f-cv')!, cur, false);
+    if (document.documentElement.classList.contains('a-full')) {   // 电台全屏页（D-396）
+      cover(root.querySelector('.af-cv')!, cur, false);
+      root.querySelector('.af-k')!.textContent = P.radio().on ? t('我的电台', 'My radio') : t('正在播放', 'Now playing');
+      root.querySelector('.af-t')!.textContent = cur.t; root.querySelector('.af-a')!.textContent = cur.a;
+      root.querySelector('.afull')!.classList.toggle('radio', P.radio().on);
+    }
+    // 大封面动态（D-243）：换歌才换动法，同一首不重来
+    const fcv = root.querySelector<HTMLElement>('.f-cv')!, mc = motionClass(cur.t, cur.a || '');
+    if (fcv.dataset.mc !== mc) {
+      fcv.classList.remove(...[...fcv.classList].filter((c) => c.startsWith('tcv-m')));
+      fcv.classList.add(...mc.split(' ')); fcv.dataset.mc = mc;
+    }
+    const ft = root.querySelector<HTMLAnchorElement>('.f-t')!;
+    ft.textContent = cur.t;
+    const orig = P.isOriginal(cur.id);
+    const ytExt = isYtExtId(cur.id);
+    const urlExt = isUrlExtId(cur.id);
+    const custom = isCustomTrackId(cur.id);
+    // 禁止为 yt: / u: / o- 构造 /song/<id> 死链
+    if (orig) { ft.href = P.sourcePage(cur.id); ft.removeAttribute('target'); ft.removeAttribute('rel'); }
+    else if (ytExt) { ft.href = P.sourcePage(cur.id); ft.target = '_blank'; ft.rel = 'noopener'; }
+    else if (urlExt) { ft.removeAttribute('href'); ft.removeAttribute('target'); ft.removeAttribute('rel'); }
+    else { ft.href = `/song/${cur.id}`; ft.removeAttribute('target'); ft.removeAttribute('rel'); }
+    const fa = root.querySelector<HTMLAnchorElement>('.f-a')!;
+    fa.textContent = cur.a;
+    fa.removeAttribute('href');
+    if (!custom && cur.a) artistUrls().then((m) => { const u = (m as Record<string, string>)[cur.a]; if (P.current()?.id === cur.id && u) fa.href = u; });
+    // 光谱色（D-376 补 11）：播放条上沿一道光，颜色 = 这位音乐人在神学光谱上的位置；不写字，读屏读歌手名的 title
+    glow(root, custom ? '' : cur.a, () => P.current()?.id !== cur.id);
+    leanOf(custom ? '' : cur.a).then((l) => { if (P.current()?.id === cur.id) { if (l) fa.title = l.label; else fa.removeAttribute('title'); } });
+    const fr = root.querySelector<HTMLAnchorElement>('.f-r')!;
+    langChip.paint(custom ? undefined : cur.id);
+    if (custom) fr.hidden = true;
+    else P.ratings().then((r) => {
+      if (P.current()?.id !== cur.id) return;
+      const v = r[cur.id];
+      // 同安卓 TheologyPill：紫色「★ 9.2」，没评的不显示（D-302）
+      fr.innerHTML = theoPill(v);
+      fr.setAttribute('aria-label', v ? `${t('神学性', 'Theology')} ${v.toFixed(1)}` : '');
+      fr.href = `/song/${cur.id}#r-h`;
+      fr.hidden = !v;
+    });
+    review(custom ? null : cur.id);
+    const lyrLink = root.querySelector<HTMLAnchorElement>('.f-lyrics-link')!;
+    lyrics.hidden = custom && !cur.lyr?.trim();
+    lyrLink.hidden = custom;
+    if (!custom) lyrLink.href = `/song/${encodeURIComponent(cur.id)}/#ulyr`;
+    if (lyricsFor !== cur.id) { lyricsFor = cur.id; lyricsRun++; lyrics.open = false; lyricsBody.replaceChildren(); closeMore(); }
+    const src = root.querySelector<HTMLAnchorElement>('.f-src')!, og = root.querySelector<HTMLAnchorElement>('.f-orig')!;
+    const sw = root.querySelector<HTMLElement>('.f-srcsw')!;
+    sw.hidden = custom || !P.bothSources(cur.id);
+    sw.querySelectorAll<HTMLElement>('[data-pl-src]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.plSrc === P.getSrc())));
+    if (orig) {
+      src.hidden = true;
+      og.hidden = false;
+      og.href = P.sourcePage(cur.id);
+    } else if (ytExt) {
+      og.hidden = true;
+      src.hidden = false;
+      src.href = P.sourcePage(cur.id);
+      src.target = '_blank';
+      src.innerHTML = h('YouTube 外链 · 未评鉴', 'YouTube · Unreviewed');
+    } else if (urlExt) {
+      og.hidden = true;
+      src.hidden = false;
+      src.removeAttribute('href');
+      src.removeAttribute('target');
+      src.innerHTML = isUploadedMediaUrl(cur.u)
+        ? h('自传音频 · 未评鉴', 'Uploaded audio · Unreviewed')
+        : h('外部音频 · 未评鉴', 'External audio · Unreviewed');
+    } else {
+      og.hidden = true;
+      src.hidden = false;
+      src.href = P.sourcePage(cur.id);
+      src.target = '_blank';
+      const y = P.activeYoutube(cur.id); // 放的是官方 YouTube 视频（D-125；两个源都有的看所选，D-159）
+      src.innerHTML = y ? (y.user ? h('视频：YouTube · 用户添加的链接', 'Video: YouTube · link added by a user') : h(`视频：YouTube · ${y.channel}（官方频道）`, `Video: YouTube · ${y.channel} (official channel)`)) : h('音源：爱赞美', 'Audio: Zanmei');
+    }
+    const add = root.querySelector<HTMLElement>('[data-pl-add]')!;
+    add.dataset.add = cur.id;
+    add.hidden = custom;
+    root.querySelector<HTMLElement>('.f-fb')!.hidden = custom;
+    const blk = root.querySelector<HTMLElement>('[data-pl-block]')!; // 屏蔽…（D-161 / D-399）：这首的乐队 / 艺人 / 发行方
+    blk.hidden = custom || !cur.a;
+    blk.setAttribute('aria-pressed', String(!custom && songBlocked(cur.id, cur.a)));
+    const ma = root.querySelector<HTMLElement>('[data-pl-more-artist]')!; // 多听这位音乐人（D-255）：TA 的歌随机时更常排到，和屏蔽互斥
+    ma.hidden = custom || !cur.a;
+    ma.setAttribute('aria-pressed', String(!custom && isMoreArtist(cur.a)));
+    blk.title = cur.a ? t('屏蔽这首的乐队、艺人或发行方', 'Block this song’s band, artist or label') : '';
+    // 标记歌曲用途（个性化推荐第 9 步）：只对推荐池里的歌出现
+    const stag = root.querySelector<HTMLElement>('[data-pl-stag]')!;
+    stag.dataset.seasonTag = cur.id;
+    stag.hidden = custom || !poolSong(cur.id);
+    if (!custom && !poolReady()) void loadPool().then(() => { stag.hidden = !poolSong(cur.id); });
+    root.querySelectorAll<HTMLElement>('[data-pl-mark]').forEach((b) => {
+      const on = !custom && hasMark(b.dataset.plMark as Mark, cur.id);
+      b.setAttribute('aria-pressed', String(on));
+      const i = b.querySelector<HTMLElement>('[data-on]');
+      if (i) i.firstElementChild!.className = on ? i.dataset.on! : i.dataset.i!;   // 收藏：空心 / 实心心形（同安卓 FavoriteBorder / Favorite）
+    });
+    const grpBtn = root.querySelector<HTMLButtonElement>('[data-pl-groupsync]')!;
+    const showGrp = !P.radio().on && P.queue().length > 0;
+    grpBtn.hidden = !showGrp;
+    if (showGrp) {
+      const gs = getWebGroupHostStatus();
+      grpBtn.classList.toggle('on', gs.active);
+      grpBtn.textContent = gs.active ? t('● 同屏 · ' + gs.memberCount + '人', '● Sync · ' + gs.memberCount) : t('同屏', 'Sync');
+    }
+    const m = P.mode();
+    root.querySelector('[data-pl-shuffle]')!.classList.toggle('on', m.shuffle);
+    const rp = root.querySelector<HTMLElement>('[data-pl-repeat]')!;
+    rp.classList.toggle('on', m.repeat !== 'off');
+    rp.innerHTML = m.repeat === 'one' ? ICON_REPEAT_ONE : ICON_REPEAT;
+    rp.setAttribute('aria-label', m.repeat === 'one' ? t('单曲循环', 'Repeat one') : m.repeat === 'all' ? t('循环全部', 'Repeat all') : t('不循环', 'Repeat off'));
+    root.querySelectorAll<HTMLElement>('[data-pl-rp]').forEach((mrp) => {
+      mrp.classList.toggle('on', m.repeat !== 'off');
+      mrp.innerHTML = m.repeat === 'one' ? ICON_REPEAT_ONE : ICON_REPEAT;
+      mrp.setAttribute('aria-label', rp.getAttribute('aria-label')!);
+    });
+    // 队列只在有变化时重画（每次播放 / 暂停也会发事件）
+    const q = P.queue();
+    const sig = P.index() + '|' + q.map((x) => x.id).join(',');
+    if (sig !== qSig) {
+      qSig = sig;
+      root.querySelector('.q-n')!.textContent = ` · ${q.length}`; // 「播放队列 · N」同安卓
+      qList.innerHTML = q.map((x, i) => {
+        const current = i === P.index(), upNext = i === P.index() + 1;
+        return `<li class="${current ? 'now' : ''}${upNext ? ' up-next' : ''}">
+        <button type="button" class="q-go" data-i="${i}"><span class="q-i">${current ? '♪' : i + 1}</span><span class="q-tt"><span>${esc(x.t)}</span><span class="small muted">${esc(x.a)}</span></span>${upNext ? `<span class="q-next">${t('接下来播放', 'Up next')}</span>` : ''}</button>
+        <button type="button" class="ib xs" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="${t('上移', 'Move up')}">↑</button>
+        <button type="button" class="ib xs" data-down="${i}" ${i === q.length - 1 ? 'disabled' : ''} aria-label="${t('下移', 'Move down')}">↓</button>
+        <button type="button" class="ib xs" data-rm="${i}" aria-label="${t('移出', 'Remove')}">✕</button></li>`;
+      }).join('');
+    }
+    progress();
+  }
+  function progress() {
+    const d = a.duration, c = a.currentTime;
+    const p = d && isFinite(d) ? c / d : 0;
+    // 刚松手：引擎（尤其 YouTube）还没报到新位置前，进度条停在松手处，不弹回去（JOSHUA 2026-10-14）
+    if (mHold && (performance.now() > mHold.until || Math.abs(c - mHold.f * d) < 1.5)) mHold = null;
+    root.querySelector('.m-seek')!.setAttribute('aria-valuenow', String(Math.round((mDrag ?? p) * 100)));
+    root.querySelector('.m-seek')!.setAttribute('aria-valuetext', `${fmt(c)} / ${fmt(d)}`);
+    if (mDrag === null) root.querySelector<HTMLElement>('.m-bar')!.style.setProperty('--p', `${(mHold ? mHold.f : p) * 100}%`);
+    root.querySelector<HTMLElement>('.af-seek')!.style.setProperty('--p', `${p * 100}%`);
+    if (dragging) return;
+    seekEl.value = String(Math.round(p * 1000));
+    seekEl.style.setProperty('--p', `${p * 100}%`);
+    root.querySelector('.cur')!.textContent = fmt(c);
+    root.querySelector('.dur')!.textContent = d && isFinite(d) ? '-' + fmt(Math.max(d - c, 0)) : fmt(d);
+  }
+
+  root.querySelector<HTMLElement>('.af-seek')!.addEventListener('click', (e) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), d = a.duration;
+    if (d && isFinite(d)) P.seek(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * d);
+  });
+  let wasAFull = false; // 进 / 出电台全屏页时重画一次
+  new MutationObserver(() => { const on = document.documentElement.classList.contains('a-full'); if (on !== wasAFull) { wasAFull = on; render(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  // 底部播放条顶边进度：点哪跳哪，按住拖动松手才跳（同安卓 MiniSeek）
+  const mSeek = root.querySelector<HTMLElement>('.m-seek')!, mBar = root.querySelector<HTMLElement>('.m-bar')!;
+  const fracAt = (x: number) => { const r = mSeek.getBoundingClientRect(); return Math.min(1, Math.max(0, (x - r.left) / r.width)); };
+  const mPaint = (f: number) => {
+    mBar.style.setProperty('--p', `${f * 100}%`);
+    const d = a.duration;
+    if (d && isFinite(d)) { const ma = root.querySelector<HTMLElement>('.m-a')!; ma.textContent = `${fmt(f * d)} / ${fmt(d)}`; ma.classList.remove('hint'); }
+  };
+  mSeek.addEventListener('keydown', (e) => {
+    if (!isFinite(a.duration) || !a.duration) return;
+    const target = e.key === 'Home' ? 0 : e.key === 'End' ? a.duration : ['ArrowLeft', 'ArrowDown'].includes(e.key) ? a.currentTime - 5 : ['ArrowRight', 'ArrowUp'].includes(e.key) ? a.currentTime + 5 : null;
+    if (target === null) return;
+    e.preventDefault(); P.seek(Math.max(0, Math.min(a.duration, target)));
+  });
+  mSeek.addEventListener('pointerdown', (e) => {
+    if (!a.duration || !isFinite(a.duration)) return;
+    e.preventDefault(); mSeek.setPointerCapture(e.pointerId);
+    mDrag = fracAt(e.clientX); mSeek.classList.add('drag'); mPaint(mDrag);
+  });
+  mSeek.addEventListener('pointermove', (e) => { if (mDrag === null) return; mDrag = fracAt(e.clientX); mPaint(mDrag); });
+  const mEnd = (go: boolean) => { if (mDrag === null) return; const f = mDrag; mDrag = null; mSeek.classList.remove('drag'); if (go) { mHold = { f, until: performance.now() + 2000 }; P.seek(f * a.duration); } render(); };
+  mSeek.addEventListener('pointerup', () => mEnd(true));
+  mSeek.addEventListener('pointercancel', () => mEnd(false));
+
+  // 进度条（D-147）：已播部分用 --p 上色，拖动时左右时间跟着走，右边是剩余时间
+  let dragging = false;
+  seekEl.addEventListener('input', () => {
+    dragging = true;
+    const c = (+seekEl.value / 1000) * a.duration;
+    seekEl.style.setProperty('--p', `${+seekEl.value / 10}%`);
+    root.querySelector('.cur')!.textContent = fmt(c);
+    root.querySelector('.dur')!.textContent = '-' + fmt(Math.max(a.duration - c, 0));
+  });
+  seekEl.addEventListener('change', () => { dragging = false; P.seek((+seekEl.value / 1000) * a.duration); });
+
+  let returnFocus: HTMLElement | null = null;
+  function showPlayer(on: boolean) {
+    full.hidden = !on; document.documentElement.classList.toggle('pl-open', on);
+    for (const el of document.querySelectorAll<HTMLElement>('body > header, body > main, body > footer, body > .tabbar, body > aside')) el.inert = on;
+    if (on) { returnFocus = document.activeElement as HTMLElement; full.querySelector<HTMLElement>('[data-pl-close]')?.focus({ preventScroll: true }); }
+    else { closeMore(); slMenu.hidden = true; if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true }); }
+  }
+  const open = () => {
+    if (!full.hidden) return;
+    history.pushState({ ...history.state, tovcorePlayer: true }, '');
+    showPlayer(true);
+  };
+  const close = () => {
+    showPlayer(false);
+    if (history.state?.tovcorePlayer) history.back();
+  };
+  addEventListener('popstate', () => showPlayer(!!history.state?.tovcorePlayer && !!P.current()));
+  document.addEventListener('astro:before-preparation', () => {
+    if (!full.hidden) showPlayer(false);
+    if (history.state?.tovcorePlayer) { const state = { ...history.state }; delete state.tovcorePlayer; history.replaceState(state, ''); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (full.hidden || document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape') { e.preventDefault(); if (!moreMenu.hidden) { closeMore(); moreButton.focus(); } else if (!slMenu.hidden) { slMenu.hidden = true; root.querySelector<HTMLElement>('[data-pl-sleep]')?.focus(); } else close(); }
+    if (e.key !== 'Tab') return;
+    const els = [...full.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), summary, [tabindex="0"]')].filter((el) => el.getClientRects().length);
+    const first = els[0], last = els.at(-1);
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+  });
+  document.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('.f-more-wrap')) closeMore(); });
+
+  root.addEventListener('click', (e) => {
+    const el = e.target as HTMLElement;
+    const b = el.closest<HTMLElement>('button,a');
+    if (!b) return;
+    if (b.matches('[data-pl-widescreen]')) { P.setVideoSquare(false); P.enterFull(); return; }
+    if (b.matches('[data-pl-tvcast]')) { P.castCurrentToTv(); return; }
+    if (b.matches('[data-pl-groupsync]')) { void openWebGroupShareForCurrentQueue(); return; }
+    if (b.matches('[data-pl-more]')) { moreMenu.hidden = !moreMenu.hidden; moreButton.setAttribute('aria-expanded', String(!moreMenu.hidden)); return; }
+    if (b.closest('.f-more-menu')) closeMore();
+    if (b.matches('[data-pl-open]')) return open();
+    if (b.matches('[data-pl-close]')) return close();
+    if (b.matches('[data-pl-toggle]')) return P.toggle();
+    if (b.matches('[data-pl-next]')) return P.next();
+    if (b.matches('[data-pl-sleep]')) { slMenu.hidden = !slMenu.hidden; b.setAttribute('aria-expanded', String(!slMenu.hidden)); return; }
+    if (b.dataset.sleep) {
+      const v = b.dataset.sleep;
+      if (v === 'song') P.setSleepAfterSong(); else P.setSleep(v === 'off' ? null : +v);
+      slMenu.hidden = true; root.querySelector('[data-pl-sleep]')!.setAttribute('aria-expanded', 'false');
+      return paintSleep();
+    }
+    if (b.matches('[data-pl-copy]')) {
+      const cur = P.current();
+      if (!cur) return;
+      const url = isCustomTrackId(cur.id)
+        ? (P.sourcePage(cur.id) || cur.u || '')
+        : `${location.origin}/song/${encodeURIComponent(cur.id)}/?play=1`;
+      if (!url) return;
+      navigator.clipboard.writeText(url).then(() => toast(t('链接已复制，发给别人打开就能放这首', 'Link copied — anyone can open it to play this song')), () => prompt(t('复制这个链接：', 'Copy this link:'), url));
+      return;
+    }
+    if (b.matches('[data-pl-prev]')) return P.prev();
+    if (b.matches('[data-pl-shuffle]')) { P.setShuffle(!P.mode().shuffle); return toast(P.mode().shuffle ? t('随机播放：开', 'Shuffle on') : t('随机播放：关', 'Shuffle off')); }
+    if (b.matches('[data-pl-afx]')) return P.exitFull();
+    if (b.matches('[data-pl-rp]')) { P.tapRepeat(); if (!P.radio().on) { const r = P.mode().repeat; toast(r === 'one' ? t('单曲循环：重复这首', 'Repeat this song') : r === 'all' ? t('循环整个队列', 'Repeat queue') : t('不循环', 'Repeat off')); } return; }
+    if (b.matches('[data-pl-repeat]')) { P.cycleRepeat(); const r = P.mode().repeat; return toast(r === 'one' ? t('单曲循环：重复这首', 'Repeat this song') : r === 'all' ? t('循环整个队列', 'Repeat queue') : t('不循环', 'Repeat off')); }
+    if (b.matches('[data-pl-src]')) return P.setSrc(b.dataset.plSrc as 'zanmei' | 'yt');
+    if (b.matches('[data-pl-block]')) { const cur = P.current(); if (cur?.a) void openBlockDialog(cur.id, cur.a); return; }
+    if (b.matches('[data-pl-more-artist]')) {
+      const a = P.current()?.a;
+      if (!a) return;
+      const on = toggleMark('moreArtist', a);
+      return toast(on ? t(`已收藏「${a}」：电台和随机会多放 Ta 的歌`, `Saved ${a} — played more on radio and shuffle`) : t(`已取消收藏「${a}」`, `Removed ${a} from saved artists`));
+    }
+    if (b.matches('[data-pl-mark]')) {
+      const m = b.dataset.plMark as Mark, cur = P.current();
+      if (m === 'skip') return P.markCurrent(m);
+      if (cur) toast(toggleMark(m, cur.id) ? t('已收藏，随机播放时会更常排到它', 'Saved. You’ll hear it more often in shuffle') : t('已取消收藏', 'Removed from saved'));
+      return;
+    }
+    if (b.matches('.f-t[href], .f-a[href], .f-r, .f-lyrics-link')) return showPlayer(false); // 去歌曲页，顺手收起
+    if (b.matches('[data-pl-clear]')) { if (confirm(t('清空播放队列？', 'Clear the queue?'))) { P.clear(); close(); } return; }
+    if (b.matches('[data-pl-saveq]')) {
+      const name = prompt(t('歌单名称', 'Playlist name'), t('播放队列', 'Queue'));
+      if (name === null) return;
+      const q = P.queue();
+      const extRaw: ExtTrackMap = {};
+      const videos: Record<string, string> = {};
+      for (const x of q) {
+        if (isCustomTrackId(x.id)) {
+          extRaw[x.id] = {
+            t: x.t,
+            ...(x.a ? { a: x.a } : {}),
+            ...(x.u ? { u: x.u } : {}),
+            ...(x.v ? { v: x.v } : {}),
+            ...(x.lyr ? { lyr: x.lyr } : {}),
+            k: isYtExtId(x.id) ? 'yt' : isUrlExtId(x.id) ? (isUploadedMediaUrl(x.u) ? 'upload' : 'audio') : 'orig',
+          };
+        } else if (x.v) {
+          videos[x.id] = x.v;
+        }
+      }
+      const ext = cleanExtMap(extRaw);
+      const plan = ext || Object.keys(videos).length
+        ? { theme: '', text: '', slots: {}, ...(Object.keys(videos).length ? { videos } : {}), ...(ext ? { ext } : {}) }
+        : undefined;
+      createPlaylist(name, q.map((x) => x.id), plan);
+      return toast(t(`已存为歌单「${name || '未命名歌单'}」`, `Saved as “${name || 'Untitled playlist'}”`));
+    }
+    if (b.dataset.i) return P.jump(+b.dataset.i);
+    if (b.dataset.up) return P.move(+b.dataset.up, +b.dataset.up - 1);
+    if (b.dataset.down) return P.move(+b.dataset.down, +b.dataset.down + 1);
+    if (b.dataset.rm) return P.remove(+b.dataset.rm);
+  });
+  document.addEventListener('astro:after-swap', () => showPlayer(false)); // 点了别的链接换页，播放页收起
+
+  window.addEventListener('tovcore:player', render);
+  window.addEventListener('tovcore:group-host', render);
+  window.addEventListener('tovcore:store', render); // 收藏 / 不再听 / 多听在别处改了，按钮跟着变
+  window.addEventListener('tovcore:lang', () => { qSig = ''; render(); });
+  a.addEventListener('timeupdate', progress);
+  a.addEventListener('durationchange', progress);
+  render();
+</script>
+
+<style>
+  .slp { position: relative; justify-self: end; }
+  .sl-b { width: auto; min-width: 40px; gap: 4px; font-size: 1.15rem; color: var(--text-secondary); }
+  .sl-b.on { color: var(--accent, #5b3fd0); }
+  .sl-left { font-variant-numeric: tabular-nums; font-size: 0.85rem; }
+  .sl-menu { position: absolute; right: 0; top: 100%; z-index: 5; display: flex; flex-direction: column; min-width: 150px; padding: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+  .sl-menu[hidden] { display: none; }
+  .sl-h { padding: 4px 10px; }
+  .sl-menu button { border: 0; background: none; font: inherit; color: inherit; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .sl-menu button:hover { background: rgb(127 127 127 / 0.12); }
+  .sl-off { color: #d33 !important; }
+  .pl { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; }
+  /* 光谱色（D-376 补 11）：上沿一道细光 + 一点同色柔光 */
+  /* 2026-10-12 JOSHUA「光谱更明显一些，在播放页也要有」：上沿加粗、光放大，小封面也亮；播放页封面亮光、有视频时视频下沿一道光（同 iOS / 安卓） */
+  /* 光谱色只用光晕，不画实色框 / 实色线（D-395，同安卓 spectrumGlow）：封面边上最亮、往外渐隐；视频下沿 3px 实线换成约 18px 渐隐光 */
+  .pl.has-lean::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 12px; background: linear-gradient(color-mix(in srgb, var(--lean) 45%, transparent), transparent); pointer-events: none; z-index: 1; }
+  .pl.has-lean .m-cv { box-shadow: 0 0 10px 2px color-mix(in srgb, var(--lean) 75%, transparent), 0 0 22px 6px color-mix(in srgb, var(--lean) 35%, transparent); }
+  .pl.has-lean .f-cv { box-shadow: 0 0 24px 6px color-mix(in srgb, var(--lean) 65%, transparent), 0 0 60px 18px color-mix(in srgb, var(--lean) 30%, transparent); }
+  :global(html.yt-on) .pl.has-lean .f-in::before { content: ''; position: fixed; left: 0; right: 0; top: calc(48px + env(safe-area-inset-top) + var(--yt-h, 0px)); height: 18px; z-index: 3; background: linear-gradient(color-mix(in srgb, var(--lean) 60%, transparent), transparent); pointer-events: none; }
+  .mini {
+    position: relative; display: flex; align-items: center; gap: 6px;
+    max-width: 960px; margin: 0 auto 8px; padding: 6px 8px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, .14);
+  }
+  .m-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+  .m-txt { display: flex; flex-direction: column; min-width: 0; }
+  .m-t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-a.hint { opacity: .7; }
+  /* 电台全屏页（D-396）：只在 html.a-full 时出现；电台紫色渐变底，普通播放深色底 */
+  .afull { display: none; }
+  /* 电台页电脑上播放条居中用了 transform（RadioScreen），fixed 的全屏页会被困在播放条里；全屏时去掉，层级抬到字幕 / 模糊层（FullLayer 61，在后面）之下、页面之上 */
+  :global(html.a-full) .pl { transform: none !important; z-index: 61; }
+  :global(html.a-full) .afull { display: flex; position: fixed; inset: 0; z-index: 61; align-items: center; gap: 5vw; padding: 24px 6vw calc(24px + env(safe-area-inset-bottom)); background: #15131d; color: #fff; }
+  :global(html.fz-audio-lyrics) .af-cv, :global(html.fz-audio-lyrics) .af-k,
+  :global(html.fz-audio-lyrics) .af-seek, :global(html.fz-audio-lyrics) .af-ctl,
+  :global(html.fz-audio-lyrics) .af-x { display: none; }
+  :global(html.fz-audio-lyrics) .af-info { position: absolute; top: 16px; left: 24px; right: 120px; }
+  :global(html.fz-audio-lyrics) .af-t { font-size: 18px; }
+  :global(html.fz-audio-lyrics) .af-a { font-size: 13px; }
+  :global(html.a-full) .afull.radio { background: linear-gradient(135deg, #2b1a5c, #5b3fd0 55%, #8e5be8); }
+  .af-cv { width: min(40vw, 72vh); height: min(40vw, 72vh); border-radius: 18px; }
+  .pl.has-lean .af-cv { box-shadow: 0 0 40px 10px color-mix(in srgb, var(--lean) 60%, transparent); }
+  .af-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .af-info p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .af-k { color: rgb(255 255 255 / .75); }
+  .af-t { font-size: clamp(1.4rem, 4vw, 2.4rem); }
+  .af-a { color: rgb(255 255 255 / .8); }
+  .pl :global(.af-seek) { position: relative; height: 20px; margin-top: 14px; cursor: pointer; }
+  .pl :global(.af-seek::before), .pl :global(.af-seek i) { content: ''; position: absolute; left: 0; top: 8px; height: 4px; border-radius: 2px; }
+  .pl :global(.af-seek::before) { right: 0; background: rgb(255 255 255 / .25); }
+  .pl :global(.af-seek i) { width: var(--p, 0%); background: #fff; }
+  .af-ctl { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+  .pl :global(.afull .ib) { color: #fff; }
+  .pl :global(.afull .ib.big) { background: #fff; color: #5b3fd0; }
+  .af-x { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgb(0 0 0 / .35); color: #fff; font-size: 1.1rem; cursor: pointer; }
+  .pl :global(.m-seek) { position: absolute; left: 14px; right: 14px; top: -7px; height: 16px; cursor: pointer; touch-action: none; z-index: 2; }
+  .pl :global(.m-bar) { position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: var(--divider); border-radius: 2px; transition: height .15s ease, top .15s ease; }
+  .pl :global(.m-bar i) { display: block; height: 100%; width: var(--p, 0%); background: var(--link); border-radius: 2px; }
+  .pl :global(.m-bar b) { display: none; position: absolute; top: 50%; left: var(--p, 0%); width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--link); }
+  .pl :global(.m-seek.drag .m-bar), .pl :global(.m-seek:hover .m-bar) { top: 5px; height: 5px; }
+  .pl :global(.m-seek.drag .m-bar b) { display: block; }
+  .cv { flex: none; background: var(--surface-soft) center / cover no-repeat; border-radius: 8px; }
+  .m-cv { width: 44px; height: 44px; }
+  .pl :global(.ib) { flex: none; width: 44px; height: 44px; border: 0; border-radius: 999px; background: none; color: var(--text-primary); font-size: 1.15rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .pl :global(.ib:hover) { background: var(--surface-soft); }
+  .pl :global(.ib:disabled) { opacity: .3; cursor: default; }
+  .pl :global(.ib.big) { width: 60px; height: 60px; font-size: 1.6rem; background: var(--link); color: #fff; }
+  .pl :global(.ib.sm) { font-size: 1rem; opacity: .45; }
+  .pl :global(.ib.sm.on) { opacity: 1; background: var(--surface-soft); }
+  .pl :global(.ib.xs) { width: 30px; height: 30px; font-size: .85rem; color: var(--text-secondary); }
+  .ib-sp { width: 40px; }
+
+  .full { position: fixed; inset: 0; z-index: 40; background: var(--bg, var(--surface)); overflow-y: auto; }
+  .f-in { max-width: 960px; margin: 0 auto; padding: 8px 16px calc(24px + env(safe-area-inset-bottom)); }
+  .f-head { display: flex; align-items: center; justify-content: space-between; padding-top: env(safe-area-inset-top); }
+  .f-main { display: grid; grid-template-columns: minmax(0, 320px) 1fr; gap: 28px; align-items: center; margin: 12px 0 24px; }
+  .f-cv { --tcv-fs: 2rem; padding: 22px 22px 26px !important; width: 100%; aspect-ratio: 1; border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .18); }
+  .f-t { display: block; font-size: 1.6rem; font-weight: 700; color: var(--text-primary); line-height: 1.3; text-decoration: none; }
+  .f-t[href]:hover { text-decoration: underline; }
+  .f-a { display: inline-block; margin: 4px 0 10px; color: var(--text-secondary); text-decoration: none; }
+  .f-a[href]:hover { color: var(--text-primary); text-decoration: underline; }
+  .f-r { display: inline-block; margin: 0 0 16px; text-decoration: none; font-variant-numeric: tabular-nums; }
+  /* 帮大家认识这首歌：和电台页 .rd-song 同款极简小标签（D-372 / D-368） */
+  .f-song { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 18px 0 4px; text-align: left; }
+  .f-song[hidden] { display: none; }
+  .f-dt { flex-basis: 100%; margin: 0 0 2px; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); }
+  .f-tempo { display: contents; }
+  .f-song :global(.card) { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; }
+  .f-song :global(.tempo) { display: contents; }
+  .f-song :global(.tempo h2), .f-song :global(.tempo-tip), .f-song :global(.tv-tip), .f-song :global(.tv-st), .f-song :global(.tagv h2 .small) { display: none; }
+  .f-song :global(.tagv) { flex-basis: 100%; display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; }
+  .f-song :global(.tagv > p) { grid-column: 1 / -1; margin: 4px 0 0; } /* 「大家一起维护」那段（D-382）占整行，别挤进标题列把标签列压窄 */
+  .f-song :global(.tagv h2) { margin: 0; font-size: 0.8rem; font-weight: 400; color: var(--text-secondary); }
+  .f-song :global(.srcf) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+  .f-song :global(.srcf button) { font: inherit; white-space: nowrap; padding: 3px 10px; font-size: 0.85rem; color: var(--text-secondary); border: 1px solid var(--border, #ddd); background: none; border-radius: 999px; cursor: pointer; }
+  .f-song :global(.srcf button[aria-pressed='true']) { border-color: #5b3fd0; background: rgb(91 63 208 / 0.12); color: #5b3fd0; font-weight: 600; }
+  .f-rev { margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: var(--surface-soft); text-align: left; }
+  .f-rev-h { margin: 0 0 6px; font-size: .9375rem; }
+  .f-rev-b { line-height: 1.6; }
+  .f-rev-more { display: inline-block; margin-top: 8px; }
+  /* 进度条（D-147）：细圆角轨道 + 小圆点，悬停 / 拖动时加粗放大 */
+  .pl :global(.seek) { --p: 0%; --h: 4px; --k: 12px; -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 24px; margin: 6px 0 0; background: none; cursor: pointer; }
+  .pl :global(.seek:hover), .pl :global(.seek:active), .pl :global(.seek:focus-visible) { --h: 6px; --k: 16px; }
+  .pl :global(.seek:focus) { outline: none; }
+  .pl :global(.seek::-webkit-slider-runnable-track) { height: var(--h); border-radius: 999px; background: linear-gradient(var(--link), var(--link)) 0 / var(--p) 100% no-repeat, var(--divider); transition: height .15s; }
+  .pl :global(.seek::-moz-range-track) { height: var(--h); border-radius: 999px; background: var(--divider); }
+  .pl :global(.seek::-moz-range-progress) { height: var(--h); border-radius: 999px; background: var(--link); }
+  .pl :global(.seek::-webkit-slider-thumb) { -webkit-appearance: none; width: var(--k); height: var(--k); margin-top: calc((var(--h) - var(--k)) / 2); border: 0; border-radius: 50%; background: var(--link); box-shadow: 0 0 0 0 color-mix(in srgb, var(--link) 20%, transparent); transition: width .15s, height .15s, box-shadow .15s; }
+  .pl :global(.seek:active::-webkit-slider-thumb) { box-shadow: 0 0 0 7px color-mix(in srgb, var(--link) 20%, transparent); }
+  .pl :global(.seek::-moz-range-thumb) { width: var(--k); height: var(--k); border: 0; border-radius: 50%; background: var(--link); }
+  .pl :global(.seek:focus-visible::-webkit-slider-thumb) { outline: 2px solid var(--link); outline-offset: 2px; }
+  .pl :global(.f-time) { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+  .f-ctl { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 0; }
+  /* 正在播放（D-324，同 iOS）：控制钉在底部；有视频时顶栏、视频钉在上面（视频框在 player.ts，高度给 --yt-h），封面不显示 */
+  .f-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; padding: 6px max(16px, calc((100vw - 928px) / 2)) calc(8px + env(safe-area-inset-bottom)); background: var(--bg, var(--surface)); border-top: 1px solid var(--divider); }
+  .f-in { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  :global(html.yt-on) .f-head { position: fixed; top: 0; left: 0; right: 0; z-index: 2; height: calc(48px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 16px 0; background: var(--bg, var(--surface)); }
+  :global(html.yt-on) .f-in { padding-top: calc(56px + env(safe-area-inset-top) + var(--yt-h, 0px)); }
+  :global(html.yt-on) .f-cv { display: none; }
+  :global(html.yt-on) .f-main { grid-template-columns: 1fr; margin-top: 0; }
+  .f-fb { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin: 4px 0 14px; }
+  .f-fb > .fb, .f-more-wrap { flex: 1; min-width: 0; }
+  .f-more-wrap { position: relative; display: flex; }
+  .f-more-wrap > .fb { width: 100%; }
+  .f-more-menu { top: 100%; }
+  .f-fb .fb { min-height: 48px; justify-content: center; padding: 10px 6px; border: 0; border-radius: 0; font-size: 22px; background: none; }
+  .f-fb .fb[aria-pressed="true"] { color: var(--link); background: none; }
+  .f-lyrics { margin: 18px 0; text-align: left; }
+  .f-lyrics summary { cursor: pointer; min-height: 48px; padding: 10px 0; font-weight: 600; }
+  .f-lyrics-body :global(p) { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.9; }
+  .f-fb[hidden] { display: none; }
+  .f-srcsw { display: flex; justify-content: center; gap: 8px; margin: -6px 0 14px; }
+  .f-srcsw[hidden] { display: none; }
+  .fb { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--divider); border-radius: 999px; background: none; color: var(--text-secondary); font: inherit; font-size: .875rem; cursor: pointer; }
+  .fb:hover { background: var(--surface-soft); }
+  .fb[aria-pressed='true'] { border-color: var(--link); color: var(--link); background: var(--surface-soft); font-weight: 600; }
+  .fb[data-pl-block][hidden], .fb[data-pl-more-artist][hidden] { display: none; }
+  .fb[data-pl-mark='skip'][aria-pressed='true'], .fb[data-pl-block][aria-pressed='true'] { border-color: var(--text-secondary); color: var(--text-primary); }
+  .fb-i { font-size: 1rem; line-height: 1; }
+  .f-act { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .btn.sm { padding: 6px 12px; font-size: .875rem; }
+  .q-head { display: flex; align-items: center; gap: 14px; border-top: 1px solid var(--divider); padding-top: 14px; }
+  .q-h { font-size: 1.05rem; margin: 0; flex: 1; }
+  .lk { border: 0; background: none; color: var(--link); font: inherit; font-size: .875rem; cursor: pointer; padding: 4px; }
+  .q-list { list-style: none; margin: 8px 0 0; padding: 0; }
+  /* 队列是脚本画的，作用域样式管不到，用 :global 限在 .q-list 里 */
+  .q-list :global(li) { display: flex; align-items: center; gap: 2px; border-radius: 10px; }
+  .q-list :global(li.now) { background: var(--surface-soft); }
+  .q-list :global(.q-go) { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 6px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .q-list :global(.q-i) { width: 24px; text-align: center; color: var(--text-secondary); font-size: .8125rem; flex: none; }
+  .q-list :global(.now .q-i) { color: var(--link); }
+  .q-list :global(.q-tt) { display: flex; flex-direction: column; min-width: 0; }
+  .q-list :global(.q-tt > span) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q-list :global(.now .q-tt > span:first-child) { color: var(--link); font-weight: 600; }
+  .q-list :global(.up-next) { box-shadow: inset 2px 0 var(--link); }
+  .q-list :global(.q-next) { flex: none; margin-left: auto; color: var(--link); font-size: .75rem; white-space: nowrap; }
+  .pl :global(.q-list .ib) { flex: none; width: 44px; height: 44px; border: 0; border-radius: 999px; background: none; color: var(--text-secondary); font-size: .85rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .pl :global(.q-list .ib:hover) { background: var(--surface-soft); }
+  .pl :global(.q-list .ib:disabled) { opacity: .3; cursor: default; }
+
+  /* 播放条出现时，页面底部让出位置 */
+  :global(html.has-player) body { padding-bottom: 76px; }
+  :global(html.pl-open) body { overflow: hidden; }
+
+  @media (max-width: 640px) {
+    .q-list :global(.up-next .q-go) { display: grid; grid-template-columns: 24px minmax(0, 1fr); row-gap: 2px; }
+    .q-list :global(.up-next .q-i) { grid-row: 1 / 3; }
+    .q-list :global(.q-next) { grid-column: 2; margin-left: 0; }
+    .pl { bottom: calc(56px + env(safe-area-inset-bottom)); } /* 在底部导航上面 */
+    :global(body.has-bottombar) .pl { bottom: calc(56px + env(safe-area-inset-bottom)); } /* 歌曲页还有一条收藏 / 点赞栏 */
+    :global(html.has-player body.has-bottombar) { padding-bottom: 70px; }
+    .mini { margin: 0; border-radius: 0; padding: 8px 10px; gap: 2px; }
+    .pl :global(.mini .ib) { width: 40px; min-height: 44px; }
+    .f-main { grid-template-columns: 1fr; gap: 16px; }
+    .f-cv { max-width: 320px; margin: 0 auto; }
+    .f-t { font-size: 1.35rem; }
+    :global(html.has-player) body { padding-bottom: calc(var(--mobile-tabs-height) + 72px + env(safe-area-inset-bottom)); }
+  }
+  .f-castbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+  .f-castbtn { flex: 1 1 auto; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text-primary); font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .f-castbtn:hover { border-color: var(--link); color: var(--link); }
+  .f-castbtn--tv { background: var(--button-primary); border-color: var(--button-primary); color: var(--button-primary-text); }
+  .f-castbtn--tv:hover { background: var(--button-primary-hover); border-color: var(--button-primary-hover); color: var(--button-primary-text); }
+  .f-castbtn--group.on { border-color: var(--link); color: var(--link); background: color-mix(in srgb, var(--link) 12%, var(--surface-soft)); }
+</style>

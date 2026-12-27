@@ -1,0 +1,226 @@
+---
+// 敬拜团体图谱（D-376）：一条神学倾向光谱「偏保守 → 中间 → 偏灵恩」（补 3），五色渐变独立于评分色（补 4）；数据见 lib/groups.ts，组件见 TheologyOrientationSpectrum。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+import Spectrum from '../components/TheologyOrientationSpectrum.astro';
+import GroupWorldMap from '../components/GroupWorldMap.astro';
+import { artistUrl } from '../lib/songs';
+import { atlasGroups, atlasCategories, BANDS } from '../lib/groups';
+
+const cat = new Map(atlasCategories.map((c) => [c.id, c]));
+const bands = BANDS.map((b) => ({
+  ...b,
+  groups: atlasGroups.filter((g) => g.band === b.id).sort((x, y) => (y.orientation.orientationScore ?? -1) - (x.orientation.orientationScore ?? -1) || Number(!!x.judged) - Number(!!y.judged) || y.songs - x.songs), // 和光谱一样从灵恩排到保守（补 5）
+}));
+const placed = bands.filter((b) => b.id !== 'none').reverse(); // 页签从左到右：偏灵恩 / 中间 / 偏保守
+const none = bands.find((b) => b.id === 'none')!;
+const bandName = new Map(BANDS.map((b) => [b.id, b]));
+const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+---
+<Base title="敬拜团体图谱" titleEn="Worship group atlas" description={`${atlasGroups.length} 个敬拜团体和唱片厂牌，在世界地图上看各团体的教会、地区、网络关系，并按「偏灵恩 → 中间 → 偏保守」排成一条光谱：背后教会、传统、风格、成立年代，和站内评鉴平均分。`}>
+  <div class="wrap spectrum-scope">
+    <p class="crumb small"><a href="/"><T zh="首页" en="Home" /></a> / <a href="/browse"><T zh="分类" en="Browse" /></a> / <T zh="敬拜团体图谱" en="Worship group atlas" /></p>
+    <h1><T zh="敬拜团体图谱" en="Worship group atlas" /></h1>
+    <p class="muted lead"><T zh={`${atlasGroups.length} 个团体和厂牌，按背景排成一条光谱，左边偏灵恩、右边偏保守。有出处的按出处放；没有出处的按资料、曲风和歌词判断，标「编辑判断」；大家也可以在卡片上点「偏灵恩 / 偏保守」帮忙标。光谱只说背景，不评好坏；右边的分数是站内逐首评鉴的平均分。`} en={`${atlasGroups.length} groups and labels on one line — charismatic on the left, conservative on the right. Sourced labels are placed by source; the rest are an editor’s judgement from background, style and lyrics; anyone can tap “Charismatic / Conservative” to help. No verdict on groups here — the score is the average of our song-by-song reviews.`} /></p>
+
+    <GroupWorldMap />
+
+    <div class="spec">
+      <Spectrum size="full" markers={atlasGroups.map((g) => ({ score: g.orientation.orientationScore, label: g.name }))}>
+        <div slot="footer" class="tabs" role="tablist" aria-label="光谱分段">
+          {placed.map((b, i) => <button type="button" role="tab" data-band={b.id} aria-selected={i === 0 ? 'true' : 'false'}><T zh={b.zh} en={b.en} /><span class="n">{b.groups.length}</span></button>)}
+        </div>
+      </Spectrum>
+      <button type="button" role="tab" data-band="none" aria-selected="false" class="tab-none" hidden={none.groups.length === 0}><T zh={none.zh} en={none.en} /> {none.groups.length}</button>
+    </div>
+
+    {bands.map((b) => (
+      <section id={`band-${b.id}`} data-band={b.id} class="band">
+        <p class="bdesc"><T zh={b.desc.zh} en={b.desc.en} /></p>
+        <ul class="grid">
+          {b.groups.map((g) => {
+            const o = g.orientation;
+            return (
+              <li class="theology-spectrum-card" data-lv={g.name} data-lv-ok={g.orientation.orientationScore != null && !g.judged ? g.band : ""} data-lv-home={g.band}>
+                <div class="row">
+                  {g.avatar
+                    ? <img class="g-av" src={g.avatar} alt="" loading="lazy" decoding="async" width="42" height="42" />
+                    : <span class="g-av g-av--txt title-font" aria-hidden="true">{g.name.trim()[0]?.toUpperCase()}</span>}
+                  <span class="who">
+                    <a class="name" href={artistUrl(g.name) + '/'}>{g.name}</a>
+                    <span class="type"><T zh={cat.get(g.cat)?.zh ?? ''} en={cat.get(g.cat)?.en ?? ''} /></span>
+                  </span>
+                  <span class="score" title="站内逐首神学评鉴平均分">
+                    {g.avg != null ? <b>{g.avg.toFixed(1)}</b> : <b class="na">—</b>}
+                    <small><T zh={`${g.songs} 首`} en={`${g.songs} songs`} /></small>
+                  </span>
+                </div>
+                <p class="theology-spectrum-card__description"><T zh={g.diff.zh} en={g.diff.en} /></p>
+                <div class="orient">
+                  <Spectrum size="mini" markers={[{ score: o.orientationScore, label: g.name }]} />
+                  <p class="olabel" data-lv-label>
+                    {g.judged
+                      ? <><b><T zh={bandName.get(g.band)!.zh} en={bandName.get(g.band)!.en} /></b> · <T zh={`编辑判断：${g.judged.basis.zh}`} en={`Editor’s judgement: ${g.judged.basis.en}`} />{g.judged.lyricRate != null && <> · <T zh={`歌词灵恩用语 ${Math.round(g.judged.lyricRate * 100)}%`} en={`charismatic words in ${Math.round(g.judged.lyricRate * 100)}% of lyrics`} /></>}</>
+                    : o.orientationScore == null
+                      ? <T zh="暂无可核实出处，未放上光谱" en="No verifiable source yet — not placed on the spectrum" />
+                      : <><b><T zh={bandName.get(g.band)!.zh} en={bandName.get(g.band)!.en} /></b>{o.explanation && <> · <T zh={o.explanation.zh} en={o.explanation.en} /></>}</>}
+                    {o.orientationScore != null && o.evidenceUrls.length > 0 && <> · <T zh="出处" en="Source" /> {o.evidenceUrls.slice(0, 2).map((u, i) => <>{i > 0 && ' '}<a href={u} rel="noopener nofollow" target="_blank">{host(u)}</a></>)}</>}
+                    {o.classificationStatus === 'partially_verified' && <> <span class="pv"><T zh="（出处待细核）" en="(source to recheck)" /></span></>}
+                    {o.orientationScore != null && /编辑判断/.test(o.explanation?.zh ?? '') && o.classificationStatus !== 'verified' && <> <span class="pv"><T zh="· 编辑判断，出处待补" en="· editor’s judgement, source pending" /></span></>}
+                  </p>
+                </div>
+                {(g.founded || g.origin || g.church) && (
+                  <p class="meta">
+                    {[g.founded, g.origin, g.church].filter(Boolean).map((v, i) => <>{i > 0 && ' · '}{typeof v === 'number' ? v : <T zh={(v as { zh: string }).zh} en={(v as { en: string }).en} />}</>)}
+                  </p>
+                )}
+                <div class="foot">
+                  <span class="listen" aria-hidden="true"><T zh={`▶ 进音乐人页听 ${g.songs} 首`} en={`▶ Listen to ${g.songs} songs`} /></span>
+                  <span class="lv" role="group" aria-label="标光谱">
+                    <button type="button" data-lv-v="cha" aria-pressed="false"><T zh="偏灵恩" en="Charismatic" /></button>
+                    <button type="button" data-lv-v="con" aria-pressed="false"><T zh="偏保守" en="Conservative" /></button>
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Base>
+
+<script>
+  // 光谱分段当页签：一次只看一段（没 JS 时全部显示）
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('.spec [data-band]')];
+  const secs = [...document.querySelectorAll<HTMLElement>('section[data-band]')];
+  const show = (id: string) => {
+    tabs.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.band === id)));
+    secs.forEach((s) => (s.hidden = s.dataset.band !== id));
+  };
+  const fromHash = location.hash.replace('#band-', '');
+  show(tabs.some((b) => b.dataset.band === fromHash) ? fromHash : tabs[0]?.dataset.band ?? 'cha');
+  tabs.forEach((b) => b.addEventListener('click', () => { show(b.dataset.band!); history.replaceState(null, '', `#band-${b.dataset.band}`); window.scrollTo({ top: 0 }); }));
+
+  // 用户打标（D-376 补 8 / 补 9，同歌曲「风格 · 声音」投票 D-306）：卡片上直接两个按钮「偏灵恩 / 偏保守」，
+  // tovcore_tag_votes(artist, kind = lean)，每人一票、再点自己选的 = 撤票，票多的算、打平不算。
+  // 有出处的编辑标签优先；没有出处的（含编辑判断）用户结果算数，标「用户标注 · N 票」，卡片挪进那一段。
+  import { getClient, getUser, onAuthChange } from '../scripts/auth';
+  import { tagFix, tagKey, type TagFixes } from '../scripts/tagvote';
+  import { toast } from '../scripts/store';
+  import { t } from '../scripts/i18n';
+  import { spectrumColor, BAND_SCORE } from '../lib/spectrum';
+
+  const NAME: Record<string, [string, string]> = { cha: ['偏灵恩', 'Charismatic'], mid: ['中间', 'Middle'], con: ['偏保守', 'Conservative'] };
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-lv]')];
+  const gridOf = (band: string) => document.querySelector<HTMLElement>(`section[data-band="${band}"] .grid`);
+  const orig = new Map(cards.map((c) => [c, { label: c.querySelector<HTMLElement>('[data-lv-label]')!.innerHTML, dots: c.querySelector('.theology-spectrum__track')!.innerHTML, empty: c.querySelector('.theology-spectrum--empty') != null }]));
+  let mine = new Map<string, string>();
+
+  function paint(fix?: TagFixes) {
+    for (const c of cards) {
+      const name = c.dataset.lv!, ok = c.dataset.lvOk ?? '', home = c.dataset.lvHome ?? 'none';
+      const r = fix?.one.get(tagKey('artist', name, 'lean'));
+      const user = !ok && r && NAME[r.value] ? r.value : '';
+      const my = mine.get(name) ?? '';
+      c.querySelectorAll<HTMLButtonElement>('[data-lv-v]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lvV === my)));
+      if (ok) continue; // 有出处的不动
+      const o = orig.get(c)!, track = c.querySelector<HTMLElement>('.theology-spectrum__track')!, box = c.querySelector<HTMLElement>('.theology-spectrum')!;
+      const lab = c.querySelector<HTMLElement>('[data-lv-label]')!;
+      if (user) {
+        const sc = BAND_SCORE[user];
+        track.innerHTML = `<span class="theology-spectrum__marker" style="left:${100 - sc}%;color:${spectrumColor(sc)}"></span>`;
+        box.classList.remove('theology-spectrum--empty');
+        lab.innerHTML = `<b>${t(NAME[user][0], NAME[user][1])}</b> · ${t(`用户标注 · ${r!.votes}/${r!.total} 票`, `user-tagged · ${r!.votes}/${r!.total} votes`)}`;
+      } else {
+        track.innerHTML = o.dots; box.classList.toggle('theology-spectrum--empty', o.empty); lab.innerHTML = o.label;
+      }
+      const grid = gridOf(user || home);
+      if (grid && c.parentElement !== grid) grid.append(c);
+    }
+    tabs.forEach((b) => { const n = b.querySelector('.n'), cnt = gridOf(b.dataset.band!)?.children.length ?? 0; if (n) n.textContent = String(cnt); });
+  }
+
+  async function load(force = false) {
+    try {
+      const fix = await tagFix(force);
+      mine = new Map();
+      const u = getUser();
+      if (u) {
+        const sb = await getClient();
+        const { data } = await sb.from('tovcore_tag_votes').select('target,value').eq('target_kind', 'artist').eq('kind', 'lean').eq('user_id', u.id);
+        for (const r of (data ?? []) as { target: string; value: string }[]) mine.set(r.target, r.value);
+      }
+      paint(fix);
+    } catch (e) { console.warn('[groups] 光谱投票读取失败', e); paint(); }
+  }
+
+  document.addEventListener('click', async (e) => {
+    const opt = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-lv-v]');
+    if (!opt) return;
+    e.preventDefault();
+    const u = getUser();
+    if (!u) { toast(t('先登录，才能标光谱', 'Sign in to tag')); document.getElementById('auth-btn')?.click(); return; }
+    const name = opt.closest<HTMLElement>('[data-lv]')!.dataset.lv!, v = opt.dataset.lvV!, had = mine.get(name) ?? '';
+    try {
+      const sb = await getClient(), q = sb.from('tovcore_tag_votes');
+      const own = <Q extends { eq: (k: string, v: string) => Q }>(x: Q) => x.eq('target_kind', 'artist').eq('target', name).eq('kind', 'lean').eq('user_id', u.id);
+      const { error } = had === v ? await own(q.delete()) // 再点自己选的 = 撤票
+        : had ? await own(q.update({ value: v }))
+        : await q.insert({ target_kind: 'artist', target: name, kind: 'lean', value: v });
+      if (error) throw error;
+      toast(had === v ? t('已撤回', 'Removed') : t(`已标为「${NAME[v][0]}」，谢谢！`, `Tagged “${NAME[v][1]}” — thanks!`));
+      await load(true);
+    } catch (ex) { console.warn('[groups] 光谱投票保存失败', ex); toast(t('没保存成功，稍后再试', 'Couldn’t save, try again later')); }
+  });
+  onAuthChange(() => load());
+  load();
+  // 整张卡片可点，进这个团体的音乐人页（JOSHUA 2026-10-12，同 App）；点投票按钮、出处链接照旧
+  document.addEventListener('click', (e) => {
+    const el = e.target as HTMLElement;
+    if (el.closest('a, button, summary, details, input, label')) return;
+    const a = el.closest('.theology-spectrum-card')?.querySelector<HTMLAnchorElement>('a.name');
+    if (a && !getSelection()?.toString()) a.click();
+  });
+</script>
+
+<style>
+  .lead { font-size: .92rem; }
+  .spec { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; padding: 10px 0 8px; margin: 8px 0 4px; background: var(--background); }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+  .tabs button, .tab-none { appearance: none; font: inherit; cursor: pointer; border: 1px solid var(--spectrum-border); background: var(--spectrum-surface); color: var(--spectrum-text-secondary); border-radius: 10px; }
+  .tabs button { min-height: 44px; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+  .tabs button:nth-child(2) { justify-self: stretch; }
+  .tabs .n { font-size: 11px; opacity: .75; }
+  .tabs button[aria-selected='true'], .tab-none[aria-selected='true'] { color: var(--spectrum-text-primary); border-color: var(--spectrum-text-primary); font-weight: 600; }
+  .tab-none { margin-top: 8px; padding: 6px 10px; font-size: 12px; min-height: 36px; border-style: dashed; }
+  .bdesc { font-size: 13px; line-height: 1.6; color: var(--spectrum-text-secondary); margin: 8px 0 12px; }
+  .grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .theology-spectrum-card { cursor: pointer; background: var(--spectrum-surface); border: 1px solid var(--spectrum-border); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px; position: relative; }
+  .row { display: flex; align-items: center; gap: 11px; }
+  .g-av { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; flex: none; border: 1px solid var(--spectrum-border); background: #0B0F19; filter: grayscale(100%) contrast(1.04); }
+  .g-av--txt { display: inline-flex; align-items: center; justify-content: center; background: var(--spectrum-surface-subtle); color: var(--spectrum-text-primary); font-size: .95rem; font-weight: 700; filter: none; }
+  .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .name { font-weight: 600; font-size: 1.02rem; color: var(--spectrum-text-primary); text-decoration: none; overflow-wrap: anywhere; }
+  .name::after { content: ''; position: absolute; inset: 0; border-radius: 16px; } /* 整张卡可点进音乐人页；出处链接在上层 */
+  .type { font-size: 12px; color: var(--spectrum-text-secondary); }
+  .score { display: flex; flex-direction: column; align-items: flex-end; flex: none; line-height: 1.1; }
+  .score b { font-size: 1.05rem; color: var(--theology-rating-filled); }
+  .score b.na { color: var(--spectrum-text-secondary); }
+  .score small { font-size: 11px; color: var(--spectrum-text-secondary); }
+  .theology-spectrum-card__description { font-size: 13px; line-height: 1.6; color: var(--spectrum-text-secondary); margin: 0; }
+  .orient { margin-top: 6px; }
+  .olabel { font-size: 12px; line-height: 1.5; color: var(--spectrum-text-secondary); margin: 10px 0 0; }
+  .olabel b { color: var(--spectrum-text-primary); font-weight: 600; }
+  .olabel a { position: relative; z-index: 2; color: var(--spectrum-text-secondary); text-decoration: underline; text-underline-offset: 2px; }
+  .pv { opacity: .8; }
+  .meta { font-size: 12px; color: var(--spectrum-text-secondary); margin: 0; }
+  .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--spectrum-border); }
+  .listen { font-size: 13px; font-weight: 600; color: var(--link); }
+  .lv { position: relative; z-index: 3; }
+  .lv { display: flex; gap: 6px; }
+  .lv button { appearance: none; font: inherit; font-size: 12px; cursor: pointer; border: 1px solid var(--spectrum-border); background: var(--spectrum-surface-subtle); color: var(--spectrum-text-primary); border-radius: 999px; padding: 6px 12px; min-height: 36px; white-space: nowrap; }
+  .lv button[data-lv-v='cha'][aria-pressed='true'] { background: var(--spectrum-charismatic); border-color: var(--spectrum-charismatic); color: #fff; }
+  .lv button[data-lv-v='con'][aria-pressed='true'] { background: var(--spectrum-conservative); border-color: var(--spectrum-conservative); color: #fff; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+</style>

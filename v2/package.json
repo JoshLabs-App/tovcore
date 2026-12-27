@@ -1,0 +1,34 @@
+{
+  "name": "tovcore-v2",
+  "version": "2.1.13",
+  "private": true,
+  "type": "module",
+  "description": "TovCore V2 — Native Media Micro-Kernel + Columnar Hot Index + 1024 Shards + Unified Edge Gateway",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "compile:corpus": "node compiler/build-corpus.mjs",
+    "build:bundle": "node compiler/build-bundle.mjs",
+    "publish:pack": "node compiler/publish-pack.mjs",
+    "publish:pack:preview": "node compiler/publish-pack.mjs --channel preview",
+    "publish:pack:promote": "node compiler/publish-pack.mjs --promote-preview",
+    "release:pack": "bash scripts/release-pack.sh",
+    "check:shell": "node ../scripts/check-shell-webkit.mjs",
+    "build": "npm run compile:corpus && npm run build:bundle",
+    "check": "tsc --noEmit",
+    "check:colors": "node ../scripts/check-hardcoded-colors.mjs",
+    "check:contracts": "node ../scripts/check-contracts.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "verify": "npm run check && npm test && npm run check:colors && npm run check:contracts && node ../scripts/check-no-supabase.mjs",
+    "preview": "node --experimental-strip-types tests/dev-preview-server.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.3"
+  },
+  "allowScripts": {
+    "esbuild": true
+  }
+}

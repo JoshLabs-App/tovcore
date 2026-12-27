@@ -1,0 +1,115 @@
+---
+// 管理员工具（D-283 下架歌曲 / D-299 改名、下架整张专辑和音乐人，同 iOS Screens/HideSong.swift / 安卓 ui/HideSong.kt）：只隐藏不真删，原因选填，可撤销。
+// 只有 tovcore_is_admin() 为真的人看得到（服务器 RPC 再查一遍）。网站要等下次部署才变，App 当场生效；撤销改名 / 专辑、音乐人下架在 App「我的 → 管理员改动」。
+import { T } from '../lib/ssr/html';
+---
+<dialog id="hs-dlg" class="cx-dlg" aria-labelledby="hs-title">
+  <form id="hs-form" method="dialog">
+    <div class="cx-top"><h2 id="hs-title"><Fragment set:html={T('下架这首歌', 'Remove this song')} /></h2><button type="button" class="linkbtn" id="hs-x" aria-label="关闭">✕</button></div>
+    <label class="small" for="hs-reason"><Fragment set:html={T('原因（选填）', 'Reason (optional)')} /></label>
+    <select id="hs-reason"></select>
+    <input id="hs-other" type="text" maxlength="200" hidden>
+    <p class="small muted"><Fragment set:html={T('下架后 App 里马上不再出现；网站下次部署后消失。可以在 App「我的 → 已下架的歌」恢复。', 'It disappears from the apps right away and from the website after the next deploy. Restore it from Me → Removed songs in the app.')} /></p>
+    <p class="small err" id="hs-err" role="alert" hidden></p>
+    <button type="submit" class="btn btn--primary wide hs-danger" id="hs-send"><Fragment set:html={T('下架', 'Remove')} /></button>
+  </form>
+</dialog>
+<script>
+  import { t, lang } from '../scripts/i18n';
+  import { getClient, onAuthChange } from '../scripts/auth';
+  import { toast } from '../scripts/store';
+  import { onPage } from '../scripts/page';
+  const REASONS: [string, string][] = [['', 'None'], ['重复', 'Duplicate'], ['不是基督教歌曲', 'Not a Christian song'], ['音源错', 'Wrong audio / video'], ['other', 'Other']];
+  const esc = (x: string) => x.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  type Edit = { kind: string; song?: string; artist?: string; album?: string };
+
+  // 歌曲页（D-283 单首下架 + D-299 改歌名 / 专辑名、下架整张专辑）和音乐人页（D-299 改音乐人名、下架音乐人）共用：挂在资料更正容器 #cx 后面
+  onPage('#cx', (_el, signal) => {
+    const box = document.getElementById('cx') as HTMLElement;
+    const kind = box.dataset.kind as 'song' | 'artist', target = box.dataset.target!;
+    const cur: Record<string, string> = JSON.parse(box.dataset.cur || '{}');
+    const albums = [...(cur.album ?? '').matchAll(/《([^》]*)》/g)].map((m) => m[1]);
+    const dlg = document.getElementById('hs-dlg') as HTMLDialogElement, form = document.getElementById('hs-form') as HTMLFormElement;
+    const title = document.getElementById('hs-title')!;
+    const sel = document.getElementById('hs-reason') as HTMLSelectElement, other = document.getElementById('hs-other') as HTMLInputElement;
+    const err = document.getElementById('hs-err')!;
+    sel.innerHTML = REASONS.map(([zh, en]) => `<option value="${zh}">${lang() === 'en' ? en : zh === '' ? '不填' : zh === 'other' ? '其他' : zh}</option>`).join('');
+    other.placeholder = t('写一下原因', 'Describe the reason');
+    sel.addEventListener('change', () => { other.hidden = sel.value !== 'other'; }, { signal });
+    document.getElementById('hs-x')!.addEventListener('click', () => dlg.close(), { signal });
+
+    let bar: HTMLElement | null = null;
+    let pending: Edit | null = null;   // 弹窗确认的是哪件：null = 单首下架
+    const rpc = async (fn: string, args: Record<string, unknown>) => (await getClient()).rpc(fn, args);
+    const put = async (e: Edit, value: string | null, reason: string) => {
+      const { error } = await rpc('tovcore_admin_edit_put', { p_kind: e.kind, p_song: e.song ?? '', p_artist: e.artist ?? '', p_album: e.album ?? '', p_value: value ?? '', p_reason: reason });
+      if (error) throw new Error(error.message);
+    };
+    const ask = (e: Edit | null, label: string) => {
+      pending = e; title.textContent = label; err.hidden = true; sel.value = ''; other.value = ''; other.hidden = true; dlg.showModal();
+    };
+    const rename = async (e: Edit, old: string, label: string) => {
+      const v = prompt(label, old)?.trim();
+      if (!v || v === old) return;
+      try { await put(e, v, ''); toast(t('已改，App 里马上生效，网站下次部署后生效', 'Saved. Live in the apps now, on the website after the next deploy')); }
+      catch (x) { toast((x as Error).message); }
+    };
+    const btn = (label: string, fn: () => void, danger = false) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'linkbtn admin-only' + (danger ? ' hs-danger' : ''); b.textContent = label;
+      b.addEventListener('click', fn); return b;
+    };
+    const render = (songHidden: boolean) => {
+      bar?.remove();
+      bar = document.createElement('p');
+      bar.className = 'small hs-bar';
+      bar.append(Object.assign(document.createElement('span'), { className: 'muted', textContent: t('管理员：', 'Admin: ') }));
+      const items: HTMLButtonElement[] = [];
+      if (kind === 'song') {
+        if (songHidden) {
+          bar.append(Object.assign(document.createElement('span'), { className: 'err', textContent: t('这首歌已下架（下次部署后网站上消失） ', 'Removed (gone from the website after the next deploy) ') }));
+          items.push(btn(t('撤销', 'Undo'), async () => { const { error } = await rpc('tovcore_song_unhide', { p_song: target }); if (error) toast(error.message); else render(false); }));
+        } else {
+          items.push(btn(t('改歌名', 'Rename song'), () => rename({ kind: 'song_title', song: target }, cur.title ?? '', t('新歌名', 'New title'))));
+          for (const b of albums) items.push(btn(albums.length > 1 ? t(`改专辑名《${b}》`, `Rename album “${b}”`) : t('改专辑名', 'Rename album'),
+            () => rename({ kind: 'album_rename', artist: cur.artist, album: b }, b, t('新专辑名', 'New album name'))));
+          for (const b of albums) items.push(btn(albums.length > 1 ? t(`下架整张专辑《${b}》`, `Remove album “${b}”`) : t('下架整张专辑', 'Remove whole album'),
+            () => ask({ kind: 'hide_album', artist: cur.artist, album: b }, t(`下架整张专辑《${b}》`, `Remove album “${b}”`)), true));
+          items.push(btn(t('下架这首歌', 'Remove this song'), () => ask(null, t('下架这首歌', 'Remove this song')), true));
+        }
+      } else {
+        items.push(btn(t('改音乐人名', 'Rename artist'), () => rename({ kind: 'artist_rename', artist: target }, target, t('新名字', 'New name'))));
+        items.push(btn(t('下架这位音乐人', 'Remove this artist'), () => ask({ kind: 'hide_artist', artist: target }, t('下架这位音乐人', 'Remove this artist')), true));
+      }
+      items.forEach((b, k) => { if (k) bar!.append(' · '); bar!.append(b); });
+      box.after(bar);
+    };
+    const check = async (signedIn: boolean) => {
+      if (!signedIn) { bar?.remove(); bar = null; return; }
+      const c = await getClient();
+      const { data: admin } = await c.rpc('tovcore_is_admin');
+      if (admin !== true) return;
+      if (kind !== 'song') { render(false); return; }
+      const { data } = await c.rpc('tovcore_hidden_songs');
+      render(((data ?? []) as { song_id: string }[]).some((x) => x.song_id === target));
+    };
+    onAuthChange((u) => { check(!!u); }, signal);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const reason = sel.value === 'other' ? other.value.trim() : sel.value;
+      try {
+        if (pending) await put(pending, null, reason);
+        else { const { error } = await rpc('tovcore_song_hide', { p_song: target, p_reason: reason }); if (error) throw new Error(error.message); }
+      } catch (x) { err.textContent = (x as Error).message; err.hidden = false; return; }
+      dlg.close();
+      if (pending) toast(t('已下架，App 里马上生效，网站下次部署后生效', 'Removed. Live in the apps now, on the website after the next deploy'));
+      else { render(true); toast(t('已下架', 'Removed')); }
+    }, { signal });
+    signal.addEventListener('abort', () => { bar?.remove(); });
+  });
+</script>
+<style>
+  /* 管理员专属：琥珀色，不用红色（JOSHUA 2026-10-23「管理员可操作的都一个色，但是不要红色」） */
+  :global(.hs-danger) { color: var(--admin) !important; }
+  .hs-danger.btn { background: var(--admin) !important; color: #fff !important; }
+  #hs-other { margin-top: 8px; width: 100%; }
+</style>

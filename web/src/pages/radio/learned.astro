@@ -1,0 +1,106 @@
+---
+// 我的电台学到了什么 /radio/learned（D-279 SPEC §5 / D-302，同安卓 ui/Learned.kt）：
+// 你亲自设置的 → 从收听里学到的 → 这一次电台 → 已删除（电台不再学）→ 帮大家；没数据时说「电台正在认识你的口味」+ 三条怎么教。
+// 入口在「调整电台」弹层底部。数据全在浏览器（scripts/reco.ts 的 learned / learnedAction），不显示分数。
+import Base from '../../layouts/Base.astro';
+import T from '../../components/T.astro';
+---
+<Base title="我的电台学到了什么" titleEn="What my radio has learned" description="唱到我的电台从你的收听里学到了什么：可以固定、删除、恢复。">
+  <div data-page="learned" class="wrap">
+    <p class="small"><a href="/radio">‹ <T zh="我的电台" en="My radio" /></a></p>
+    <h1><T zh="我的电台学到了什么" en="What my radio has learned" /></h1>
+    <div class="lr-body"><p class="muted small"><T zh="读取中…" en="Loading…" /></p></div>
+  </div>
+</Base>
+
+<script>
+  import { t, h } from '../../scripts/i18n';
+  import { onPage } from '../../scripts/page';
+  import * as P from '../../scripts/player';
+  import { marked, toast } from '../../scripts/store';
+  import { learned, learnedAction, featureName, snapshot, loadPool } from '../../scripts/reco';
+  import { influence, type LearnedItem } from '../../lib/reco';
+  import { FAST, BALANCED, isDefaultIntent } from '../../lib/reco';
+
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+  function card(it: LearnedItem) {
+    const name = featureName(it.key), more = it.weight >= 0, sure = it.pinned || it.tier === 'FORMED';
+    const text = sure && more ? t(`你常听${name}`, `You often play ${name}`) : sure ? t(`你不太想听${name}`, `You tend to avoid ${name}`)
+      : more ? t(`好像常听${name}，还在观察`, `Seems you like ${name} — still learning`) : t(`好像不太想听${name}，还在观察`, `Seems you avoid ${name} — still learning`);
+    const conf = it.pinned ? h('你已确认', 'Confirmed by you') : it.tier === 'FORMED' ? h('已形成倾向', 'Established') : h('观察中', 'Still learning');
+    const size = [h('影响较小', 'Small effect'), h('影响中等', 'Medium effect'), h('影响较大', 'Strong effect')][influence(it.weight)];
+    return `<div class="card lr-card"><b>${esc(text)}</b><span class="small muted">${it.pinned ? h('你设置', 'Set by you') : h('从收听里推断', 'From your listening')} · ${conf} · ${size}</span>`
+      + `<span class="lr-acts"><button type="button" class="linkbtn" data-lr="${it.pinned ? 'unpin' : 'pin'}" data-k="${esc(it.key)}">${it.pinned ? h('取消固定', 'Unpin') : h('固定', 'Pin')}</button>`
+      + `<button type="button" class="linkbtn muted" data-lr="remove" data-k="${esc(it.key)}">${h('删除', 'Remove')}</button></span></div>`;
+  }
+  const sec = (title: string) => `<h2 class="lr-h">${title}</h2>`;
+  const plain = (s: string, href = '') => (href ? `<p class="lr-p"><a href="${href}">${s} ›</a></p>` : `<p class="lr-p">${s}</p>`);
+
+  onPage('[data-page="learned"]', (page, signal) => {
+    const body = page.querySelector<HTMLElement>('.lr-body')!;
+    async function paint() {
+      await loadPool();
+      const [items, removed] = await learned();
+      const snap = snapshot(), r = P.radio();
+      const pinned = items.filter((x) => x.pinned), inferred = items.filter((x) => !x.pinned);
+      const session = [...snap.session].filter(([k, w]) => Math.abs(w) >= 0.15 && /^(theme|artist|lang):/.test(k)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 5);
+      const more = marked('more'), moreA = marked('moreArtist'), skip = marked('skip'), block = marked('block'), seasons = snap.seasons.size;
+      const mine = more.length + moreA.length + skip.length + block.length + seasons;
+      let html = '';
+      if (!items.length && !mine && !session.length) {
+        html += `<div class="lr-empty"><p class="lr-big">${h('电台正在认识你的口味，正常听歌就好', 'Your radio is still getting to know you — just keep listening')}</p><ol>`
+          + [h('喜欢的歌点收藏，或加进歌单', 'Save songs you like, or add them to a playlist'), h('不想听就按下一首，电台会少放这类', 'Skip what you don’t want; the radio plays less of it'),
+            h('点「为什么放这首？」直接告诉它多推荐或少推荐', 'Tap “Why this song?” to ask for more or less')].map((s) => `<li>${s}</li>`).join('') + '</ol></div>';
+      }
+      // 1. 你亲自设置的
+      if (mine || pinned.length) {
+        html += sec(h('你亲自设置的', 'Set by you'));
+        if (more.length) html += plain(h(`收藏的歌 ${more.length} 首`, `${more.length} saved songs`));
+        if (moreA.length) html += plain(esc(t('收藏的乐团：', 'Saved artists: ') + moreA.slice(0, 5).join(t('、', ', ')) + (moreA.length > 5 ? t(` 等 ${moreA.length} 位`, ' and more') : '')));
+        if (skip.length || block.length) html += plain(h(`不再推荐 ${skip.length} 首 · 屏蔽音乐人 ${block.length} 位`, `Not recommended: ${skip.length} · blocked artists: ${block.length}`), '/playlists#skipped');
+        if (seasons) html += plain(h(`标了用途的歌 ${seasons} 首（只对你自己生效）`, `${seasons} songs tagged for occasions (just for you)`));
+        html += pinned.map(card).join('');
+      }
+      // 2. 从收听里学到的
+      if (inferred.length) html += sec(h('从收听里学到的', 'Learned from your listening')) + inferred.map(card).join('');
+      // 3. 这一次电台
+      if (r.on || session.length) {
+        html += sec(h('这一次电台', 'This session'));
+        if (r.on) html += plain(esc((r.lane === FAST ? t('偏快路线', 'Upbeat lane') : r.lane === BALANCED ? t('平衡路线', 'Balanced lane') : t('偏慢路线', 'Slow lane')) + (isDefaultIntent(r.intent) ? '' : ` · ${t('已调整', 'Adjusted')}`)));
+        html += session.map(([k, w]) => plain(esc((w > 0 ? t('这一场多放：', 'More this session: ') : t('这一场少放：', 'Less this session: ')) + featureName(k)))).join('');
+        html += `<p class="small muted lr-p">${h('停 30 分钟算新的一场，这里会清空。', 'Clears after 30 minutes without listening.')}</p>`;
+      }
+      // 已删除
+      if (removed.length) html += sec(h('已删除（电台不再学）', 'Removed (not learned)'))
+        + removed.map((x) => `<p class="lr-p lr-rm"><span class="muted">${esc(featureName(x.key))}</span><button type="button" class="linkbtn" data-lr="restore" data-k="${esc(x.key)}">${h('恢复', 'Restore')}</button></p>`).join('');
+      // 帮大家
+      html += sec(h('帮大家', 'Helping others'))
+        + plain(h('偏快 / 偏慢投票：你投的马上对所有人生效，先标「暂定」；多人反对会自动退回。', 'Upbeat / slow votes apply to everyone right away as provisional; they revert if several people disagree.'))
+        + plain(h('标记歌曲用途、多推荐 / 少推荐、固定 / 删除：只对你自己生效。', 'Occasion tags, more / less like this, pin / remove: just for you.'));
+      body.innerHTML = html;
+    }
+    body.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-lr]');
+      if (!b) return;
+      const a = b.dataset.lr as 'pin' | 'unpin' | 'remove' | 'restore';
+      try { await learnedAction(b.dataset.k!, a); } catch (err) { return toast(String((err as Error).message)); }
+      const msg = { pin: t('已固定', 'Pinned'), remove: t('已删除，电台不会再用它', 'Removed. The radio won’t use it'), restore: t('已恢复，电台会重新学', 'Restored. The radio will learn it again'), unpin: '' }[a];
+      if (msg) toast(msg);
+      void paint();
+    }, { signal });
+    for (const ev of ['tovcore:lang', 'tovcore:store']) window.addEventListener(ev, () => void paint(), { signal });
+    void paint();
+  });
+</script>
+
+<style>
+  .lr-h { font-size: 1.1rem; margin: 24px 0 6px; }
+  .lr-p { margin: 6px 0; }
+  .lr-card { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; margin: 6px 0; }
+  .lr-acts { display: flex; justify-content: flex-end; gap: 14px; margin-top: 4px; }
+  .lr-rm { display: flex; justify-content: space-between; align-items: center; }
+  .lr-empty { margin: 12px 0; }
+  .lr-big { font-size: 1.05rem; font-weight: 500; }
+  .lr-empty li { margin: 8px 0; color: var(--text-secondary); }
+</style>

@@ -1,0 +1,20 @@
+---
+// 字体 / 粗细 / 大小切换（D-189 歌词本，D-191 投屏也用）：脚本见 scripts/textfmt.ts
+import T from './T.astro';
+interface Props { id: string }
+const { id } = Astro.props;
+---
+<div class="fmt noprint" id={id}>
+  <div class="grp" data-k="font"><button type="button" data-v="serif"><T zh="宋体" en="Serif" /></button><button type="button" data-v="sans"><T zh="黑体" en="Sans" /></button></div>
+  <div class="grp" data-k="weight"><button type="button" data-v="400"><T zh="细" en="Light" /></button><button type="button" data-v="600"><T zh="中" en="Medium" /></button><button type="button" data-v="700"><T zh="粗" en="Bold" /></button></div>
+  <div class="grp" data-k="size"><button type="button" data-v="s" aria-label="小 / Small">A<sup>−</sup></button><button type="button" data-v="m" aria-label="中 / Medium">A</button><button type="button" data-v="l" aria-label="大 / Large">A<sup>+</sup></button><button type="button" data-v="xl" aria-label="特大 / Extra large">A<sup>++</sup></button></div>
+</div>
+
+<style is:global>
+  .fmt { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+  .fmt .grp { display: inline-flex; border: 1px solid var(--fmt-rule, var(--border)); border-radius: 999px; overflow: hidden; }
+  .fmt .grp button { font: inherit; font-size: .8125rem; min-width: 40px; padding: 5px 11px; background: none; border: 0; color: var(--fmt-ink, var(--text-secondary)); cursor: pointer; line-height: 1.2; }
+  .fmt .grp button + button { border-left: 1px solid var(--fmt-rule, var(--border)); }
+  .fmt .grp button[aria-pressed='true'] { background: var(--fmt-accent, var(--link)); color: var(--fmt-on, #fff); }
+  .fmt .grp sup { font-size: .6em; }
+</style>

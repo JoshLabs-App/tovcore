@@ -1,0 +1,462 @@
+---
+// 歌词 PPT 版（D-190）。版面在 lib/ssr/song-render.ts 的 pptLyrics()，这里是脚本、修改弹窗、历史弹窗和样式。
+// - 每首歌每种语言一份，任何登录用户都能改；每次保存插一个版本（tovcore_ppt_revs），恢复旧版也是新存一个版本，像维基百科。
+// - 一屏 = 一段；超过 6 行的段显示时平均切开（7=4+3、8=4+4…，D-194）。
+// - 修改弹窗（D-329）：一段一张卡（主歌 / 副歌 / 桥段…）+ 演唱顺序，副歌只写一次；存的时候按顺序展开成完整文字（scripts/sections.ts）。
+//   「文字」模式直接改整段文字。还没有 PPT 版时从支持最多的那份用户歌词生成：认出段名，没段名时重复的段标副歌。
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+import { LANGS } from '../scripts/lyrics';
+---
+<dialog id="pe-dlg" class="pdlg" aria-labelledby="pe-h">
+  <form class="psheet" id="pe-form">
+    <div class="ph">
+      <h2 id="pe-h"><T zh="修改 PPT 版歌词" en="Edit slide lyrics" /></h2>
+      <button type="button" class="x" id="pe-x" {...ia('aria-label', '关闭', 'Close')}>✕</button>
+    </div>
+    <p class="small muted" id="pe-song"></p>
+    <div class="pe-bar">
+      <select id="pe-lang" {...ia('aria-label', '语言', 'Language')}>
+        {LANGS.map(([code, zh, en]) => code === 'other'
+          ? <option value={code} data-i18n="text" data-zh={zh} data-en={en}>{zh}</option>
+          : <option value={code} lang={code}>{zh}</option>)}
+      </select>
+      <div class="seg" role="radiogroup" {...ia('aria-label', '编辑方式', 'Edit mode')}>
+        <button type="button" class="on" data-mode="cards" role="radio" aria-checked="true"><T zh="分段" en="Sections" /></button>
+        <button type="button" data-mode="text" role="radio" aria-checked="false"><T zh="文字" en="Text" /></button>
+      </div>
+      <button type="button" class="linkbtn small" id="pe-reseed" hidden><T zh="从歌词重新生成" en="Rebuild from lyrics" /></button>
+    </div>
+    <div class="pe-grid">
+      <div>
+        <div id="pe-cards-wrap">
+          <p class="small tip"><T zh="一段一张卡，选好是主歌、副歌还是桥段。副歌只写一次，在下面「演唱顺序」里点几次就唱几次。一段超过 6 行，投屏时平均切成两屏。" en="One card per section — pick Verse, Chorus, Bridge… Write the chorus once and add it to the Song order as many times as it is sung. Sections over 6 lines are split evenly on screen." /></p>
+          <div id="pe-cards"></div>
+          <button type="button" class="btn sm" id="pe-addsec">＋ <T zh="加一段" en="Add section" /></button>
+          <h3 class="small pe-oh"><T zh="演唱顺序" en="Song order" /></h3>
+          <p class="small muted pe-ot"><T zh="投屏按这个顺序走。点卡片上的「＋ 顺序」加进来；点一下这里的段名可以左右移动或去掉。" en="Slides follow this order. Use “+ Order” on a card to add; tap a name here to move or remove it." /></p>
+          <div class="pe-order" id="pe-order"></div>
+        </div>
+        <div id="pe-text-wrap" hidden>
+          <p class="small tip"><T zh="空一行 = 换一屏。段名（主歌 1、副歌、桥段…）单独写一行。副歌唱几遍就写几遍，切回「分段」会自动收成一张卡。" en="A blank line starts a new slide. Put section names (Verse 1, Chorus, Bridge…) on their own line. Write the chorus each time it is sung; switching back to Sections folds repeats into one card." /></p>
+          <textarea id="pe-body" rows="16" maxlength="20000" {...ia('aria-label', '歌词', 'Lyrics')}></textarea>
+        </div>
+        <label class="small" for="pe-sum"><T zh="改了什么（选填）" en="What changed (optional)" /></label>
+        <input id="pe-sum" type="text" maxlength="200" {...ia('placeholder', '例如：标出副歌；桥段后多唱一遍副歌', 'e.g. Marked the chorus; one more chorus after the bridge')} />
+      </div>
+      <div>
+        <p class="small muted" id="pe-count"></p>
+        <div class="pgrid pgrid--sm" id="pe-prev"></div>
+      </div>
+    </div>
+    <p class="small muted"><T zh="保存后马上公开，署名用你账号的名字。以前的每个版本都会留着，改错了可以在「历史版本」里恢复。" en="Saved changes go live right away under your account name. Every earlier version is kept and can be restored from History." /></p>
+    <p class="small err" id="pe-err" role="alert" hidden></p>
+    <div class="acts"><button type="submit" class="btn btn--primary" id="pe-send"><T zh="保存" en="Save" /></button></div>
+  </form>
+</dialog>
+
+<dialog id="ph-dlg" class="pdlg" aria-labelledby="ph-h">
+  <div class="psheet">
+    <div class="ph">
+      <h2 id="ph-h"><T zh="历史版本" en="History" /></h2>
+      <button type="button" class="x" id="ph-x" {...ia('aria-label', '关闭', 'Close')}>✕</button>
+    </div>
+    <p class="small muted" id="ph-song"></p>
+    <div class="ph-grid">
+      <ol class="ph-list" id="ph-list"></ol>
+      <div>
+        <div class="ph-tool small" id="ph-tool"></div>
+        <pre class="diff" id="ph-diff"></pre>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  import { onPage, nearView } from '../scripts/page';
+  import { t, h, lang, onLang } from '../scripts/i18n';
+  import { getClient, getUser, onAuthChange } from '../scripts/auth';
+  import { songLyrics } from '../scripts/staticlyrics';
+  import { toast } from '../scripts/store';
+  import { esc, langName, langOrder } from '../scripts/lyrics';
+  import { diffHtml } from '../scripts/diff';
+  import { parsePpt, seedPpt, serializePpt, labels, screensOf, newKey, SEC_TYPES, type Ppt, type Section, type SecType } from '../scripts/sections';
+  import { slideCounts, slidesPreviewHtml, pptCurrent, downloadPptx, MAX_LINES, type PptCur } from '../scripts/ppt';
+
+  type Rev = { id: number; body: string; summary: string | null; author_name: string; created_at: string; restored_from: number | null };
+
+  function init(signal: AbortSignal) {
+    const box = document.getElementById('ppt') as HTMLElement | null;
+    const dlg = document.getElementById('pe-dlg') as HTMLDialogElement | null;
+    const hdlg = document.getElementById('ph-dlg') as HTMLDialogElement | null;
+    if (!box || !dlg || !hdlg) return;
+    const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
+    const songId = box.dataset.song!, title = box.dataset.title || '';
+    const lng = $<HTMLSelectElement>('pe-lang'), body = $<HTMLTextAreaElement>('pe-body'), sum = $<HTMLInputElement>('pe-sum');
+    const err = $('pe-err'), send = $<HTMLButtonElement>('pe-send');
+    let rows: PptCur[] = [];
+    let cur = '';
+    let seed: { lang: string; body: string; updated_at?: string }[] = []; // 用户歌词（支持最多的排前），没有 PPT 版时拿来起头
+
+    const when = (d: string) => new Date(d).toLocaleString(lang() === 'en' ? 'en-US' : 'zh-CN', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const lname = (l: string) => esc(langName(l)[lang() === 'en' ? 1 : 0]);
+    const curRow = () => rows.find((r) => r.lang === cur);
+
+    function render() {
+      const order = rows.map((r) => r.lang).sort((a, b) => langOrder(a) - langOrder(b));
+      if (!order.includes(cur)) cur = order[0] || '';
+      const r = curRow();
+      const tabs = $('ppt-tabs');
+      tabs.hidden = order.length < 2;
+      tabs.innerHTML = order.map((l) => `<button type="button" role="tab" class="ltab${l === cur ? ' on' : ''}" data-ptab="${l}" aria-selected="${l === cur}">${lname(l)}</button>`).join('');
+      $('ppt-empty').hidden = !!r;
+      $('ppt-empty-t').textContent = seed.length
+        ? t('从上面支持最多的那份歌词生成：自动分好主歌、副歌（重复出现的那段当副歌），你再调一调段类型和演唱顺序就行。', 'We’ll build it from the most-supported lyrics above, marking verses and the chorus (the repeated part); you just adjust the sections and song order.')
+        : t('这首歌还没有歌词。可以直接在这里填 PPT 版。', 'This song has no lyrics yet. You can type the slides version here.');
+      box!.querySelector<HTMLElement>('.uh [data-ppt-edit]')!.hidden = !r;
+      box!.querySelector<HTMLElement>('[data-ppt-hist]')!.hidden = !r;
+      $('ppt-dl').hidden = !r;
+      // 网页直接投这一首（D-341）：有 PPT 版投它，没有就投支持最多的歌词
+      const show = $('ppt-show') as HTMLAnchorElement;
+      show.hidden = !r && !seed.length;
+      show.href = `/show/?s=${encodeURIComponent(songId)}${r ? `&lang=${encodeURIComponent(r.lang)}` : ''}`;
+      $('ppt-view').innerHTML = r ? slidesPreviewHtml(r.body) : '';
+      const sd = r && seed.find((x) => x.lang === r.lang);
+      const stale = sd && sd.updated_at && new Date(sd.updated_at) > new Date(r!.created_at)
+        ? ` · <span class="warn">${h('歌词在这之后改过，可以在「修改」里点「从歌词重新生成」', 'The lyrics changed since — use “Rebuild from lyrics” in Edit if needed')}</span>` : '';
+      $('ppt-meta').innerHTML = (r
+        ? h(`一屏一段，每屏最多 ${MAX_LINES} 行 · 最后由 ${esc(r.author_name)} 修改于 ${when(r.created_at)} · ${r.revs} 个版本，${r.editors} 人改过`,
+            `One verse per slide, max ${MAX_LINES} lines · last edited by ${esc(r.author_name)} on ${when(r.created_at)} · ${r.revs} versions by ${r.editors} people`) + stale
+        : h(`投屏用：一屏一段，每屏最多 ${MAX_LINES} 行。大家都能改，每次修改都留下版本，可以恢复。`, `For projection: one section per slide, at most ${MAX_LINES} lines. Anyone can edit; every edit is kept and can be restored.`));
+    }
+
+    async function load() {
+      try {
+        const [pc, ul] = await Promise.all([pptCurrent(songId), songLyrics(songId)]);
+        rows = pc;
+        seed = ((ul.data ?? []) as { lang: string; body: string; status: string; reports: number; updated_at: string }[])
+          .filter((x) => x.status !== 'hidden' && x.reports < 5);
+        render();
+      } catch (e) { console.warn('[ppt] 读取失败', e); }
+    }
+
+    // —— 修改（D-329：分段卡片 + 演唱顺序；「文字」模式直接改整段文字） ——
+    let ppt: Ppt = { sections: [], order: [] };
+    let mode: 'cards' | 'text' = 'cards';
+    let pick = -1; // 演唱顺序里点中的那一个
+    const seedFor = (l: string) => seed.find((x) => x.lang === l) || (!rows.length ? seed[0] : undefined);
+    const cleanText = (v: string) => v.replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+    const currentText = () => mode === 'text' ? cleanText(body.value) : serializePpt(ppt, lng.value);
+    const typeOpts = (sel: SecType) => SEC_TYPES.map(([k, zh, en]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${h(zh, en)}</option>`).join('');
+
+    function preview() {
+      const text = currentText();
+      const c = slideCounts(text);
+      $('pe-count').textContent = c.length
+        ? t(`共 ${c.length} 屏（每屏行数：${c.join(' · ')}）`, `${c.length} slides (lines each: ${c.join(' · ')})`)
+        : t('预览会显示在这里', 'Preview appears here');
+      $('pe-prev').innerHTML = slidesPreviewHtml(text);
+    }
+    function renderOrder() {
+      const lab = labels(ppt, lng.value), by = new Map(ppt.sections.map((s) => [s.key, s]));
+      if (pick >= ppt.order.length) pick = -1;
+      $('pe-order').innerHTML = ppt.order.length ? ppt.order.map((k, i) => {
+        const s = by.get(k), name = esc(lab.get(k) || t('（不标）', '(none)'));
+        const ch = s?.type === 'chorus' ? ' ch' : '';
+        return i === pick
+          ? `<span class="oc on${ch}"><button type="button" data-omove="-1" ${i ? '' : 'disabled'} aria-label="${esc(t('往前', 'Earlier'))}">‹</button>${name}<button type="button" data-omove="1" ${i < ppt.order.length - 1 ? '' : 'disabled'} aria-label="${esc(t('往后', 'Later'))}">›</button><button type="button" data-odel aria-label="${esc(t('去掉', 'Remove'))}">✕</button></span>`
+          : `<button type="button" class="oc${ch}" data-opick="${i}">${name}</button>`;
+      }).join('') : `<span class="small muted">${h('还是空的，投屏会没有内容', 'Empty — nothing will be shown')}</span>`;
+    }
+    function renderCards() {
+      const lab = labels(ppt, lng.value);
+      $('pe-cards').innerHTML = ppt.sections.map((s, i) => {
+        const n = s.lines.filter((l) => l.trim()).length, sc = screensOf(n), times = ppt.order.filter((k) => k === s.key).length;
+        const info = !n ? '' : sc.length > 1 ? h(`${n} 行 · 投屏切成 ${sc.join('+')}`, `${n} lines · ${sc.join('+')} on screen`) : h(`${n} 行`, `${n} lines`);
+        return `<div class="sc${s.type === 'chorus' ? ' ch' : ''}" data-k="${s.key}">
+          <div class="sc-h">
+            <select class="sc-type" aria-label="${esc(t('段类型', 'Section type'))}">${typeOpts(s.type)}</select>
+            <b class="sc-name">${esc(lab.get(s.key) || '')}</b>
+            <span class="small muted"><span class="sc-n">${info}</span>${times ? h(` · 唱 ${times} 次`, ` · sung ${times}×`) : ` · <span class="warn">${h('不在演唱顺序里，不会上屏', 'Not in the song order — won’t be shown')}</span>`}</span>
+            <span class="sc-tools">
+              <button type="button" data-sadd>${h('＋ 顺序', '+ Order')}</button>
+              <button type="button" data-smove="-1" ${i ? '' : 'disabled'} aria-label="${esc(t('上移', 'Move up'))}">↑</button>
+              <button type="button" data-smove="1" ${i < ppt.sections.length - 1 ? '' : 'disabled'} aria-label="${esc(t('下移', 'Move down'))}">↓</button>
+              <button type="button" data-sdel aria-label="${esc(t('删除这段', 'Delete section'))}">✕</button>
+            </span>
+          </div>
+          <textarea class="sc-body" rows="${Math.max(2, Math.min(n + 1, 10))}" aria-label="${esc(lab.get(s.key) || t('歌词', 'Lyrics'))}">${esc(s.lines.join('\n'))}</textarea>
+        </div>`;
+      }).join('');
+      renderOrder();
+      preview();
+    }
+    function setMode(m: 'cards' | 'text') {
+      if (m === mode) return;
+      if (m === 'text') body.value = serializePpt(ppt, lng.value);
+      else ppt = parsePpt(cleanText(body.value));
+      mode = m;
+      dlg!.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => { const on = b.dataset.mode === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+      $('pe-cards-wrap').hidden = m !== 'cards';
+      $('pe-text-wrap').hidden = m !== 'text';
+      m === 'cards' ? renderCards() : preview();
+    }
+    function load2(text: string, fromLyrics: boolean) {
+      ppt = fromLyrics ? seedPpt(text) : parsePpt(text);
+      if (mode === 'text') body.value = serializePpt(ppt, lng.value);
+      pick = -1;
+      renderCards();
+    }
+    function fill() {
+      const r = rows.find((x) => x.lang === lng.value), s = seedFor(lng.value);
+      if (r) load2(r.body, false); else load2(s ? s.body : '', true);
+      $('pe-reseed').hidden = !s;
+      sum.value = '';
+    }
+    lng.addEventListener('change', fill, { signal });
+    body.addEventListener('input', preview, { signal });
+    dlg.addEventListener('click', (e) => {
+      const el = e.target as HTMLElement;
+      const md = el.closest<HTMLElement>('[data-mode]');
+      if (md) { setMode(md.dataset.mode as 'cards' | 'text'); return; }
+      if (el.closest('#pe-reseed')) {
+        const s = seedFor(lng.value);
+        if (s && confirm(t('用歌曲页上支持最多的那份歌词重新生成？现在编辑框里的内容会被换掉（已保存的版本还在历史里）。', 'Rebuild from the most-supported lyrics? What’s in the editor now will be replaced (saved versions stay in History).'))) {
+          if (mode === 'text') setMode('cards');
+          load2(s.body, true);
+        }
+        return;
+      }
+      if (el.closest('#pe-addsec')) {
+        const s: Section = { key: newKey(), type: 'verse', lines: [] };
+        ppt.sections.push(s); ppt.order.push(s.key);
+        renderCards();
+        document.querySelector<HTMLTextAreaElement>(`#pe-cards [data-k="${s.key}"] textarea`)?.focus();
+        return;
+      }
+      const op = el.closest<HTMLElement>('[data-opick]');
+      if (op) { pick = Number(op.dataset.opick); renderOrder(); return; }
+      const om = el.closest<HTMLElement>('[data-omove]');
+      if (om && pick >= 0) {
+        const j = pick + Number(om.dataset.omove);
+        [ppt.order[pick], ppt.order[j]] = [ppt.order[j], ppt.order[pick]];
+        pick = j; renderCards(); return;
+      }
+      if (el.closest('[data-odel]') && pick >= 0) { ppt.order.splice(pick, 1); pick = -1; renderCards(); return; }
+      const card = el.closest<HTMLElement>('.sc');
+      if (!card) return;
+      const i = ppt.sections.findIndex((s) => s.key === card.dataset.k);
+      if (i < 0) return;
+      if (el.closest('[data-sadd]')) { ppt.order.push(ppt.sections[i].key); renderCards(); }
+      else if (el.closest('[data-smove]')) {
+        const j = i + Number(el.closest<HTMLElement>('[data-smove]')!.dataset.smove);
+        [ppt.sections[i], ppt.sections[j]] = [ppt.sections[j], ppt.sections[i]];
+        renderCards();
+      } else if (el.closest('[data-sdel]')) {
+        const s = ppt.sections[i];
+        if (s.lines.some((l) => l.trim()) && !confirm(t('删除这段？演唱顺序里的这段也会一起去掉。', 'Delete this section? It is also removed from the song order.'))) return;
+        ppt.sections.splice(i, 1);
+        ppt.order = ppt.order.filter((k) => k !== s.key);
+        renderCards();
+      }
+    }, { signal });
+    $('pe-cards').addEventListener('input', (e) => {
+      const el = e.target as HTMLElement, card = el.closest<HTMLElement>('.sc');
+      const s = card && ppt.sections.find((x) => x.key === card.dataset.k);
+      if (!s || !el.matches('textarea')) return;
+      s.lines = (el as HTMLTextAreaElement).value.replace(/\r\n/g, '\n').split('\n');
+      const n = s.lines.filter((l) => l.trim()).length, sc = screensOf(n);
+      card!.querySelector('.sc-n')!.textContent = !n ? '' : sc.length > 1 ? t(`${n} 行 · 投屏切成 ${sc.join('+')}`, `${n} lines · ${sc.join('+')} on screen`) : t(`${n} 行`, `${n} lines`);
+      preview();
+    }, { signal });
+    $('pe-cards').addEventListener('change', (e) => {
+      const el = e.target as HTMLElement, card = el.closest<HTMLElement>('.sc');
+      const s = card && ppt.sections.find((x) => x.key === card.dataset.k);
+      if (!s || !el.matches('select')) return;
+      s.type = (el as HTMLSelectElement).value as SecType;
+      renderCards();
+    }, { signal });
+
+    const needLogin = () => {
+      if (getUser()) return false;
+      toast(t('先登录，才能修改', 'Sign in to edit'));
+      document.getElementById('auth-btn')?.click();
+      return true;
+    };
+
+    function openEdit() {
+      if (needLogin()) return;
+      $('pe-song').textContent = title;
+      err.hidden = true;
+      lng.value = cur || seed[0]?.lang || (lang() === 'en' ? 'en' : 'zh-Hans');
+      fill();
+      dlg!.showModal();
+    }
+
+    $('pe-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = currentText();
+      if (!text) { err.textContent = t('歌词不能是空的', 'Lyrics can’t be empty'); err.hidden = false; return; }
+      const old = rows.find((x) => x.lang === lng.value);
+      if (old && old.body === text) { dlg!.close(); toast(t('没有改动', 'No changes')); return; }
+      send.disabled = true;
+      try {
+        const sb = await getClient();
+        const { error } = await sb.from('tovcore_ppt_revs').insert({ song_id: songId, lang: lng.value, body: text, summary: sum.value.trim() || null });
+        if (error) throw error;
+        cur = lng.value;
+        dlg!.close();
+        toast(t('已保存，旧版本留在历史里', 'Saved — the old version is kept in History'));
+        await load();
+      } catch (x) {
+        err.textContent = t('没保存成功：', 'Couldn’t save: ') + ((x as any)?.message || t('请稍后再试', 'please try again later'));
+        err.hidden = false;
+      } finally { send.disabled = false; }
+    }, { signal });
+    $('pe-x').addEventListener('click', () => dlg!.close(), { signal });
+
+    // —— 历史 ——
+    let revs: Rev[] = [];
+    let sel = 0;
+    function showRev() {
+      const r = revs[sel], prev = revs[sel + 1];
+      $('ph-list').innerHTML = revs.map((x, i) =>
+        `<li><button type="button" class="ph-it${i === sel ? ' on' : ''}" data-rev="${i}"><b>${when(x.created_at)}</b>${i === 0 ? ` <span class="tag">${h('当前', 'Current')}</span>` : ''}<br><span class="muted">${esc(x.author_name)}${x.summary ? ' · ' + esc(x.summary) : ''}</span></button></li>`).join('');
+      $('ph-diff').innerHTML = diffHtml(prev ? prev.body : null, r.body, esc);
+      $('ph-tool').innerHTML = (prev ? h('和上一个版本比：<span class="da">+ 新加</span> <span class="dd">- 删掉</span>', 'Compared with the previous version: <span class="da">+ added</span> <span class="dd">- removed</span>') : h('第一个版本', 'First version'))
+        + (sel ? ` <button type="button" class="btn btn--primary sm" id="ph-restore">${h('恢复成这个版本', 'Restore this version')}</button>` : '');
+    }
+    async function openHist() {
+      $('ph-song').textContent = `${title} · ${langName(cur)[lang() === 'en' ? 1 : 0]}`;
+      try {
+        const sb = await getClient();
+        const { data, error } = await sb.from('tovcore_ppt_revs').select('id, body, summary, author_name, created_at, restored_from')
+          .eq('song_id', songId).eq('lang', cur).order('id', { ascending: false }).limit(200);
+        if (error) throw error;
+        revs = data as Rev[];
+      } catch (x) { console.warn('[ppt] 读历史失败', x); toast(t('读取失败，请稍后再试', 'Couldn’t load, please try again later')); return; }
+      if (!revs.length) return;
+      sel = 0;
+      showRev();
+      hdlg!.showModal();
+    }
+    hdlg.addEventListener('click', async (e) => {
+      const el = e.target as HTMLElement;
+      const it = el.closest<HTMLElement>('[data-rev]');
+      if (it) { sel = Number(it.dataset.rev); showRev(); return; }
+      if (!el.closest('#ph-restore') || needLogin()) return;
+      const r = revs[sel];
+      if (!confirm(t(`恢复成 ${when(r.created_at)} 的版本？现在的版本也会留在历史里。`, `Restore the version from ${when(r.created_at)}? The current one stays in History.`))) return;
+      try {
+        const sb = await getClient();
+        const { error } = await sb.from('tovcore_ppt_revs').insert({ song_id: songId, lang: cur, body: r.body, restored_from: r.id,
+          summary: t(`恢复到 ${when(r.created_at)} 的版本`, `Restored the version from ${when(r.created_at)}`) });
+        if (error) throw error;
+        hdlg!.close();
+        toast(t('已恢复', 'Restored'));
+        await load();
+      } catch (x) { toast(t('没恢复成功：', 'Couldn’t restore: ') + ((x as any)?.message || '')); }
+    }, { signal });
+    $('ph-x').addEventListener('click', () => hdlg!.close(), { signal });
+
+    box.addEventListener('click', (e) => {
+      const el = e.target as HTMLElement;
+      const tab = el.closest<HTMLElement>('[data-ptab]');
+      if (tab) { cur = tab.dataset.ptab!; render(); return; }
+      if (el.closest('[data-ppt-edit]')) openEdit();
+      else if (el.closest('[data-ppt-hist]')) openHist();
+      else if (el.closest('#ppt-dl')) {
+        const r = curRow();
+        if (r) downloadPptx([{ title, body: r.body }], title).catch((x) => { console.warn('[ppt] 导出失败', x); toast(t('导出失败，请稍后再试', 'Export failed, please try again')); });
+      }
+    }, { signal });
+    // 用户歌词刚发布：起头用的歌词变了
+    window.addEventListener('tovcore:lyrics', (e) => { if ((e as CustomEvent).detail?.songId === songId) load(); }, { signal });
+    onLang(render, signal);
+    const lazy = nearView(box, signal); // O-257：滚到附近才向数据库要，爬虫不要
+    onAuthChange(() => lazy(load), signal); // 登录状态一定会回来一次，那次就是首拉，不另拉
+  }
+
+  onPage('#ppt', (_el, signal) => init(signal)); // 换页后重新挂（D-63）
+</script>
+
+<style>
+  .pdlg {
+    border: 0; padding: 0; border-radius: 16px; width: min(980px, calc(100vw - 32px)); max-height: 92vh;
+    background: var(--surface); color: var(--text-primary); box-shadow: 0 20px 60px rgb(10 20 50 / .25);
+  }
+  .pdlg::backdrop { background: rgb(11 16 32 / .45); }
+  .psheet { padding: 18px 20px; }
+  .ph { display: flex; justify-content: space-between; align-items: center; }
+  .ph h2 { margin: 0; }
+  .x { background: none; border: 0; font-size: 1.1rem; color: var(--text-secondary); cursor: pointer; padding: 4px 8px; }
+  label { display: block; margin-top: 12px; }
+  select, textarea, input[type="text"] {
+    display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 9px 12px; margin-top: 4px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--background); color: var(--text-primary);
+  }
+  textarea { resize: vertical; line-height: 1.7; }
+  .tip { margin: 4px 0 0; color: var(--link); }
+  .pe-grid, .ph-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+  #pe-count { margin: 12px 0 8px; }
+  #pe-prev { max-height: 62vh; overflow: auto; }
+  .acts { display: flex; justify-content: flex-end; margin-top: 10px; }
+  /* D-329 分段编辑 */
+  .pe-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 10px 0 4px; }
+  .pe-bar select { width: auto; margin: 0; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .seg button { font: inherit; font-size: .875rem; padding: 7px 14px; border: 0; background: none; color: var(--text-secondary); cursor: pointer; }
+  .seg button.on { background: var(--link); color: #fff; }
+  .sc { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 10px 0; background: var(--background); }
+  .sc.ch { border-color: rgb(108 75 212 / .45); background: rgb(108 75 212 / .06); }
+  .sc-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .sc-h select { width: auto; margin: 0; padding: 4px 8px; font-size: .875rem; border-radius: 999px; }
+  .sc.ch .sc-name { color: #6C4BD4; }
+  .sc-tools { margin-left: auto; display: inline-flex; gap: 4px; }
+  .sc-tools button, .oc button { font: inherit; font-size: .8125rem; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); cursor: pointer; }
+  .sc-tools button:disabled, .oc button:disabled { opacity: .35; cursor: default; }
+  .sc-body { margin-top: 8px; }
+  .warn { color: #b54708; }
+  .pe-oh { margin: 18px 0 2px; }
+  .pe-ot { margin: 0 0 8px; }
+  .pe-order { display: flex; flex-wrap: wrap; gap: 6px; }
+  .oc { font: inherit; font-size: .875rem; display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); cursor: pointer; }
+  .oc.ch { color: #6C4BD4; border-color: rgb(108 75 212 / .45); }
+  .oc.on { border-color: var(--link); background: var(--surface-soft); padding: 3px 6px; }
+  #pe-addsec { margin-top: 2px; }
+  .pe-bar .linkbtn { background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; font: inherit; font-size: .875rem; }
+  .err { color: var(--error); }
+  .ph-list { list-style: none; margin: 12px 0 0; padding: 0; max-height: 68vh; overflow: auto; }
+  .ph-it { display: block; width: 100%; text-align: left; font: inherit; font-size: .875rem; cursor: pointer; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; background: none; color: var(--text-primary); }
+  .ph-it.on { border-color: var(--link); background: var(--surface-soft); }
+  .ph-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 8px; }
+  .diff { margin: 0; padding: 12px; border-radius: 10px; background: var(--surface-soft); font: inherit; font-size: .9375rem; line-height: 1.7; white-space: pre-wrap; max-height: 60vh; overflow: auto; }
+  .diff :global(.da), .ph-tool :global(.da) { color: #1b7f3b; background: rgb(27 127 59 / .1); }
+  .diff :global(.dd), .ph-tool :global(.dd) { color: #b42318; background: rgb(180 35 24 / .1); text-decoration: line-through; }
+  @media (max-width: 760px) {
+    .pe-grid, .ph-grid { grid-template-columns: 1fr; }
+    .ph-list { max-height: 30vh; }
+  }
+  @media (max-width: 640px) {
+    .pdlg { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: 18px 18px 0 0; }
+    .psheet { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  }
+</style>
+
+<style is:global>
+  /* 区块由 song-render.ts 拼出（D-132），样式全局 + 前缀；预览卡片弹窗里也用 */
+  [data-page="song"] .ppt { margin-top: 28px; }
+  [data-page="song"] .ppt-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  [data-page="song"] .ppt-acts [hidden], [data-page="song"] .ppt .ucard[hidden] { display: none; }
+  [data-page="song"] #ppt-meta { margin: 6px 0 0; }
+  .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
+  .pgrid--sm { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); margin-top: 0; }
+  .pslide {
+    position: relative; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; text-align: center;
+    background: #000; color: #fff; border-radius: 8px; padding: 8px 12px; box-sizing: border-box; overflow: hidden;
+    font-size: .8125rem; line-height: 1.45;
+  }
+  .pgrid--sm .pslide { font-size: .75rem; }
+  .pslide.ch { color: #B9A8FF; }
+  .pslide .pn { position: absolute; left: 7px; top: 4px; font-size: .625rem; opacity: .5; }
+</style>

@@ -1,0 +1,19 @@
+# 举报邮件提醒（已合并至 workers/tovcore-sync，本 Worker 同步改为纯 Cloudflare D1 绑定，零外部数据库依赖）
+name = "tovcore-report-digest"
+main = "index.js"
+compatibility_date = "2026-11-20"
+
+# Cron 已统一收敛至 workers/tovcore-sync（5 * * * *），此处不再启用 [triggers] 以免双发举报汇总邮件
+
+[vars]
+REPORT_FROM = "report@tovcore.com"
+REPORT_TO = "you@example.com"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tovcore-db"
+database_id = "YOUR_D1_DATABASE_ID"
+
+[[send_email]]
+name = "MAIL"
+destination_address = "you@example.com"

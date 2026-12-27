@@ -1,0 +1,86 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TovCore Open Worship & MCP API",
+    "version": "2.2.0",
+    "description": "Open theological worship song catalog (42,986+ songs), scripture lookup, setlist audit/planning, and two-phase proposal confirmation. Supports Streamable HTTP MCP JSON-RPC 2.0 at /api/mcp.",
+    "contact": {
+      "name": "TovCore",
+      "url": "https://tovcore.com/mcp/",
+      "email": "hello@tovcore.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://tovcore.com"
+    }
+  ],
+  "paths": {
+    "/api/mcp": {
+      "post": {
+        "operationId": "callMcpJsonRpc",
+        "summary": "Invoke TovCore Remote MCP (JSON-RPC 2.0)",
+        "description": "Call initialize, tools/list, tools/call, resources/list, resources/read, prompts/list, or prompts/get. Read-only tools need no auth; personal playlist/inbox tools accept Bearer JWT or Personal AI Token (tvc_...).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["jsonrpc", "id", "method"],
+                "properties": {
+                  "jsonrpc": { "type": "string", "enum": ["2.0"] },
+                  "id": { "oneOf": [{ "type": "string" }, { "type": "integer" }] },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "initialize",
+                      "ping",
+                      "tools/list",
+                      "tools/call",
+                      "resources/list",
+                      "resources/templates/list",
+                      "resources/read",
+                      "prompts/list",
+                      "prompts/get"
+                    ]
+                  },
+                  "params": { "type": "object" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC 2.0 response payload"
+          }
+        }
+      }
+    },
+    "/song/{songId}.md": {
+      "get": {
+        "operationId": "getSongMarkdown",
+        "summary": "Get clean Markdown theological dossier for a song",
+        "parameters": [
+          {
+            "name": "songId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Markdown document with theological scores, reasons, scripture references, and canonical URL",
+            "content": {
+              "text/markdown": {
+                "schema": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

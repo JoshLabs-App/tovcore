@@ -1,0 +1,11 @@
+node_modules
+dist
+shells/apple/.build
+shells/apple/build
+shells/android/.gradle
+shells/android/build
+shells/android/app/build
+shells/android/app/src/main/assets/v2
+shells/android/local.properties
+.wrangler
+.DS_Store

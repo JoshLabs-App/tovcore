@@ -1,0 +1,227 @@
+---
+// 歌词本（D-182；D-187 宋体诗歌本版式；D-188 起就是公开歌单页 /p/<短码>，_redirects 改写到这页，/sing/?c= 照旧能开）：竖着读的歌单 + 歌词，每首一张卡分开，顶部目录点了跳到那首；能打印（存 PDF 即导出）、复制全部。
+// 投屏另外一页 /show/<短码>（D-184，大屏显示 + 手机遥控），这页只放入口。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+import FmtBar from '../components/FmtBar.astro';
+---
+<Base noindex title="歌词本" titleEn="Lyrics book" description="敬拜歌单的歌词本：按顺序列出每首歌词，可以打印、投屏。">
+  <!-- 正文宋体（D-187）：思源宋体常规 / 粗体，Google Fonts 按字切片，只下用到的字 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&display=swap" />
+  <div data-page="sing" class="wrap sing">
+    <p class="small kicker noprint"><a href="/week"><T zh="← 大家的歌单" en="← Everyone’s playlists" /></a></p>
+    <article class="sing-sheet">
+      <header class="cover">
+        <p class="eyebrow"><T zh="歌 词 本" en="LYRICS" /></p>
+        <h1 id="sg-name"><T zh="歌词本" en="Lyrics book" /></h1>
+        <p class="theme" id="sg-theme" hidden></p>
+        <div class="orn" aria-hidden="true"><span></span><i>✝</i><span></span></div>
+        <p class="meta" id="sg-meta"><T zh="正在读取…" en="Loading…" /></p>
+        <button type="button" class="url" id="sg-url" hidden {...{ 'aria-label': '复制网址 / Copy link' }}></button>
+      </header>
+      <nav class="acts noprint" id="sg-acts" hidden>
+        <button type="button" class="act act--main" id="sg-play" data-play-ids=""><i class="i-play" aria-hidden="true"></i> <T zh="播放" en="Play" /></button>
+        <button type="button" class="act" id="sg-save"><T zh="另存为我的歌单" en="Save a copy" /></button>
+        <a class="act" id="sg-edit" href="/playlists" hidden><T zh="编辑" en="Edit" /></a>
+        <button type="button" class="act" id="sg-share"><T zh="分享" en="Share" /></button>
+        <a class="act" id="sg-show" href="/show/"><T zh="歌词投屏" en="Lyrics projection" /></a>
+        <button type="button" class="act" id="sg-print"><T zh="打印 / 存 PDF" en="Print / PDF" /></button>
+        <button type="button" class="act" id="sg-copy"><T zh="复制全部歌词" en="Copy all" /></button>
+        <button type="button" class="act" id="sg-ppt"><T zh="下载 PPT" en="Download PPT" /></button>
+      </nav>
+      <!-- 字体 / 粗细 / 大小（D-189）：默认宋体 · 中粗 · 大，记在本机 -->
+      <FmtBar id="sg-fmt" />
+      <ol class="toc" id="sg-toc" hidden></ol>
+      <div id="sg-songs"></div>
+      <p class="fin" id="sg-fin" hidden><T zh="— 唱到 —" en="— TovCore —" /></p>
+    </article>
+  </div>
+</Base>
+
+<script>
+  import { t, h } from '../scripts/i18n';
+  import { toast } from '../scripts/store';
+  import { publicUrl } from '../scripts/public';
+  import { createPlaylist } from '../scripts/store';
+  import { share } from '../scripts/share';
+  import { isFollowing, setFollow } from '../scripts/follow';
+  import { blockToggle, bindBlockToggles } from '../scripts/blocks';
+  import { navigate } from 'astro:transitions/client';
+  import { esc, sheetHtml } from '../scripts/lyrics';
+  import { codeFromUrl, loadSing, redirectOldCode } from '../scripts/singdata';
+  import { onPage } from '../scripts/page';
+  import { bindFmt } from '../scripts/textfmt';
+  import { downloadPptx } from '../scripts/ppt';
+  import { isCustomTrackId, isOriginalId, isYtExtId, ytExtVid, cleanExtMap } from '../lib/ext-tracks';
+
+  onPage('[data-page="sing"]', (_el, signal) => {
+    const $ = (id: string) => document.getElementById(id)!;
+    const code = codeFromUrl();
+
+    // 字体 / 粗细 / 大小（D-189）
+    bindFmt($('sg-fmt'), document.querySelector<HTMLElement>('.sing')!, 'tovcore.sing.fmt', { font: 'serif', weight: '600', size: 'l' }, signal);
+
+    (async () => {
+      if (await redirectOldCode(code, (c) => (location.pathname.startsWith('/p/') ? `/p/${c}` : `/sing/?c=${c}`))) return;
+      const r = await loadSing(code);
+      if ('error' in r) { $('sg-meta').innerHTML = h(...r.error); return; }
+      const { pl, songs } = r;
+      ($('sg-show') as HTMLAnchorElement).href = `/show/${code}`;
+      $('sg-name').textContent = pl.name;
+      const theme = [pl.plan?.theme, pl.plan?.text].filter(Boolean).join(' · ');
+      if (theme) { $('sg-theme').textContent = theme; $('sg-theme').hidden = false; }
+      document.title = `${pl.name} · ${t('歌词本', 'Lyrics')} · ${t('唱到', 'TovCore')}`;
+
+      const missing = songs.filter((s) => !s.body).length;
+      const date = new Date(pl.published).toLocaleDateString(t('zh-CN', 'en-US'), { month: 'short', day: 'numeric' });
+      const by = pl.author ? h(`${esc(pl.author)} 整理`, `By ${esc(pl.author)}`) : '';
+      $('sg-meta').innerHTML = [pl.authorCode ? `<a href="/u/${pl.authorCode}">${by}</a>` : by, date, h(`${songs.length} 首`, `${songs.length} ${songs.length === 1 ? 'song' : 'songs'}`),
+        missing ? h(`${missing} 首缺歌词`, `${missing} without lyrics`) : '', pl.forks ? h(`${pl.forks} 人另存`, `Saved by ${pl.forks}`) : ''].filter(Boolean).join('<span class="dot">·</span>');
+      // 作者旁「跟随」（D-96）
+      if (pl.authorCode && !pl.mine) {
+        const ac = pl.authorCode, fb = document.createElement('button');
+        fb.type = 'button'; fb.className = 'follow';
+        const drawF = () => { fb.innerHTML = isFollowing(ac) ? h('已关注', 'Following') : h('＋ 关注', '+ Follow'); };
+        drawF();
+        window.addEventListener('tovcore:follows', drawF, { signal });
+        fb.addEventListener('click', async () => { fb.disabled = true; await setFollow(ac, !isFollowing(ac)); fb.disabled = false; drawF(); }, { signal });
+        $('sg-meta').insertBefore(fb, $('sg-meta').firstChild!.nextSibling);
+        // 屏蔽作者（O-133）
+        const bb = document.createElement('span'), drawB = () => { bb.innerHTML = blockToggle(ac, pl.author || ''); };
+        drawB();
+        window.addEventListener('tovcore:blocks', drawB, { signal });
+        bindBlockToggles(bb, signal, drawB);
+        fb.after(bb);
+      }
+      // 短网址大字显示（D-188）：电脑上照着打就能开，点一下复制
+      const url = publicUrl(code);
+      $('sg-url').textContent = url.replace(/^https?:\/\//, '');
+      $('sg-url').hidden = false;
+      $('sg-url').addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); toast(t('已复制网址', 'Link copied')); } catch {} }, { signal });
+      $('sg-play').dataset.playIds = pl.songs.join(','); // 音乐模式（D-63）
+      $('sg-play').dataset.playVids = JSON.stringify(pl.plan?.videos ?? {}); // 歌单指定的视频（D-315）
+      $('sg-play').dataset.playExt = JSON.stringify(cleanExtMap(pl.plan?.ext) ?? {});
+      if (pl.mine) { $('sg-edit').hidden = false; $('sg-save').hidden = true; }
+      $('sg-save').addEventListener('click', () => {
+        const mine = createPlaylist(pl.name, pl.songs, pl.plan, { forkedFrom: code });
+        toast(t('已另存一份，可以随便改', 'Copy saved — edit away'));
+        navigate(`/playlists#${mine.id}`);
+      }, { signal });
+      $('sg-share').addEventListener('click', () => share(url, pl.name), { signal });
+      const num = (i: number) => String(i + 1).padStart(2, '0');
+      $('sg-toc').innerHTML = songs.map((s, i) => `<li><a href="#s${i + 1}"><span class="tn">${num(i)}</span><span class="tt">${esc(s.title)}</span>${s.body ? '' : `<span class="tm">${h('缺歌词', 'no lyrics')}</span>`}</a></li>`).join('');
+      $('sg-toc').hidden = false;
+      const songTitleHtml = (s: { id: string; title: string }) => {
+        if (isOriginalId(s.id)) return `<a href="/o/${encodeURIComponent(s.id.slice(2))}">${esc(s.title)}</a>`;
+        if (isYtExtId(s.id)) return `<a href="https://www.youtube.com/watch?v=${encodeURIComponent(ytExtVid(s.id))}" target="_blank" rel="noopener">${esc(s.title)}</a>`;
+        if (isCustomTrackId(s.id)) return esc(s.title);
+        return `<a href="/song/${encodeURIComponent(s.id)}">${esc(s.title)}</a>`;
+      };
+      $('sg-songs').innerHTML = songs.map((s, i) => `<section class="sg-song" id="s${i + 1}">
+        <header class="hd"><span class="n">${num(i)}</span><h2>${songTitleHtml(s)}</h2>${s.artist ? `<p class="by">${esc(s.artist)}</p>` : ''}</header>
+        ${s.body ? `<div class="sheet">${sheetHtml(s.body)}</div>`
+          : isCustomTrackId(s.id)
+            ? `<p class="none">${h('这首暂未附歌词', 'No lyrics attached')}</p>`
+            : `<p class="none">${h('这首还没有歌词', 'No lyrics yet')}<a class="btn btn--primary sm noprint" href="/song/${encodeURIComponent(s.id)}#ulyr">${h('去填写歌词', 'Add lyrics')}</a></p>`}
+      </section>`).join('');
+      $('sg-acts').hidden = false;
+      $('sg-fin').hidden = false;
+
+      $('sg-print').addEventListener('click', () => window.print(), { signal });
+      // 浏览器打印页眉 / 存 PDF 的文件名用的是页面标题：打印时去掉歌单名（D-196）
+      let keep = '';
+      addEventListener('beforeprint', () => { keep = document.title; document.title = t('歌词本', 'Lyrics'); }, { signal });
+      addEventListener('afterprint', () => { if (keep) document.title = keep; }, { signal });
+      // 下载 PPT（D-190）：每首一页歌名 + 每屏最多 6 行，用 PPT 版歌词
+      $('sg-ppt').addEventListener('click', () => {
+        const noLyrics = songs.filter((s) => !s.body).length;
+        if (noLyrics) toast(t(`有 ${noLyrics} 首还没有歌词，PPT 里只有歌名页`, `${noLyrics} song(s) have no lyrics yet — the PPT only has their title slide`));
+        downloadPptx(songs, pl.name).catch((x) => { console.warn('[sing] 导出 PPT 失败', x); toast(t('导出失败，请稍后再试', 'Export failed, please try again')); });
+      }, { signal });
+      $('sg-copy').addEventListener('click', async () => {
+        const text = `${pl.name}\n\n` + songs.map((s, i) => `${i + 1}. ${s.title}\n\n${s.body ?? t('（还没有歌词）', '(No lyrics yet)')}`).join('\n\n\n');
+        try { await navigator.clipboard.writeText(text); toast(t('已复制全部歌词', 'All lyrics copied')); } catch { prompt(t('复制下面的内容：', 'Copy this:'), text); }
+      }, { signal });
+    })();
+  });
+</script>
+
+<style>
+  /* 歌词本（D-187）：像一本印出来的诗歌本——宋体、居中封面、大留白、细线和小十字做分隔 */
+  .sing {
+    --serif: 'Noto Serif SC', 'TovCoreTitle', 'TovCoreTitleTC', 'Songti SC', 'STSong', 'SimSun', serif;
+    --sans: -apple-system, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+    --face: var(--serif); --lw: 600; --ls: 1.375rem;
+    --fmt-rule: var(--rule); --fmt-ink: var(--ink2); --fmt-accent: var(--accent); --fmt-on: var(--paper);
+    --paper: #FBFAF7; --ink: #2E2648; --ink2: #6F6886; --rule: #E4DFEE; --accent: #6C4BD4;
+    max-width: 640px; font-family: var(--face); color: var(--ink);
+  }
+  @media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .sing { --paper: #141A2C; --ink: #ECE8F8; --ink2: #A9A3BE; --rule: #2C3450; --accent: #B9A8FF; } }
+  :global(:root[data-theme='dark']) .sing { --paper: #141A2C; --ink: #ECE8F8; --ink2: #A9A3BE; --rule: #2C3450; --accent: #B9A8FF; }
+  .sing :global(*) { font-family: var(--face); }
+  .sing[data-font='sans'] { --face: var(--sans); }
+  .sing[data-weight='400'] { --lw: 400; } .sing[data-weight='600'] { --lw: 600; } .sing[data-weight='700'] { --lw: 700; }
+  .sing[data-size='s'] { --ls: 1.125rem; } .sing[data-size='m'] { --ls: 1.25rem; } .sing[data-size='l'] { --ls: 1.375rem; } .sing[data-size='xl'] { --ls: 1.625rem; }
+  .kicker { margin: 0 0 8px; }
+  .kicker a { color: var(--ink2); }
+  .sing-sheet { background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; padding: 56px 48px 40px; box-shadow: 0 1px 2px rgba(46, 38, 72, .04), 0 12px 32px -18px rgba(46, 38, 72, .18); }
+  @media (max-width: 560px) { .sing-sheet { padding: 40px 22px 28px; margin: 0 -8px; } }
+
+  .cover { text-align: center; }
+  .eyebrow { margin: 0 0 14px; font-size: .75rem; letter-spacing: .5em; text-indent: .5em; color: var(--ink2); }
+  .cover h1 { font-family: var(--face); font-weight: 700; font-size: clamp(1.75rem, 6vw, 2.375rem); line-height: 1.3; letter-spacing: .06em; margin: 0; color: var(--ink); }
+  .theme { margin: 12px 0 0; font-size: 1rem; color: var(--accent); letter-spacing: .04em; }
+  .orn { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 22px auto 14px; max-width: 220px; color: var(--accent); }
+  .orn span { flex: 1; height: 1px; background: var(--rule); }
+  .orn i { font-style: normal; font-size: .875rem; }
+  .meta { margin: 0; font-size: .875rem; color: var(--ink2); letter-spacing: .04em; }
+  .meta :global(.dot) { margin: 0 .6em; opacity: .6; }
+  .meta :global(a) { color: inherit; }
+  .meta :global(.follow) { margin-left: 8px; padding: 0 9px; border: 1px solid var(--rule); border-radius: 999px; background: none; color: var(--accent); font-size: .75rem; cursor: pointer; }
+  .url { display: inline-block; margin: 16px 0 0; padding: 6px 16px; border: 1px dashed var(--rule); border-radius: 8px; background: none; cursor: pointer;
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace !important; font-size: clamp(1rem, 4.4vw, 1.25rem); letter-spacing: .06em; color: var(--ink); }
+  .url:hover { border-color: var(--accent); }
+
+  .acts { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 6px; margin: 22px 0 6px; }
+  .act { font: inherit; font-size: .875rem; color: var(--accent); background: none; border: 1px solid var(--rule); border-radius: 999px; padding: 6px 16px; cursor: pointer; text-decoration: none; transition: border-color .15s, background .15s; }
+  .act--main { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+  .act:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+
+  .toc { list-style: none; margin: 30px auto 8px; padding: 18px 0; max-width: 420px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .toc :global(a) { display: flex; align-items: baseline; gap: 14px; padding: 7px 4px; color: var(--ink); text-decoration: none; }
+  .toc :global(a:hover .tt) { color: var(--accent); }
+  .toc :global(.tn) { font-size: .8125rem; color: var(--accent); font-variant-numeric: tabular-nums; letter-spacing: .05em; }
+  .toc :global(.tt) { flex: 1; font-size: 1.0625rem; font-weight: var(--lw); }
+  .toc :global(.tm) { font-size: .75rem; color: var(--ink2); }
+
+  #sg-songs :global(.sg-song) { padding: 52px 0 8px; scroll-margin-top: 72px; }
+  #sg-songs :global(.sg-song + .sg-song) { border-top: 1px solid var(--rule); margin-top: 36px; }
+  #sg-songs :global(.hd) { text-align: center; margin-bottom: 30px; }
+  #sg-songs :global(.n) { display: block; font-size: .8125rem; letter-spacing: .3em; text-indent: .3em; color: var(--accent); margin-bottom: 10px; }
+  #sg-songs :global(h2) { font-family: var(--face); font-weight: 700; font-size: 1.5rem; letter-spacing: .05em; line-height: 1.4; margin: 0; }
+  #sg-songs :global(h2 a) { color: var(--ink); text-decoration: none; }
+  #sg-songs :global(.by) { margin: 8px 0 0; font-size: .8125rem; color: var(--ink2); letter-spacing: .08em; }
+  /* 歌词：整块居中，行左对齐（D-180 保留左对齐） */
+  #sg-songs :global(.sheet) { width: fit-content; max-width: 100%; margin: 0 auto; }
+  #sg-songs :global(.sheet .sz) { margin: 0 0 30px; }
+  #sg-songs :global(.sheet .sz:last-child) { margin-bottom: 0; }
+  #sg-songs :global(.sheet .sz-l) { font-size: .75rem; letter-spacing: .2em; color: var(--ink2); margin-bottom: 6px; }
+  #sg-songs :global(.sheet p) { margin: 0; font-size: var(--ls); font-weight: var(--lw); line-height: 1.9; letter-spacing: .03em; color: var(--ink); }
+  #sg-songs :global(.sheet .sz--ch) { padding-left: 16px; border-left: 2px solid var(--accent); margin-left: -18px; }
+  #sg-songs :global(.sheet .sz--ch p) { color: var(--accent); }
+  #sg-songs :global(.none) { text-align: center; color: var(--ink2); margin: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .fin { text-align: center; margin: 48px 0 0; font-size: .75rem; letter-spacing: .3em; color: var(--ink2); }
+
+  @media print {
+    :global(body *) { visibility: hidden; }
+    .sing-sheet, .sing-sheet :global(*) { visibility: visible; }
+    .sing-sheet { position: absolute; top: 0; left: 0; right: 0; background: #fff; border: 0; box-shadow: none; padding: 0; }
+    .sing { --ink: #000; --ink2: #555; --accent: #000; --rule: #ccc; }
+    .noprint, .sing-sheet .noprint, .toc, .fin, .cover { display: none !important; }  /* 打印不要封面歌单名（D-196），直接从第一首起 */
+    #sg-songs :global(.sg-song) { border: 0 !important; margin: 0 !important; padding: 0; break-inside: avoid-page; }
+    #sg-songs :global(.sg-song + .sg-song) { break-before: page; }
+    #sg-songs :global(.sheet .sz--ch p) { font-weight: 600; }
+  }
+</style>

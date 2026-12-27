@@ -1,0 +1,41 @@
+---
+// 主题 / 音乐人 / 书卷三种分类页共用的版面（pages/topic|artist|book/[...p].astro）。
+// D-132：打开时才生成，同歌曲页：正文在 lib/ssr/list-render.ts 的 renderList()，数据在 lib/ssr/list-view.ts；
+// 正式构建只出外壳（view = null，标题 / 说明 / 正文是占位），数据写进 /ssr-data/list/<分片>.bin，线上 functions/<kind>/[[path]].ts 现做。
+import Base from '../layouts/Base.astro';
+import { renderList, type ListView } from '../lib/ssr/list-render';
+import { SHELL } from '../lib/ssr/html';
+import ArtistBlock from './ArtistBlock.astro';
+import AskAi from './AskAi.astro';
+import ArtistWarnings from './ArtistWarnings.astro';
+import Corrections from './Corrections.astro';
+import HideSong from './HideSong.astro';
+
+interface Props { view: ListView | null }
+const page = Astro.props.view ? renderList(Astro.props.view) : null;
+const head = page?.head ?? { title: SHELL.title, titleEn: SHELL.titleEn, description: SHELL.desc };
+---
+<Base title={head.title} titleEn={head.titleEn} description={head.description}>
+  <Fragment set:html={page?.body ?? SHELL.body} />
+  <ArtistBlock />
+  <AskAi />
+  <ArtistWarnings />
+  <Corrections />
+  <HideSong />
+</Base>
+
+<style is:global>
+  /* 正文由 lib/ssr/list-render.ts 拼出、不带 Astro 作用域属性（D-132），样式改成全局 + 前缀 */
+  [data-page="list"] .crumb { margin: 0 0 12px; color: var(--text-secondary); }
+  [data-page="list"] h1 { margin-bottom: 4px; }
+  [data-page="list"] .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+  /* 专辑 / 系列页（D-420）：封面 + 所属系列 / 音乐人；系列页各卷 */
+  [data-page="list"] .coll-h { display: flex; gap: 16px; align-items: flex-end; margin: 4px 0 10px; }
+  [data-page="list"] .coll-cv { flex: none; width: 112px; height: 112px; border-radius: 10px; --tcv-fs: 1.05rem; }
+  [data-page="list"] .coll-m { min-width: 0; }
+  [data-page="list"] .coll-l { margin: 0 0 4px; }
+  [data-page="list"] .coll-vols { list-style: none; padding: 0; margin: 12px 0 18px; }
+  [data-page="list"] .coll-vols li > a, [data-page="list"] .coll-vols .na { display: flex; justify-content: space-between; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--border); color: var(--text-primary); text-decoration: none; }
+  [data-page="list"] .coll-vols li.all > a { color: var(--link, inherit); font-weight: 600; }
+  [data-page="list"] .coll-all { font-size: 1.05rem; margin: 18px 0 6px; scroll-margin-top: 72px; }
+</style>

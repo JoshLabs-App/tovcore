@@ -1,0 +1,291 @@
+---
+// 歌曲页（D-132：打开时才生成）。版面在 lib/ssr/song-render.ts，要用的数据在 lib/ssr/song-view.ts 算。
+// - 本机 dev（或 TOVCORE_STATIC=1 构建）：照常每首歌一页，用同一个渲染函数。
+// - 正式构建：只生成一页外壳 /song/__shell__/（顶栏、底栏、弹窗、样式、脚本，标题 / 说明 / 正文是占位），
+//   歌曲数据写进 /ssr-data/song/<分片>.bin（pages/ssr-data/），线上 functions/song/[[path]].ts 收到请求时取数据、
+//   用同一个渲染函数拼出正文填进外壳。所以部署只传代码和数据，不传几万个页面（O-88）。
+import Base from '../../layouts/Base.astro';
+import VerseDialog from '../../components/VerseDialog.astro';
+import Objections from '../../components/Objections.astro';
+import SongPosts from '../../components/SongPosts.astro';
+import Corrections from '../../components/Corrections.astro';
+import HideSong from '../../components/HideSong.astro';
+import EditSong from '../../components/EditSong.astro';
+import UserLyrics from '../../components/UserLyrics.astro';
+import PptLyrics from '../../components/PptLyrics.astro';
+import LyricWiki from '../../components/LyricWiki.astro';
+import SongLinks from '../../components/SongLinks.astro';
+import AskAi from '../../components/AskAi.astro';
+import LyricsEditor from '../../components/LyricsEditor.astro';
+import SongRelated from '../../components/SongRelated.astro';
+import { songs, type Song } from '../../lib/songs';
+import { songView } from '../../lib/ssr/song-view';
+import { renderSong } from '../../lib/ssr/song-render';
+import { SHELL } from '../../lib/ssr/html';
+import { SHELL_ONLY } from '../../lib/ssr/build';
+
+export function getStaticPaths() {
+  if (SHELL_ONLY) return [{ params: { id: '__shell__' }, props: { song: null } }];
+  return songs.map((s) => ({ params: { id: s.id }, props: { song: s } }));
+}
+
+const { song: s } = Astro.props as { song: Song | null };
+const page = s ? renderSong(songView(s)) : null;
+const head = page?.head ?? { title: SHELL.title, titleEn: SHELL.titleEn, description: SHELL.desc, jsonld: [SHELL.ld] as unknown as object[] };
+---
+<Base ogType="music.song" jsonld={head.jsonld} title={head.title} titleEn={head.titleEn} description={head.description}>
+  <Fragment set:html={page?.body ?? SHELL.body} />
+  <VerseDialog />
+  <LyricsEditor />
+  <Fragment set:html={page?.body2 ?? SHELL.body2} />
+  {/* 下面几个组件只带脚本和样式（版面在 song-render.ts），放进来是为了让外壳页面引入它们 */}
+  <Objections />
+  <SongPosts />
+  <Corrections />
+  <HideSong />
+  <EditSong />
+  <UserLyrics />
+  <PptLyrics />
+  <LyricWiki />
+  <SongLinks />
+  <AskAi />
+  <SongRelated />
+</Base>
+
+<script>
+  import { onPage } from '../../scripts/page';
+  import { hasMark, toggleMark, toast, playlists, createPlaylist, updatePlaylist, type Mark } from '../../scripts/store';
+  import { openTvCast } from '../../scripts/tv-cast';
+  import { reportCommunitySong } from '../../scripts/community-songs';
+  import { cleanExtMap, type ExtTrack } from '../../lib/ext-tracks';
+  import { startLikeCounts } from '../../scripts/counts';
+  import { startTempoVote } from '../../scripts/tempo';
+  import { startTagVote } from '../../scripts/tagvote';
+  import { startVersions } from '../../scripts/versions';
+  import { bindShareButtons } from '../../scripts/share';
+  import { t, h } from '../../scripts/i18n';
+
+  onPage('[data-page="song"]', (page, signal) => {
+    // 英文歌试听：点封面图 / 播放键都交给底部播放器放官方 YouTube 视频（D-125），换页不停
+
+    bindShareButtons(); // 分享这首歌（D-54），链接就是 /song/<编号>
+    // 「我不同意」（data-object）由 Objections 组件接管；点赞人数见 counts.ts（D-40）
+    startLikeCounts(signal);
+    startTempoVote(page, signal); // 快歌 / 慢歌投票（D-222）
+    startTagVote(page, signal);   // 风格 / 声音投票（D-306）
+    startVersions(page, signal);  // 演唱版本：选喜欢的，默认放它（D-356）
+    // 收藏 / 点赞（本机）
+    const btns = [...page.querySelectorAll<HTMLButtonElement>('.mbtn[data-mark]')];
+    const sync = () => btns.forEach((b) => {
+      const on = hasMark(b.dataset.mark as Mark, b.dataset.id!);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+      const mi = b.querySelector('.mi')!;
+      if (!mi.querySelector('svg')) mi.textContent = on ? b.dataset.on! : b.dataset.icon!;
+      const m = b.dataset.mark;
+      b.querySelector('.ml')!.innerHTML = m === 'saved' ? (on ? h('已收藏', 'Saved') : h('收藏', 'Save'))
+        : m === 'skip' ? (on ? h('已不再推荐', 'Won’t recommend') : h('不再推荐这首', 'Don’t recommend'))
+        : m === 'more' ? (on ? h('已设多听', 'Playing more') : h('多听', 'Play more'))
+        : (on ? h('已点赞', 'Liked') : h('点赞', 'Like'));
+    });
+    btns.forEach((b) => b.addEventListener('click', () => {
+      const on = toggleMark(b.dataset.mark as Mark, b.dataset.id!);
+      if (b.dataset.mark === 'saved') toast(on ? t('已收藏，随机播放时会更常排到它', 'Saved. You’ll hear it more often in shuffle') : t('已取消收藏', 'Removed from saved'));
+      if (b.dataset.mark === 'skip') toast(on ? t('不再排进播放队列，可在「我的歌单」里恢复', 'Left out of the queue. Undo in My Playlists') : t('已恢复，这首会照常播放', 'Restored. This song will play again'));
+      if (b.dataset.mark === 'more') toast(on ? t('随机播放时会更常排到这首', 'You’ll hear this more often in shuffle') : t('已取消「多听」', 'Removed from “Play more”'));
+      sync();
+    }));
+    window.addEventListener('tovcore:store', sync, { signal });
+    sync();
+    // 动态社区歌曲详情页交互（/song/yt:<vid>/ 与 /song/u:<id>/）
+    if (page.dataset.communitySong) {
+      page.addEventListener('click', async (ev) => {
+        const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-cs-add],[data-cs-cast],[data-cs-report]');
+        if (!el) return;
+        if (el.dataset.csAdd) {
+          const id = el.dataset.csAdd;
+          let tr: { t?: string; a?: string; u?: string; v?: string; lyr?: string } = {};
+          try { tr = JSON.parse(el.dataset.track || '{}'); } catch {}
+          const extEntry: ExtTrack = {
+            t: tr.t || id,
+            ...(tr.a ? { a: tr.a } : {}),
+            ...(tr.u ? { u: tr.u } : {}),
+            ...(tr.v ? { v: tr.v } : {}),
+            ...(tr.lyr ? { lyr: tr.lyr } : {}),
+            k: id.startsWith('yt:') ? 'yt' : 'audio',
+          };
+          let curId = '';
+          try { curId = localStorage.getItem('tovcore:pickcur') || ''; } catch {}
+          const list = playlists().find((x) => x.id === curId) ?? playlists()[0];
+          if (!list) {
+            const created = createPlaylist(t('小组选歌单', 'Group setlist'), [id], {
+              theme: '', text: '', slots: {},
+              ...(tr.v ? { videos: { [id]: tr.v } } : {}),
+              ...(cleanExtMap({ [id]: extEntry }) ? { ext: cleanExtMap({ [id]: extEntry }) } : {}),
+            });
+            try { localStorage.setItem('tovcore:pickcur', created.id); } catch {}
+          } else {
+            updatePlaylist(list.id, (q) => {
+              if (!q.songs.includes(id)) q.songs = [...q.songs, id];
+              const videos = { ...(q.plan?.videos ?? {}), ...(tr.v ? { [id]: tr.v } : {}) };
+              const ext = cleanExtMap({ ...(q.plan?.ext ?? {}), [id]: extEntry });
+              q.plan = { ...(q.plan ?? { theme: '', text: '', slots: {} }), ...(Object.keys(videos).length ? { videos } : {}), ...(ext ? { ext } : {}) };
+            });
+          }
+          toast(t('已加入选歌单', 'Added to setlist'));
+          return;
+        }
+        if (el.dataset.csCast) {
+          const id = el.dataset.csCast;
+          let tr: { t?: string; a?: string; u?: string; v?: string; lyr?: string } = {};
+          try { tr = JSON.parse(el.dataset.track || '{}'); } catch {}
+          const ext = cleanExtMap({
+            [id]: {
+              t: tr.t || id,
+              ...(tr.a ? { a: tr.a } : {}),
+              ...(tr.u ? { u: tr.u } : {}),
+              ...(tr.v ? { v: tr.v } : {}),
+              ...(tr.lyr ? { lyr: tr.lyr } : {}),
+              k: id.startsWith('yt:') ? 'yt' : 'audio',
+            },
+          });
+          openTvCast({
+            name: tr.t || id,
+            songs: [id],
+            plan: { theme: '', text: '', slots: {}, ...(tr.v ? { videos: { [id]: tr.v } } : {}), ...(ext ? { ext } : {}) },
+          });
+          return;
+        }
+        if (el.dataset.csReport) {
+          const id = el.dataset.csReport;
+          const reason = prompt(t('请简述下架/举报原因（如版权投诉、打不开、内容不当）：', 'Reason for reporting / takedown (optional):'));
+          if (reason === null) return;
+          const res = await reportCommunitySong(id, reason.trim());
+          if (res.ok) {
+            toast(res.status === 'hidden'
+              ? t('已收到举报，该曲目已自动下架', 'Reported — song has been taken down')
+              : t('已收到举报，累计 3 次将自动下架', 'Report recorded (auto-hidden at 3 reports)'));
+          } else {
+            toast(t('举报提交失败，请稍后再试', 'Could not submit report. Please try again.'));
+          }
+        }
+      }, { signal });
+    }
+    // 歌词也显示另一种语言：按钮是全站「双语」开关（D-120），点击和状态在 Base.astro
+  });
+</script>
+
+<style is:global>
+  /* 正文由 lib/ssr/song-render.ts 拼出、不带 Astro 作用域属性（D-132），样式改成全局 + 前缀 */
+  [data-page="song"] .vers .vlike { margin-left: 6px; color: var(--text-secondary); }
+  [data-page="song"] .vers .vlike.on { color: var(--primary); }
+  [data-page="song"] .vers .vdef { color: var(--primary); margin-left: 4px; }
+  [data-page="song"] .crumb { margin: 0 0 12px; color: var(--text-secondary); }
+  [data-page="song"] .head { margin-bottom: 20px; }
+  [data-page="song"] .head h1 { margin-bottom: 4px; }
+  [data-page="song"] .head.has-cover { display: flex; gap: 16px; align-items: center; }
+  [data-page="song"] .alt { margin: 0 0 8px; }
+  [data-page="song"] .stream { display: flex; gap: 12px; margin: 0; }
+  [data-page="song"] .stream a { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; color: var(--text-secondary); opacity: .75; transition: color .15s, opacity .15s; }
+  [data-page="song"] .stream a:hover, [data-page="song"] .stream a:focus-visible { opacity: 1; }
+  [data-page="song"] .stream svg { width: 18px; height: 18px; fill: currentColor; }
+  [data-page="song"] .stream .ytb:hover, [data-page="song"] .stream .ytb:focus-visible { color: #FF0000; }
+  [data-page="song"] .stream .sp:hover, [data-page="song"] .stream .sp:focus-visible { color: #1ED760; }
+  [data-page="song"] .stream .am:hover, [data-page="song"] .stream .am:focus-visible { color: #FA243C; }
+  [data-page="song"] .summary { margin: 0; font-size: 1.0625rem; }
+
+  [data-page="song"] .grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
+  @media (max-width: 760px) { [data-page="song"] .grid { grid-template-columns: minmax(0, 1fr); } }
+  [data-page="song"] .side { display: grid; gap: 16px; }
+
+  [data-page="song"] .r-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; flex-wrap: wrap; }
+  [data-page="song"] .react { margin: 4px 0 16px; } /* 同安卓：收藏 / 点赞这一排在评鉴前面（D-302） */
+  [data-page="song"] .react { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  [data-page="song"] .addmain { padding: 10px 20px; font-size: 1rem; }
+  [data-page="song"] .addmain.added { background: var(--button-primary-pressed); }
+  [data-page="song"] .marks { display: flex; flex-wrap: wrap; gap: 4px; }
+  [data-page="song"] .mbtn {
+    font: inherit; font-size: .9375rem; cursor: pointer; background: none; border: 0;
+    display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 8px; color: var(--text-secondary);
+  }
+  [data-page="song"] .mbtn:hover { background: var(--surface-soft); color: var(--text-primary); }
+  [data-page="song"] .mbtn.on { color: var(--rating-filled); font-weight: 600; }
+  [data-page="song"] .mbtn .thumb { display: block; color: var(--link); }
+  [data-page="song"] .mbtn.on .thumb { fill: var(--link); }
+  [data-page="song"] .mbtn .mi:has(.thumb) { display: inline-flex; vertical-align: -3px; }
+  [data-page="song"] .mbtn .mc { margin-left: 2px; color: var(--text-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
+  [data-page="song"] .react .note { flex-basis: 100%; }
+  .dock { display: none; }
+
+  [data-page="song"] .parts { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 4px; }
+  [data-page="song"] .part { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; font-size: .9375rem; }
+  [data-page="song"] .r-name { font-weight: 700; font-size: 1.0625rem; }
+  [data-page="song"] .theo { padding-bottom: 6px; }
+
+  [data-page="song"] .why { margin-top: 14px; }
+  [data-page="song"] .why > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+  [data-page="song"] .why-h { margin: 0; font-size: 1rem; font-weight: 700; }
+  [data-page="song"] .subscore { font-size: 1.25rem; font-weight: 700; color: var(--theology-rating-filled); white-space: nowrap; }
+  [data-page="song"] .hits { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; font-size: .9375rem; }
+  [data-page="song"] .hits .code { display: inline-block; min-width: 2.2em; font-size: .75rem; font-weight: 700; border-radius: 6px; padding: 1px 6px; text-align: center; }
+  [data-page="song"] .hits .code.plus { background: var(--tag-theology-bg); color: var(--tag-theology-text); }
+  [data-page="song"] .hits .code.minus { background: var(--surface); color: var(--text-secondary); border: 1px solid currentColor; }
+  [data-page="song"] .rich-miss { margin: 8px 0 0; }
+  [data-page="song"] .hits .muted { margin-left: 4px; }
+  [data-page="song"] .sub-list { display: grid; gap: 12px; margin-top: 10px; }
+  [data-page="song"] .sub { background: var(--surface-soft); border-radius: 12px; padding: 14px 16px; }
+  [data-page="song"] .sub-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+  [data-page="song"] .sub h3 { margin: 0; }
+  [data-page="song"] .sub p { margin: 10px 0; }
+  [data-page="song"] .qa { margin: 10px 0; }
+  [data-page="song"] .qa dt { font-weight: 600; font-size: .9375rem; }
+  [data-page="song"] .qa dd { margin: 0 0 8px; color: var(--text-secondary); }
+  [data-page="song"] .refs { display: flex; gap: 8px; align-items: baseline; margin-top: 8px; flex-wrap: wrap; }
+  [data-page="song"] .quotes { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .9375rem; }
+
+  [data-page="song"] .note { margin: 4px 0 0; }
+  [data-page="song"] .info { margin: 0; display: grid; grid-template-columns: 3.5em 1fr; gap: 6px 10px; font-size: .9375rem; }
+  [data-page="song"] .info dt { color: var(--text-secondary); }
+  [data-page="song"] .info dd { margin: 0; overflow-wrap: anywhere; }
+  /* 专辑每张一行，属于系列的下面一行「系列：xx ›」（D-420，同安卓 AlbumInfo） */
+  [data-page="song"] .info .alb, [data-page="song"] .info .alb-s { display: block; }
+  [data-page="song"] .info .alb-s { margin-bottom: 2px; }
+  [data-page="song"] .tag-note { margin: 10px 0 0; }
+  [data-page="song"] .pending { margin: 0 0 6px; }
+  [data-page="song"] .verdict { margin: 0 0 6px; }
+  [data-page="song"] .reason { margin: 10px 0; }
+  [data-page="song"] .obj { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 8px 0 4px; }
+  [data-page="song"] .objbtn { padding: 6px 14px; font-size: .875rem; }
+  [data-page="song"] .linkbtn { font: inherit; font-size: .875rem; background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; }
+  [data-page="song"] .linkbtn:hover { text-decoration: underline; }
+  [data-page="song"] .lyrics { border-top: 1px solid var(--divider); padding-top: 14px; margin-top: 14px; } /* 放在评级下面（JOSHUA 2026-10-07） */
+  [data-page="song"] .ly-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 6px; }
+  [data-page="song"] .ly-head h2 { margin: 0; }
+  [data-page="song"] .ly-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 6px 0; }
+  [data-page="song"] .ly-btns { display: flex; gap: 8px; }
+  [data-page="song"] .ly-btns .btn { padding: 7px 16px; }
+  [data-page="song"] .ly-rows { display: flex; flex-direction: column; }
+  [data-page="song"] .ly-all { margin-top: 4px; }
+  /* D-43：默认只显示当前界面语言那行；「也显示另一种」开关（全站「双语」开关 html[data-both]，D-120）打开后两行都显示，当前语言在前 */
+  html:not([data-lang="en"]):not([data-both]) [data-page="song"] .lyrics.both .lang-en,
+  html[data-lang="en"]:not([data-both]) [data-page="song"] .lyrics.both .lang-zh,
+  html:not([data-both]) [data-page="song"] .ly-all .on,
+  html[data-both] [data-page="song"] .ly-all .off { display: none; }
+  html[data-lang="en"] [data-page="song"] .ly-rows .lang-en { order: -1; }
+  [data-page="song"] .pair-work { margin: 0 0 6px; }
+  [data-page="song"] .vers { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  [data-page="song"] .tags a.tag:hover { text-decoration: none; filter: brightness(.97); }
+
+  [data-page="song"] .badge { margin-top: 20px; color: var(--text-secondary); }
+  [data-page="song"] .listen { margin-bottom: 20px; }
+  [data-page="song"] .listen h2 { margin-bottom: 8px; }
+  [data-page="song"] .lacts { display: flex; gap: 8px; flex-wrap: wrap; }
+  [data-page="song"] .listen .src, [data-page="song"] .listen .none { margin: 8px 0 0; }
+  [data-page="song"] .yt { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; overflow: hidden; }
+  [data-page="song"] .yt { position: relative; padding: 0; background: #000; cursor: pointer; margin-bottom: 10px; }
+  [data-page="song"] .yt img { width: 100%; height: 100%; object-fit: cover; }
+  [data-page="song"] .yt-play { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; font-size: 26px; display: grid; place-items: center; }
+  [data-page="song"] .rankline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0 0; }
+  [data-page="song"] .rank { font-weight: 700; padding: 1px 8px; border-radius: 6px; background: var(--tag-content-bg); color: var(--tag-content-text); }
+  [data-page="song"] .rank:hover { text-decoration: none; filter: brightness(.97); }
+</style>

@@ -1,0 +1,305 @@
+---
+// 歌曲页「用户发布的歌词」（D-47 / D-64）。
+// - 顶上一排语言按钮（只列有歌词的语言），默认打开原词那种语言；每种语言默认显示支持最多的那份，其它收在「其他版本」。
+// - 歌词按歌本排：空行分段，段名（副歌 / Chorus…）单独标出（scripts/lyrics.ts）。
+// - 「对照」：宽屏左右两栏，左边原词、右边当前选的语言；两边段数一样就逐段并排，不一样就各自从顶上排。手机上不并排，用语言按钮切换。
+// 投票 / 举报照 D-45：支持 / 不支持、自己的不能投、举报够 5 次折叠。数据：rpc tovcore_song_lyrics。
+// 发布入口是 LyricsEditor（data-lyrics-edit），不用先收藏。还没人发时显示一张「发布歌词」卡片；
+// 点了「搜歌词」去外网、再切回这页时，提示「找到了？贴到这里发布」（JOSHUA 2026-10-07：入口要显眼）。
+// 版面在 lib/ssr/song-render.ts 的 userLyrics()（D-132），这里只剩脚本和样式。
+// 脚本结构：顶层只有 import + init，所有 DOM 引用和监听都在 init 里（以后套 onPage，见「音乐应用播放器」会话的 scripts/page.ts）。
+---
+
+<script>
+  import { displayLyrics } from '../scripts/bilingual-lyrics';
+  import { onPage, nearView } from '../scripts/page';
+  import { t, h, lang, onLang } from '../scripts/i18n';
+  import { getClient, getUser, onAuthChange } from '../scripts/auth';
+  import { adopt, songLyrics } from '../scripts/staticlyrics';
+  import { toast } from '../scripts/store';
+  import { esc, langName, langOrder, sheetHtml, compareHtml } from '../scripts/lyrics';
+
+  type Lyr = { id: number; kind: string; lang: string; body: string; note: string | null; author_name: string; status: string;
+    created_at: string; updated_at: string; agrees: number; disagrees: number; reports: number;
+    mine: boolean; my_stance: 1 | -1 | null; reported: boolean; editor_name?: string | null; revs?: number };
+
+  const FOLD_AT = 5;
+  const KIND: Record<string, [string, string]> = { original: ['原词', 'Original'], translation: ['翻译', 'Translation'], adaptation: ['改编', 'Adaptation'] };
+  const BY: Record<string, [string, string]> = { original: ['发布', 'posted'], translation: ['译', 'translated'], adaptation: ['改编', 'adapted'] };
+  const KEY_CMP = 'tovcore-lyr-cmp';
+  const wideMQ = '(min-width: 760px)';
+
+  function init(signal: AbortSignal) {
+    const lazy = nearView(document.getElementById('ulyr')!, signal); // O-257：滚到附近才向数据库要，爬虫不要
+    const box = document.getElementById('ulyr') as HTMLElement | null;
+    if (!box) return;
+    const songId = box.dataset.song!;
+    const $ = (id: string) => document.getElementById(id)!;
+    const wide = matchMedia(wideMQ);
+    let rows: Lyr[] = [];
+    let cur = '';                 // 当前选的语言
+    let cmp = false;
+    try { cmp = localStorage.getItem(KEY_CMP) === '1'; } catch { /* 隐私模式 */ }
+
+    const day = (d: string) => new Date(d).toLocaleDateString(lang() === 'en' ? 'en-US' : 'zh-CN');
+    const byLang = (l: string) => rows.filter((r) => r.lang === l);  // rpc 已按净支持数排好
+    const langs = () => [...new Set(rows.map((r) => r.lang))].sort((a, b) => langOrder(a) - langOrder(b));
+    // 原词那种语言：支持最多的原词所在语言；没有原词就用排第一的那份
+    const origLang = () => (rows.find((r) => r.kind === 'original') || rows[0])?.lang || '';
+    const tabOrder = () => { const o = origLang(); return [o, ...langs().filter((l) => l !== o)]; };
+
+    // 采集歌词接口给空署名，只显示日期
+    // 别人改过（D-329）：「某某 发布 · 某某 修改」
+    const byline = (l: Lyr) => (l.author_name ? `${esc(l.author_name)} ${h(...BY[l.kind])} · ` : '')
+      + (l.editor_name ? `${esc(l.editor_name)} ${h('修改', 'edited')} · ` : '') + day(l.updated_at);
+
+    function item(l: Lyr) {
+      const own = l.mine ? `disabled title="${esc(t('自己发布的不能投', 'You can’t vote on your own'))}"` : '';
+      const vote = (v: 1 | -1, zh: string, en: string, n: number) =>
+        `<button type="button" class="vote${l.my_stance === v ? ' on' : ''}" data-vote="${v}" data-id="${l.id}" aria-pressed="${l.my_stance === v}" ${own}>${h(zh, en)} · ${n}</button>`;
+      const head = `
+        <div class="l-head small">
+          <span class="tag">${h(...KIND[l.kind])}</span>
+          ${l.status === 'hidden' ? `<span class="tag tag--soft">${h('已隐藏（只有你看得到）', 'Hidden (only you can see it)')}</span>` : ''}
+          <span class="muted">${byline(l)}</span>
+        </div>`;
+      const body = `
+        ${l.note ? `<p class="small muted l-note">${esc(l.note)}</p>` : ''}
+        <div class="sheet" data-nohant lang="${l.lang === 'other' ? '' : l.lang}">${displayLyrics(rows, l) === l.body ? sheetHtml(l.body) : `<p>${esc(displayLyrics(rows, l)).replace(/\n/g, '<br>')}</p>`}</div>
+        <div class="l-acts small">
+          ${vote(1, '支持', 'Support', l.agrees)}
+          ${vote(-1, '不支持', 'Don’t support', l.disagrees)}
+          <button type="button" class="linkbtn" data-copy="${l.id}">${h('复制歌词', 'Copy lyrics')}</button>
+          ${l.mine
+            ? `<button type="button" class="linkbtn" data-lyrics-edit="${esc(songId)}" data-kind="${l.kind}" data-lang="${l.lang}">${h('修改 / 删除', 'Edit / delete')}</button>`
+            : `<button type="button" class="linkbtn" data-lyr-wiki="${l.id}">${h('修改', 'Edit')}</button>`}
+          ${(l.revs ?? 0) > 1 ? `<button type="button" class="linkbtn" data-lyr-hist="${l.id}" data-song="${esc(songId)}">${h(`历史（${l.revs}）`, `History (${l.revs})`)}</button>` : ''}
+          ${l.mine ? '' : `<button type="button" class="linkbtn rep" data-report="${l.id}" aria-pressed="${l.reported}">${l.reported ? h('已举报（点一下撤回）', 'Reported (tap to undo)') : h('举报', 'Report')}</button>`}
+        </div>`;
+      if (l.reports >= FOLD_AT && !l.mine)
+        return `<article class="l"><details><summary class="small muted">${h(`这份被 ${l.reports} 人举报，已折叠（点开看）`, `Reported by ${l.reports} people — collapsed (tap to view)`)}</summary>${head}${body}</details></article>`;
+      return `<article class="l">${head}${body}</article>`;
+    }
+
+    // 对照：左边原词语言支持最多的那份，右边当前语言支持最多的那份（当前就是原词语言时取下一种）
+    function compareView() {
+      const o = origLang();
+      const right = cur !== o ? cur : tabOrder()[1];
+      const a = byLang(o).find((r) => r.reports < FOLD_AT) || byLang(o)[0];
+      const b = byLang(right).find((r) => r.reports < FOLD_AT) || byLang(right)[0];
+      const hd = (l: Lyr) => `<b>${esc(langName(l.lang)[lang() === 'en' ? 1 : 0])}</b> <span class="tag tag--soft">${h(...KIND[l.kind])}</span> <span class="muted">${byline(l)}</span>`;
+      return `<article class="l">${displayLyrics([a, b], b) !== b.body ? `<div class="sheet" data-nohant><p>${esc(displayLyrics([a, b], b)).replace(/\n/g, '<br>')}</p></div>` : compareHtml(a.body, b.body, hd(a), hd(b))}
+        <p class="small muted cmp-note">${h('投票、举报、看其他版本请关掉「对照」。', 'Turn off “Side by side” to vote, report or see other versions.')}</p></article>`;
+    }
+
+    function render() {
+      const n = rows.length;
+      $('ulyr-n').textContent = n ? `（${n}）` : '';
+      $('ulyr-empty').hidden = n > 0;
+      $('ulyr-post').hidden = n === 0; // 空的时候用卡片里那个大按钮
+      if (!n) $('ulyr-back').hidden = true; // 两张卡不同时出
+      $('ulyr-legal').hidden = n === 0;
+      const tabs = $('ulyr-tabs'), more = $('ulyr-more') as HTMLDetailsElement;
+      if (!n) { tabs.hidden = true; $('ulyr-view').innerHTML = ''; more.hidden = true; return; }
+
+      const order = tabOrder();
+      if (!order.includes(cur)) cur = order[0];
+      const canCmp = order.length > 1 && wide.matches;
+      const showCmp = cmp && canCmp;
+      tabs.hidden = order.length < 2;
+      tabs.innerHTML = order.map((l) =>
+        `<button type="button" role="tab" class="ltab${l === cur ? ' on' : ''}" data-tab="${l}" aria-selected="${l === cur}">${esc(langName(l)[lang() === 'en' ? 1 : 0])}<span class="cnt">${byLang(l).length}</span></button>`).join('') +
+        (canCmp ? `<button type="button" class="cmpbtn${showCmp ? ' on' : ''}" id="ulyr-cmp" aria-pressed="${showCmp}">${h('对照', 'Side by side')}</button>` : '');
+      (document.getElementById('ulyr-post') as HTMLElement).dataset.lang = cur; // 发布按钮预选当前语言
+
+      const list = byLang(cur);
+      $('ulyr-view').innerHTML = showCmp ? compareView() : item(list[0]);
+      const rest = showCmp ? [] : list.slice(1);
+      more.hidden = rest.length === 0;
+      more.querySelector('summary')!.innerHTML = h(`其他版本（${rest.length}）`, `Other versions (${rest.length})`);
+      $('ulyr-rest').innerHTML = rest.map(item).join('');
+    }
+
+    async function load() {
+      try {
+        const { data, error } = await songLyrics(songId);
+        if (error) throw error;
+        rows = data as Lyr[];
+        render();
+      } catch (e) {
+        console.warn('[lyrics] 读取失败', e);
+      }
+    }
+
+    box.addEventListener('click', async (e) => {
+      const el = e.target as HTMLElement;
+      const tab = el.closest<HTMLElement>('[data-tab]');
+      if (tab) { cur = tab.dataset.tab!; render(); return; }
+      if (el.closest('#ulyr-cmp')) {
+        cmp = !cmp;
+        try { localStorage.setItem(KEY_CMP, cmp ? '1' : '0'); } catch { /* 隐私模式 */ }
+        render();
+        return;
+      }
+      // 复制歌词 + 本站这首歌的网址
+      const cp = el.closest<HTMLButtonElement>('[data-copy]');
+      if (cp) {
+        const l = rows.find((r) => String(r.id) === cp.dataset.copy);
+        if (!l) return;
+        const title = document.querySelector('h1')?.textContent?.trim() || '';
+        const text = `${title ? `《${title}》\n\n` : ''}${displayLyrics(rows, l).trim()}\n\nhttps://tovcore.com/song/${songId}`;
+        try { await navigator.clipboard.writeText(text); cp.textContent = t('已复制', 'Copied'); }
+        catch { cp.textContent = t('复制失败，请长按选中复制', 'Copy failed — select and copy manually'); }
+        return;
+      }
+      const b = el.closest<HTMLButtonElement>('[data-vote], [data-report]');
+      if (!b) return;
+      const u = getUser();
+      if (!u) {
+        toast(t('先登录，才能投支持或举报', 'Sign in to vote or report'));
+        document.getElementById('auth-btn')?.click();
+        return;
+      }
+      const id = Number(b.dataset.id || b.dataset.report);
+      const l = rows.find((x) => x.id === id);
+      if (!l) return;
+      if (b.dataset.report && !l.reported &&
+          !confirm(t(`举报这份歌词是垃圾、攻击或和这首歌无关？被 ${FOLD_AT} 人举报会折叠显示。`, `Report this as spam, abuse or not this song? It is collapsed after ${FOLD_AT} reports.`))) return;
+      b.disabled = true;
+      try {
+        const sb = await getClient();
+        await adopt(id, songId);   // 只在静态文件里的采集歌词先进库（D-475）
+        const me = { lyric_id: id, user_id: u.id };
+        let res;
+        if (b.dataset.report) {
+          res = l.reported
+            ? await sb.from('tovcore_lyric_reports').delete().match(me)
+            : await sb.from('tovcore_lyric_reports').insert({ lyric_id: id });
+        } else {
+          const v = Number(b.dataset.vote) as 1 | -1;
+          res = l.my_stance === v
+            ? await sb.from('tovcore_lyric_votes').delete().match(me) // 再点一下 = 取消
+            : l.my_stance
+              ? await sb.from('tovcore_lyric_votes').update({ stance: v }).match(me)
+              : await sb.from('tovcore_lyric_votes').insert({ lyric_id: id, stance: v });
+        }
+        if (res.error) throw res.error;
+        await load();
+      } catch (x) {
+        console.warn('[lyrics] 投票 / 举报失败', x);
+        toast(t('没成功，请稍后再试', 'That didn’t work, please try again later'));
+        b.disabled = false;
+      }
+    });
+
+    window.addEventListener('tovcore:lyrics', (e) => {
+      const d = (e as CustomEvent).detail;
+      if (d?.songId !== songId) return;
+      if (d.lang) cur = d.lang; // 刚发布的那种语言
+      $('ulyr-back').hidden = true;
+      load();
+    }, { signal });
+    wide.addEventListener('change', render, { signal });
+
+    // 点「搜歌词」去外网，切回来时提醒贴回来：已有歌词就出提示条，还没有就把空卡片滚到眼前闪一下
+    let searched = false;
+    document.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('.ly-btns a[target="_blank"]')) searched = true;
+    }, { signal });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || !searched) return;
+      searched = false;
+      const card = rows.length ? $('ulyr-back') : $('ulyr-empty');
+      card.hidden = false;
+      card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+    }, { signal });
+    $('ulyr-back-x').addEventListener('click', () => { $('ulyr-back').hidden = true; }, { signal });
+    onLang(render, signal);
+    onAuthChange(() => lazy(load), signal);
+  }
+
+  onPage('#ulyr', (_el, signal) => init(signal)); // 换页后重新挂（D-63）
+</script>
+
+<style is:global>
+  /* 正文由 lib/ssr/song-render.ts 拼出、不带 Astro 作用域属性（D-132），样式改成全局 + 前缀 */
+  [data-page="song"] .ulyr { margin-top: 20px; }
+  [data-page="song"] .uh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  [data-page="song"] .uh h2 { margin: 0; }
+  /* 还没人发 / 搜完回来：显眼的卡片，主按钮（JOSHUA 2026-10-07） */
+  [data-page="song"] .ucard {
+    margin: 12px 0 0; padding: 16px; border-radius: 12px;
+    border: 1px dashed var(--link); background: var(--surface-soft);
+  }
+  [data-page="song"] .ucard[hidden], [data-page="song"] #ulyr-post[hidden] { display: none; }
+  [data-page="song"] .ucard p { margin: 0 0 10px; }
+  [data-page="song"] .uc-t { font-weight: 600; font-size: 1.05rem; }
+  [data-page="song"] .uback { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; border-style: solid; }
+  [data-page="song"] .uback > span { flex: 1 1 220px; }
+  [data-page="song"] .linkbtn { font: inherit; font-size: .875rem; background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; }
+  [data-page="song"] .flash { animation: ucflash 1.2s ease-out; }
+  @keyframes ucflash { 0% { box-shadow: 0 0 0 4px var(--link); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  @media (prefers-reduced-motion: reduce) { [data-page="song"] .flash { animation: none; } }
+  [data-page="song"] .legal { margin: 16px 0 0; font-size: 11px; opacity: .6; }
+  [data-page="song"] #ulyr-more { margin-top: 8px; }
+  [data-page="song"] #ulyr-more > summary { cursor: pointer; color: var(--text-secondary); padding: 6px 0; }
+
+  /* 语言按钮 */
+  [data-page="song"] .ltabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 2px; }
+  [data-page="song"] .ltabs[hidden] { display: none; }
+  [data-page="song"] .ltabs .ltab, [data-page="song"] .ltabs .cmpbtn {
+    font: inherit; font-size: .875rem; cursor: pointer; padding: 4px 12px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text-primary);
+  }
+  [data-page="song"] .ltabs .ltab.on { background: var(--button-primary); border-color: var(--button-primary); color: var(--button-primary-text); }
+  [data-page="song"] .ltabs .cnt { margin-left: 6px; font-size: .75rem; opacity: .7; }
+  [data-page="song"] .ltabs .cmpbtn { margin-left: auto; color: var(--link); }
+  [data-page="song"] .ltabs .cmpbtn.on { background: var(--surface-soft); border-color: var(--link); font-weight: 600; }
+
+  /* 列表是脚本 innerHTML 画的，要用 :global */
+  [data-page="song"] .ulyr .l { padding: 12px 0; border-top: 1px solid var(--divider); }
+  [data-page="song"] #ulyr-view .l { border-top: 0; }
+  [data-page="song"] .ulyr .l-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  [data-page="song"] .ulyr .tag--soft { background: var(--surface-soft); color: var(--text-secondary); }
+  [data-page="song"] .ulyr .l-note { margin: 6px 0 0; }
+
+  /* 歌本排版（D-180，同 App）：浅紫底卡、深墨紫字、行距 2 倍、段距加大；副歌整段主题紫，段名白底紫字胶囊 */
+  [data-page="song"] .ulyr { --ly-ink: #2E2648; --ly-bg: #F5F1FF; --ly-chip: #FFFFFF; }
+  [data-theme="dark"] [data-page="song"] .ulyr { --ly-ink: #ECE7FF; --ly-bg: #241B45; --ly-chip: #11182B; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) [data-page="song"] .ulyr { --ly-ink: #ECE7FF; --ly-bg: #241B45; --ly-chip: #11182B; }
+  }
+  [data-page="song"] .ulyr .sheet {
+    margin: 14px 0 6px; padding: 26px 16px; border-radius: 14px; background: var(--ly-bg);
+    font-size: 1.0625rem; line-height: 2; color: var(--ly-ink);
+  }
+  [data-page="song"] .ulyr .sz { margin: 0 0 30px; break-inside: avoid; }
+  [data-page="song"] .ulyr .sz:last-child { margin-bottom: 0; }
+  [data-page="song"] .ulyr .sz p { margin: 0; }
+  [data-page="song"] .ulyr .sz--ch p { color: var(--link); font-weight: 500; }
+  [data-page="song"] .ulyr .sz-l {
+    display: inline-block; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; line-height: 1.6;
+    color: var(--link); background: var(--ly-chip); border-radius: 999px; padding: 2px 12px; margin-bottom: 8px;
+  }
+
+  /* 对照：两栏网格，同一行的两段在同一高度开始 */
+  [data-page="song"] .ulyr .cmp { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; margin-top: 6px; font-size: 1.02rem; line-height: 1.85; }
+  [data-page="song"] .ulyr .cmp > div:not(.cmp-h) { padding-bottom: 1.1em; }
+  [data-page="song"] .ulyr .cmp .sz { margin-bottom: 1.1em; }
+  [data-page="song"] .ulyr .cmp > div > .sz:only-child { margin-bottom: 0; }
+  [data-page="song"] .ulyr .cmp-h { font-size: .8125rem; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--divider); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  [data-page="song"] .ulyr .cmp-note { margin: 4px 0 0; }
+
+  [data-page="song"] .ulyr .l-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 22px; } /* 和歌词拉开（JOSHUA 2026-10-07） */
+  [data-page="song"] .ulyr .vote {
+    font: inherit; cursor: pointer; padding: 3px 12px; border-radius: 999px;
+    border: 1px solid var(--button-secondary-border); background: var(--button-secondary-bg); color: var(--button-secondary-text);
+  }
+  [data-page="song"] .ulyr .vote.on { background: var(--button-primary); border-color: var(--button-primary); color: var(--button-primary-text); }
+  [data-page="song"] .ulyr .vote:disabled { opacity: .55; cursor: default; }
+  [data-page="song"] .ulyr .linkbtn { font: inherit; font-size: .875rem; background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; }
+  [data-page="song"] .ulyr .linkbtn:hover { text-decoration: underline; }
+  [data-page="song"] .ulyr .rep { color: var(--text-secondary); }
+  [data-page="song"] .ulyr summary { cursor: pointer; }
+</style>

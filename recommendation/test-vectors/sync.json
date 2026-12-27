@@ -1,0 +1,17 @@
+{
+  "about": "上报幂等（SPEC §8，T15）。batches 按顺序上报，每条事件有 eventId。期望：每批新收几条、最后按歌汇总的次数 / 秒数。各端测本机待报队列的去重；服务器 tovcore_reco_ingest 用同一组数据测（事务回滚）。",
+  "cases": [
+    { "id": "S01", "t": "T15", "description": "同一批因超时重传两次：只算一次",
+      "input": { "batches": [
+        [ {"eventId": "e1", "song": "s1", "type": "PLAY_START", "seconds": 0}, {"eventId": "e2", "song": "s1", "type": "LISTEN_PROGRESS", "seconds": 30}, {"eventId": "e3", "song": "s1", "type": "PLAY_COMPLETE", "seconds": 0} ],
+        [ {"eventId": "e1", "song": "s1", "type": "PLAY_START", "seconds": 0}, {"eventId": "e2", "song": "s1", "type": "LISTEN_PROGRESS", "seconds": 30}, {"eventId": "e3", "song": "s1", "type": "PLAY_COMPLETE", "seconds": 0} ]
+      ] },
+      "expected": { "accepted": [3, 0], "per_song": { "s1": {"starts": 1, "completes": 1, "seconds": 30} } } },
+    { "id": "S02", "description": "部分重叠：只收新的",
+      "input": { "batches": [
+        [ {"eventId": "e1", "song": "s1", "type": "PLAY_START", "seconds": 0} ],
+        [ {"eventId": "e1", "song": "s1", "type": "PLAY_START", "seconds": 0}, {"eventId": "e4", "song": "s2", "type": "PLAY_START", "seconds": 0} ]
+      ] },
+      "expected": { "accepted": [1, 1], "per_song": { "s1": {"starts": 1, "completes": 0, "seconds": 0}, "s2": {"starts": 1, "completes": 0, "seconds": 0} } } }
+  ]
+}

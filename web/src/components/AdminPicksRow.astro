@@ -1,0 +1,49 @@
+---
+// 发现页最上面：管理员推荐的音乐人和歌（JOSHUA 2026-10-22「管理员推荐的，音乐人与音乐会在发现页的上方展示」，同安卓 / iOS AdminPicksRow）；没有推荐就整块不出
+import T from './T.astro';
+---
+<section class="apk" hidden>
+  <h2 class="apk-h"><T zh="推荐" en="Recommended" /></h2>
+  <div class="apk-row"></div>
+</section>
+
+<script>
+  import { onPage } from '../scripts/page';
+  import { loadPicks, pickedArtists, pickedSongs } from '../scripts/adminpicks';
+  import { loadPool, poolSong } from '../scripts/reco';
+  import * as P from '../scripts/player';
+  import type { Track } from '../scripts/player';
+
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  onPage('.apk', (box, signal) => {
+    const row = box.querySelector<HTMLElement>('.apk-row')!;
+    let tracks: Track[] = [];
+    async function paint() {
+      await Promise.all([loadPicks(), loadPool().catch(() => {})]);
+      const urls = await P.artistUrls().catch(() => ({} as Record<string, string>));
+      const artists = pickedArtists().filter((a) => urls[a]);
+      tracks = pickedSongs().map((id) => poolSong(id)).filter((s): s is NonNullable<typeof s> => !!s).map((s) => ({ id: s.id, t: s.title ?? s.id, a: s.artist, g: s.tier as Track['g'] }));
+      row.innerHTML = artists.map((a) => `<a class="apk-a" href="${esc(urls[a])}">${esc(a)}</a>`).join('')
+        + tracks.map((x, i) => `<button type="button" class="apk-s" data-i="${i}"><b>${esc(x.t)}</b><span>${esc(x.a)}</span></button>`).join('');
+      box.hidden = !artists.length && !tracks.length;
+    }
+    row.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('.apk-s'); if (!b) return;
+      P.playNow(tracks, Number(b.dataset.i));
+    }, { signal });
+    window.addEventListener('tovcore:picks', () => void paint(), { signal });
+    void paint();
+  });
+</script>
+
+<style>
+  .apk[hidden] { display: none; }
+  .apk { max-width: 960px; margin: 0 auto 8px; }
+  .apk-h { font-size: 15px; margin: 4px 16px 6px; }
+  .apk-row { display: flex; gap: 8px; overflow-x: auto; padding: 4px 16px 8px; scrollbar-width: none; }
+  /* Items are inserted by paint(), so scope their global selectors under this row. */
+  .apk-row :global(.apk-a) { flex: none; display: flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 8px 14px; border-radius: 999px; background: var(--tag-default-bg, #EEF2FF); color: var(--link); font-weight: 500; font-size: 14px; text-decoration: none; white-space: nowrap; }
+  .apk-row :global(.apk-s) { flex: none; width: 160px; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+  .apk-row :global(.apk-s b), .apk-row :global(.apk-s span) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .apk-row :global(.apk-s span) { font-size: 12px; color: var(--text-secondary); }
+</style>

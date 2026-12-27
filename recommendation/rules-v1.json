@@ -1,0 +1,80 @@
+{
+  "version": 2,
+  "_note": "电台规则的所有数字。三端（安卓 / iOS / 网站）都读这一份，改数字要升 version 并写 CHANGELOG.md。说明见 SPEC.md。",
+
+  "weight": { "min": -1.0, "max": 1.0, "store_min_abs": 0.01, "half_life_days": 14 },
+
+  "signals": {
+    "_note": "长期 / 会话的改动量 d，按 nudge 规则改：w ← clamp(w + d·(1 − w·sign(d)))。sticky = 碰过的特征长期不衰减。",
+    "COMPLETE":          { "long": 0.04,  "session": 0.15 },
+    "REPLAY":            { "long": 0.15,  "session": 0.20 },
+    "MORE":              { "long": 0.30,  "session": 0.30 },
+    "FAVORITE":          { "long": 0.30,  "session": 0.20, "sticky": true },
+    "ADD_TO_PLAYLIST":   { "long": 0.20,  "session": 0.15 },
+    "NOT_INTERESTED":    { "long": -0.35, "session": -0.50, "sticky": true },
+    "SKIP":              { "long": 0.0,   "session": -0.25 },
+    "EARLY_SKIP":        { "long": 0.0,   "session": -0.50 },
+    "BOOST_FEATURE":     { "long": 0.20,  "session": 0.0, "scope": "one_feature" },
+    "DOWNWEIGHT_FEATURE":{ "long": -0.20, "session": 0.0, "scope": "chosen_features", "max_features": 2 },
+    "NOT_NOW":           { "long": 0.0,   "session": -0.30, "scope": "all_features" }
+  },
+
+  "skip": { "early_seconds": 30 },
+
+  "score": {
+    "taste_exponent": 1.5,
+    "explicit": { "more_song": 4.0, "more_artist": 2.0, "followed_more": 2.0, "liked_artist": 1.5, "none": 1.0 },
+    "cooldown": [ { "within_hours": 2, "factor": 0.05 }, { "within_hours": 24, "factor": 0.3 }, { "within_hours": 72, "factor": 0.7 } ],
+    "skip_penalty": { "per_skip": 0.6, "floor": 0.1, "stale_days": 30, "stale": "sqrt" },
+    "completed_bonus": 1.2,
+    "source_freshness": { "bonus": 0.2, "full_days": 30, "end_days": 90 },
+    "explore_share": 0.15
+  },
+
+  "explain": {
+    "_note": "特征贡献 c_i = taste_exponent × w_i ÷ n，n = 这首歌命中且权重非 0 的特征数（同 tasteMatch）。w_i = 长期 + 会话。",
+    "personal_min": 0.15,
+    "boost_min": 0.05,
+    "second_reason_min": 0.15,
+    "second_reason_ratio": 0.6
+  },
+
+  "evidence": {
+    "_note": "三档口味用的证据分。同一首歌、同一场里同一种行为只算一次。NOT_NOW 不计长期证据。",
+    "FAVORITE": 1.0, "REPLAY": 0.8, "ADD_TO_PLAYLIST": 1.0, "BOOST_FEATURE": 1.5, "COMPLETE": 0.1,
+    "EARLY_SKIP": -0.5, "SKIP": -0.2, "DOWNWEIGHT_FEATURE": -1.5,
+    "strong": ["FAVORITE", "REPLAY", "ADD_TO_PLAYLIST", "BOOST_FEATURE", "DOWNWEIGHT_FEATURE"]
+  },
+
+  "tier": {
+    "observe_min_abs": 0.15,
+    "formed_min_abs": 0.35,
+    "formed_min_events": 3,
+    "formed_min_days": 3,
+    "formed_min_sessions": 3,
+    "formed_min_strong": 1,
+    "window_days": 28,
+    "demote_below_abs": 0.20,
+    "demote_quiet_days": 14,
+    "reverse_ratio": 1.5,
+    "reverse_min_days": 3,
+    "reverse_min_sessions": 3
+  },
+
+  "tempo_vote": {
+    "_note": "D-276 + D-279：一票全站生效，新标签 PROVISIONAL；满足反对条件自动退回原值并标 DISPUTED。",
+    "dispute_window_days": 30,
+    "dispute_min_voters": 3,
+    "dispute_recent_voters": 10,
+    "dispute_ratio": 0.6,
+    "aggregate_switch": { "voters_30d": 100, "votes_30d": 1000 }
+  },
+
+  "ask": { "max_per_session": 1, "hard_max_per_session": 2, "min_gap_songs": 10, "min_gap_minutes": 30, "stop_after_ignored": 3 },
+
+  "undo_seconds": 10,
+
+  "youtube": { "start_timeout_seconds": 30, "stall_seconds": 15 },
+
+  "first_session": { "first_n": 5, "min_artists_in_first_n": 3, "explore_positions": [4, 5] }
+}

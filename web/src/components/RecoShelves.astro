@@ -1,0 +1,519 @@
+---
+import T from './T.astro';
+---
+<section class="reco-shelves" data-reco-shelves aria-label="为你定制的推荐货架 / Personalized recommendation shelves">
+  <div class="reco-mix-section">
+    <div class="reco-head">
+      <div>
+        <p class="reco-eyebrow"><T zh="云端口味画像 · 多簇协同与经文向量召回" en="CLOUD TASTE PROFILE · HYBRID CF & SCRIPTURE RETRIEVAL" /></p>
+        <h2><T zh="为你定制 · 每日敬拜混音与新发现" en="Made For You · Daily Mixes & Discover Weekly" /></h2>
+      </div>
+      <button type="button" class="linkbtn reco-refresh" data-reco-refresh>
+        ↻ <T zh="刷新推荐" en="Refresh picks" />
+      </button>
+    </div>
+    <p class="sub small muted">
+      <T
+        zh="自动将你的听歌口味拆分为独立敬拜分簇（65% 常听熟歌 + 35% 同簇新歌），互不串味；全部歌曲神学分 ≥ 7.0。"
+        en="Automatically clusters your listening into distinct worship mixes (65% familiar favorites + 35% new discoveries), all rated ★ 7.0+."
+      />
+    </p>
+    <div class="mix-grid" data-mix-grid></div>
+    <div class="mix-drawer card" data-mix-drawer hidden></div>
+  </div>
+
+  <div class="dynamic-shelves" data-dynamic-shelves></div>
+</section>
+
+<script>
+  import { onPage } from '../scripts/page';
+  import { ICON_SHUFFLE, ICON_PLAY } from '../lib/icons';
+  import { h, t, lang, onLang } from '../scripts/i18n';
+  import { isBlocked } from '../scripts/store';
+  import { playable, playNow, addToQueue, tracksFromIds } from '../scripts/player';
+  import {
+    cloudShelvesState,
+    syncCloudReco,
+    recordShelfPlay,
+    type CloudRecoResponse,
+    type CloudTrackCard,
+  } from '../scripts/cloud-reco';
+
+  onPage('[data-reco-shelves]', (root, signal) => {
+    const mixGrid = root.querySelector<HTMLElement>('[data-mix-grid]')!;
+    const mixDrawer = root.querySelector<HTMLElement>('[data-mix-drawer]')!;
+    const dynamicRoot = root.querySelector<HTMLElement>('[data-dynamic-shelves]')!;
+    let activeMixId = '';
+
+    const esc = (s: string) =>
+      String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+    const titleOf = (c: CloudTrackCard) => (lang() === 'en' && c.te ? c.te : c.t);
+    const whyOf = (c: CloudTrackCard) => (lang() === 'en' ? c.we || c.wz || '' : c.wz || c.we || '');
+
+    const filterPlayable = (tracks: CloudTrackCard[]) =>
+      (tracks || []).filter((x) => x && x.id && !isBlocked(x.a) && playable(x.id));
+
+    const renderTrackRow = (c: CloudTrackCard, shelfId: string) => {
+      const ttl = titleOf(c);
+      const why = whyOf(c);
+      const refBadge = (lang() === 'en' ? c.re?.[0] : c.rz?.[0]) || '';
+      return `<li class="reco-track-row">
+        <a class="reco-track-main" href="/song/${encodeURIComponent(c.id)}">
+          <span class="reco-track-title">
+            <b>${esc(ttl)}</b>
+            <span class="tpill">★ ${c.th.toFixed(1)}</span>
+          </span>
+          <span class="reco-track-meta">
+            <span>${esc(c.a)}</span>
+            ${refBadge ? `<span class="reco-ref-chip">${esc(refBadge)}</span>` : ''}
+            ${why ? `<span class="reco-why-chip">${esc(why)}</span>` : ''}
+          </span>
+        </a>
+        <span class="reco-track-actions">
+          <button type="button" class="reco-act-btn" data-reco-play="${esc(c.id)}" data-shelf="${esc(shelfId)}" aria-label="${esc(t(`立即播放：${ttl}`, `Play now: ${ttl}`))}">${ICON_PLAY}</button>
+          <button type="button" class="reco-act-btn" data-reco-queue="${esc(c.id)}" data-shelf="${esc(shelfId)}" aria-label="${esc(t(`加入队列：${ttl}`, `Add to queue: ${ttl}`))}">＋</button>
+        </span>
+      </li>`;
+    };
+
+    const paint = (state: CloudRecoResponse | null) => {
+      if (!state) return;
+      const isEn = lang() === 'en';
+
+      // Build Mix Cards (Daily Mix 1..3 + Discover Weekly)
+      const mixCards: {
+        id: string;
+        badge: string;
+        title: string;
+        subtitle: string;
+        color: string;
+        tracks: CloudTrackCard[];
+        isWeekly?: boolean;
+      }[] = [];
+
+      for (const m of state.dailyMixes || []) {
+        const tracks = filterPlayable(m.tracks);
+        if (!tracks.length) continue;
+        mixCards.push({
+          id: `daily_mix_${m.mixIndex}`,
+          badge: `DAILY MIX 0${m.mixIndex}`,
+          title: isEn ? m.titleEn : m.titleZh,
+          subtitle: isEn ? m.subtitleEn : m.subtitleZh,
+          color: m.color || '#5b46a8',
+          tracks,
+        });
+      }
+
+      if (state.discoverWeekly) {
+        const dwTracks = filterPlayable(state.discoverWeekly.tracks);
+        if (dwTracks.length) {
+          mixCards.push({
+            id: 'discover_weekly',
+            badge: `DISCOVER · ${state.weekKey || 'WEEKLY'}`,
+            title: isEn ? state.discoverWeekly.titleEn : state.discoverWeekly.titleZh,
+            subtitle: isEn ? state.discoverWeekly.subtitleEn : state.discoverWeekly.subtitleZh,
+            color: '#1e6f5c',
+            tracks: dwTracks,
+            isWeekly: true,
+          });
+        }
+      }
+
+      if (!activeMixId && mixCards.length) {
+        activeMixId = '';
+      }
+
+      mixGrid.innerHTML = mixCards
+        .map((m) => {
+          const ids = m.tracks.map((x) => x.id).join(',');
+          const preview = m.tracks
+            .slice(0, 3)
+            .map((x) => titleOf(x))
+            .join(' · ');
+          const isOpen = activeMixId === m.id;
+          return `<article class="mix-card ${isOpen ? 'is-open' : ''}" style="--mix-accent:${esc(m.color)}" data-mix-card="${esc(m.id)}">
+            <div class="mix-card-top">
+              <span class="mix-badge">${esc(m.badge)}</span>
+              <span class="mix-count">${esc(t(`${m.tracks.length} 首`, `${m.tracks.length} songs`))}</span>
+            </div>
+            <h3 class="mix-title">${esc(m.title)}</h3>
+            <p class="mix-sub">${esc(m.subtitle)}</p>
+            <p class="mix-preview">${esc(preview)}</p>
+            <div class="mix-actions">
+              <button type="button" class="btn btn--primary mix-play-btn" data-reco-play-list="${esc(ids)}" data-shelf="${esc(m.id)}" aria-label="${esc(t(`播放 ${m.title}`, `Play ${m.title}`))}">
+                ▶ ${h('播放', 'Play')}
+              </button>
+              <button type="button" class="btn mix-queue-btn" data-reco-queue-list="${esc(ids)}" data-shelf="${esc(m.id)}" aria-label="${esc(t(`把 ${m.title} 加入队列`, `Queue ${m.title}`))}">
+                ＋ ${h('队列', 'Queue')}
+              </button>
+              <button type="button" class="mix-toggle-btn" data-mix-toggle="${esc(m.id)}" aria-expanded="${String(isOpen)}">
+                ${isOpen ? h('收起曲目 ▲', 'Hide tracks ▲') : h('展开曲目 ▼', 'Show tracks ▼')}
+              </button>
+            </div>
+          </article>`;
+        })
+        .join('');
+
+      // Render active Mix Drawer if expanded
+      const openMix = mixCards.find((m) => m.id === activeMixId);
+      if (openMix) {
+        const ids = openMix.tracks.map((x) => x.id).join(',');
+        mixDrawer.hidden = false;
+        mixDrawer.innerHTML = `<div class="mix-drawer-head">
+          <div>
+            <span class="mix-badge" style="color:${esc(openMix.color)}">${esc(openMix.badge)}</span>
+            <h3>${esc(openMix.title)}</h3>
+            <p class="small muted">${esc(openMix.subtitle)}</p>
+          </div>
+          <div class="mix-drawer-acts">
+            <button type="button" class="btn btn--primary" data-reco-play-list="${esc(ids)}" data-shelf="${esc(openMix.id)}">${ICON_PLAY} ${h('全部播放', 'Play all')}</button>
+            <button type="button" class="btn" data-reco-play-list="${esc(ids)}" data-shuffle="1" data-shelf="${esc(openMix.id)}">${ICON_SHUFFLE} ${h('随机播放', 'Shuffle')}</button>
+            <button type="button" class="linkbtn" data-mix-close>${h('关闭 ×', 'Close ×')}</button>
+          </div>
+        </div>
+        <ul class="reco-track-list">${openMix.tracks.map((c) => renderTrackRow(c, openMix.id)).join('')}</ul>`;
+      } else {
+        mixDrawer.hidden = true;
+        mixDrawer.innerHTML = '';
+      }
+
+      // Render Dynamic Personalized Track Shelves (Because You Listened To, On Repeat, Time Context)
+      const shelvesHtml = (state.shelves || [])
+        .map((sh) => {
+          const tracks = filterPlayable(sh.tracks);
+          if (tracks.length < 3) return '';
+          const ids = tracks.map((x) => x.id).join(',');
+          const badge = isEn ? sh.badgeEn : sh.badgeZh;
+          const ttl = isEn ? sh.titleEn : sh.titleZh;
+          const sub = isEn ? sh.subtitleEn : sh.subtitleZh;
+          return `<section class="reco-shelf-block" data-shelf-block="${esc(sh.id)}">
+            <div class="reco-head">
+              <div>
+                ${badge ? `<p class="reco-eyebrow">${esc(badge)}</p>` : ''}
+                <h2>${esc(ttl)}</h2>
+              </div>
+              <div class="shelf-head-acts">
+                <button type="button" class="btn shelf-play-all" data-reco-play-list="${esc(ids)}" data-shelf="${esc(sh.id)}">
+                  ▶ ${h('全部播放', 'Play all')}
+                </button>
+              </div>
+            </div>
+            <p class="sub small muted">${esc(sub)}</p>
+            <ul class="reco-shelf-cards card">
+              ${tracks.slice(0, 8).map((c) => renderTrackRow(c, sh.id)).join('')}
+            </ul>
+          </section>`;
+        })
+        .filter(Boolean)
+        .join('');
+
+      dynamicRoot.innerHTML = shelvesHtml;
+    };
+
+    root.addEventListener(
+      'click',
+      (ev) => {
+        const el = (ev.target as HTMLElement).closest<HTMLButtonElement>(
+          '[data-reco-play], [data-reco-queue], [data-reco-play-list], [data-reco-queue-list], [data-mix-toggle], [data-mix-close], [data-reco-refresh]',
+        );
+        if (!el) return;
+
+        if (el.hasAttribute('data-reco-refresh')) {
+          el.disabled = true;
+          void syncCloudReco({ forceRefresh: true }).finally(() => {
+            el.disabled = false;
+          });
+          return;
+        }
+
+        if (el.hasAttribute('data-mix-close')) {
+          activeMixId = '';
+          paint(cloudShelvesState());
+          return;
+        }
+
+        if (el.hasAttribute('data-mix-toggle')) {
+          const mid = el.dataset.mixToggle!;
+          activeMixId = activeMixId === mid ? '' : mid;
+          paint(cloudShelvesState());
+          return;
+        }
+
+        const shelfId = el.dataset.shelf || 'discover';
+        const singlePlay = el.dataset.recoPlay;
+        const singleQueue = el.dataset.recoQueue;
+        const listPlay = el.dataset.recoPlayList;
+        const listQueue = el.dataset.recoQueueList;
+
+        if (singlePlay || singleQueue) {
+          const id = (singlePlay || singleQueue)!;
+          recordShelfPlay(shelfId, id);
+          void tracksFromIds([id]).then((tracks) => {
+            if (signal.aborted || !tracks.length) return;
+            if (singlePlay) playNow(tracks, 0, { shuffle: false });
+            else addToQueue(tracks);
+          });
+          return;
+        }
+
+        if (listPlay || listQueue) {
+          const ids = (listPlay || listQueue)!.split(',').filter(Boolean);
+          const shuffle = el.dataset.shuffle === '1';
+          recordShelfPlay(shelfId, ids[0]);
+          void tracksFromIds(ids).then((tracks) => {
+            if (signal.aborted || !tracks.length) return;
+            if (listPlay) playNow(tracks, 0, { shuffle });
+            else addToQueue(tracks);
+          });
+        }
+      },
+      { signal },
+    );
+
+    window.addEventListener(
+      'tovcore:cloud-reco',
+      (e) => {
+        paint((e as CustomEvent<CloudRecoResponse>).detail);
+      },
+      { signal },
+    );
+    window.addEventListener('tovcore:store', () => paint(cloudShelvesState()), { signal });
+    onLang(() => paint(cloudShelvesState()), signal);
+
+    // Paint cached shelves immediately (0ms), then sync live cloud shelves
+    const initial = cloudShelvesState();
+    if (initial) paint(initial);
+    void syncCloudReco();
+  });
+</script>
+
+<style>
+  .reco-shelves { display: grid; gap: 32px; }
+  .reco-mix-section, .reco-shelves :global(.reco-shelf-block) { display: grid; gap: 10px; }
+  .reco-head, .reco-shelves :global(.reco-head) { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .reco-head h2, .reco-shelves :global(.reco-head h2) { margin: 0; }
+  .reco-eyebrow, .reco-shelves :global(.reco-eyebrow) { margin: 0 0 4px; font-size: .72rem; font-weight: 700; letter-spacing: .12em; color: var(--link); text-transform: uppercase; }
+  .reco-refresh { background: none; border: 0; color: var(--link); font: inherit; font-size: .875rem; white-space: nowrap; min-height: 38px; padding: 4px 10px; cursor: pointer; }
+  .reco-refresh:hover { text-decoration: underline; }
+  .sub, .reco-shelves :global(.sub) { margin: -2px 0 4px; }
+
+  .mix-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+    gap: 14px;
+  }
+  .mix-grid :global(.mix-card) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 16px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background:
+      linear-gradient(155deg, color-mix(in srgb, var(--mix-accent, #5b46a8) 14%, var(--surface)), var(--surface) 68%);
+    border-top: 4px solid var(--mix-accent, #5b46a8);
+    min-width: 0;
+    transition: transform .15s ease, border-color .15s ease;
+  }
+  .mix-grid :global(.mix-card.is-open) {
+    border-color: var(--mix-accent, var(--link));
+    box-shadow: 0 6px 20px rgb(15 25 50 / .08);
+  }
+  .mix-grid :global(.mix-card-top) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mix-grid :global(.mix-badge), .mix-drawer :global(.mix-badge) {
+    font-size: .7rem;
+    font-weight: 800;
+    letter-spacing: .09em;
+    color: var(--mix-accent, var(--link));
+  }
+  .mix-grid :global(.mix-count) {
+    font-size: .78rem;
+    color: var(--text-secondary);
+  }
+  .mix-grid :global(.mix-title) {
+    margin: 0;
+    font-size: 1.08rem;
+    line-height: 1.3;
+  }
+  .mix-grid :global(.mix-sub) {
+    margin: 0;
+    font-size: .83rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .mix-grid :global(.mix-preview) {
+    margin: auto 0 4px;
+    padding-top: 6px;
+    font-size: .8rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    opacity: .88;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mix-grid :global(.mix-actions) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+  }
+  .mix-grid :global(.mix-play-btn), .mix-grid :global(.mix-queue-btn) {
+    min-height: 40px;
+    padding: 6px 12px;
+    font-size: .84rem;
+  }
+  .mix-grid :global(.mix-toggle-btn) {
+    margin-left: auto;
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font: inherit;
+    font-size: .82rem;
+    font-weight: 600;
+    min-height: 40px;
+    padding: 4px 6px;
+    cursor: pointer;
+  }
+
+  .mix-drawer {
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .mix-drawer[hidden] { display: none; }
+  .mix-drawer :global(.mix-drawer-head) {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--divider);
+  }
+  .mix-drawer :global(.mix-drawer-head h3) { margin: 2px 0 4px; }
+  .mix-drawer :global(.mix-drawer-head p) { margin: 0; }
+  .mix-drawer :global(.mix-drawer-acts) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .dynamic-shelves { display: grid; gap: 28px; }
+  .reco-shelves :global(.reco-track-list),
+  .reco-shelves :global(.reco-shelf-cards) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .reco-shelves :global(.reco-shelf-cards) {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .reco-shelves :global(.reco-track-row) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+  }
+  .reco-shelves :global(.reco-track-row + .reco-track-row) {
+    border-top: 1px solid var(--divider);
+  }
+  .reco-shelves :global(.reco-track-main) {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+    color: inherit;
+    text-decoration: none;
+  }
+  .reco-shelves :global(.reco-track-title) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .reco-shelves :global(.reco-track-title b) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .reco-shelves :global(.reco-track-meta) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: .8rem;
+    color: var(--text-secondary);
+  }
+  .reco-shelves :global(.reco-ref-chip) {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    font-size: .75rem;
+    color: var(--text-primary);
+  }
+  .reco-shelves :global(.reco-why-chip) {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--link) 14%, transparent);
+    color: var(--link);
+    font-size: .75rem;
+    font-weight: 600;
+  }
+  .reco-shelves :global(.reco-track-actions) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  .reco-shelves :global(.reco-act-btn) {
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    color: var(--link);
+    font: inherit;
+    font-size: .85rem;
+    cursor: pointer;
+    display: inline-grid;
+    place-items: center;
+  }
+  .reco-shelves :global(.reco-act-btn:hover) {
+    background: var(--link);
+    color: #fff;
+  }
+  .reco-shelves :global(.shelf-play-all) {
+    min-height: 38px;
+    padding: 6px 12px;
+    font-size: .85rem;
+  }
+  @media (max-width: 640px) {
+    .mix-grid { grid-template-columns: minmax(0, 1fr); }
+    .reco-shelves :global(.reco-track-row) {
+      padding: 10px;
+    }
+  }
+</style>

@@ -1,0 +1,179 @@
+---
+// 资料更正（D-281，同 iOS Screens/Corrections.swift / 安卓 ui/Community.kt）：音乐人页 / 歌曲页的「资料更正（N）」列表 + 提错弹窗。
+// 容器 #cx（data-kind / data-target / data-cur）由 lib/ssr/list-render.ts 的 correctionsBox() 拼进正文；这里只有弹窗、脚本和样式。
+// 公开、默认收起；支持 / 不支持、举报（满 3 次折叠）；没登录先登录。JOSHUA 逐条审（scripts/corrections.py），采纳了才改数据。
+// 数据：tovcore_corrections（写）、rpc tovcore_corrections_of（读）、tovcore_correction_votes（stance 1 / -1）、tovcore_correction_reports。
+import { T } from '../lib/ssr/html';
+---
+<dialog id="cx-dlg" class="cx-dlg" aria-labelledby="cx-title">
+  <form id="cx-form" method="dialog">
+    <div class="cx-top"><h2 id="cx-title"><Fragment set:html={T('资料有误 / 补充资料', 'Correct or add information')} /></h2><button type="button" class="linkbtn" id="cx-x" aria-label="关闭">✕</button></div>
+    <label class="small" for="cx-field"><Fragment set:html={T('哪一项', 'Which item')} /></label>
+    <select id="cx-field"></select>
+    <p class="small muted"><Fragment set:html={T('现在显示的：', 'Currently shown: ')} /><span id="cx-cur"></span></p>
+    <label class="small" for="cx-sug"><Fragment set:html={T('应该是什么（不知道可以不填）', 'What it should be (optional)')} /></label>
+    <textarea id="cx-sug" rows="2" maxlength="2000"></textarea>
+    <label class="small" for="cx-reason"><Fragment set:html={T('理由（必填）', 'Reason (required)')} /></label>
+    <textarea id="cx-reason" rows="4" maxlength="2000" required></textarea>
+    <label class="small" for="cx-src" id="cx-src-l"></label>
+    <input id="cx-src" type="url" maxlength="500" placeholder="https://…">
+    <p class="small muted"><Fragment set:html={T('提交后公开显示，署名用你账号的名字。我们会核对出处，采纳了才改资料。', 'It will be shown publicly under your account name. We check the source and only change the data if it holds up.')} /></p>
+    <p class="small err" id="cx-err" role="alert" hidden></p>
+    <button type="submit" class="btn btn--primary wide" id="cx-send"><Fragment set:html={T('提交', 'Submit')} /></button>
+  </form>
+</dialog>
+<script>
+  import { t, h, lang } from '../scripts/i18n';
+  import { getClient, getUser, onAuthChange } from '../scripts/auth';
+  import { toast } from '../scripts/store';
+  import { blockUser } from '../scripts/blocks';
+  import { onPage, nearView } from '../scripts/page';
+  // [键, 中文, 英文, 必须附出处]：同 iOS / 安卓 / 数据库 check
+  const ARTIST: [string, string, string, boolean][] = [['intro', '介绍', 'Introduction', true], ['founded', '成立 / 出生年份', 'Year founded / born', true], ['origin', '地区', 'Location', true],
+    ['site', '官网', 'Website', false], ['youtube', 'YouTube 频道', 'YouTube channel', false], ['church', '背后体系', 'Church', false],
+    ['tradition', '神学传统', 'Tradition', false], ['style', '音乐风格', 'Style', false], ['other', '其他', 'Other', false]];
+  const SONG: [string, string, string, boolean][] = [['title', '歌名', 'Title', false], ['artist', '音乐人', 'Artist', false], ['lyricist', '作词', 'Lyrics by', false],
+    ['composer', '作曲', 'Music by', false], ['album', '专辑', 'Album', false], ['scripture', '相关经文', 'Scripture', false], ['tempo', '偏快 / 偏慢', 'Tempo', false],
+    ['audio', '音源 / 视频', 'Audio / video', false], ['year', '年份（写成 / 首发）', 'Year written / released', true], ['other', '其他', 'Other', false]];
+  const FOLD_AT = 3;
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const label = (k: string) => { const f = [...ARTIST, ...SONG].find((x) => x[0] === k); return f ? h(f[1], f[2]) : esc(k); };
+  const STATUS: Record<string, [string, string]> = { pending: ['待核对', 'Under review'], accepted: ['已采纳', 'Accepted'], rejected: ['未采纳', 'Not accepted'], hidden: ['已隐藏（只有你看得到）', 'Hidden (only you can see it)'] };
+  type Row = { id: number; field: string; current_value: string | null; suggestion: string | null; reason: string; source_url: string | null; author_name: string;
+    status: string; response: string | null; created_at: string; agrees: number; disagrees: number; reports: number; mine: boolean; my_stance: 1 | -1 | null; reported: boolean };
+
+  onPage('#cx', (_el, signal) => {
+    const box = document.getElementById('cx') as HTMLElement;
+    const lazy = nearView(box, signal); // O-257：滚到附近才向数据库要，爬虫不要
+    const kind = box.dataset.kind as 'artist' | 'song', target = box.dataset.target!;
+    const cur: Record<string, string> = JSON.parse(box.dataset.cur || '{}');
+    const fields = kind === 'artist' ? ARTIST : SONG;
+    const det = box.querySelector('.cx-box') as HTMLDetailsElement, list = box.querySelector('.cx-list')!;
+    const dlg = document.getElementById('cx-dlg') as HTMLDialogElement, form = document.getElementById('cx-form') as HTMLFormElement;
+    const sel = document.getElementById('cx-field') as HTMLSelectElement, err = document.getElementById('cx-err')!;
+    const src = document.getElementById('cx-src') as HTMLInputElement;
+    sel.innerHTML = fields.map(([k, zh, en]) => `<option value="${k}">${lang() === 'en' ? en : zh}</option>`).join('');
+    const sync = () => {
+      const f = fields.find((x) => x[0] === sel.value);
+      document.getElementById('cx-cur')!.textContent = cur[sel.value] || t('（空着，可以补充）', '(empty — you can add it)');
+      document.getElementById('cx-src-l')!.textContent = f?.[3] ? t('出处链接（必填）', 'Source link (required)') : t('出处链接（选填）', 'Source link (optional)');
+      src.required = !!f?.[3];
+    };
+    sel.addEventListener('change', sync, { signal });
+    let rows: Row[] = [];
+    async function load() {
+      try {
+        const sb = await getClient();
+        const { data, error } = await sb.rpc('tovcore_corrections_of', { p_kind: kind, p_target: target });
+        if (error) throw error;
+        rows = data as Row[];
+        render();
+      } catch (e) { console.warn('[corrections] 读取失败', e); }
+    }
+    function item(c: Row) {
+      const own = c.mine ? 'disabled' : '';
+      const vote = (v: 1 | -1, zh: string, en: string, n: number) =>
+        `<button type="button" class="vote${c.my_stance === v ? ' on' : ''}" data-vote="${v}" data-id="${c.id}" aria-pressed="${c.my_stance === v}" ${own}>${h(zh, en)} · ${n}</button>`;
+      const st = STATUS[c.status] ?? STATUS.pending;
+      const head = `<div class="cx-h small"><span class="tag">${label(c.field)}</span><b class="cx-st cx-${c.status}">${h(st[0], st[1])}</b><span class="muted">${esc(c.author_name)} · ${new Date(c.created_at).toLocaleDateString(lang() === 'en' ? 'en-US' : 'zh-CN')}</span></div>`;
+      const body = `${c.suggestion ? `<p>${c.current_value ? `<span class="muted">${esc(c.current_value)}</span> → ` : ''}${esc(c.suggestion)}</p>` : ''}<p>${esc(c.reason)}</p>`
+        + (c.source_url ? `<p class="small">${h('出处：', 'Source: ')}<a href="${esc(c.source_url)}" target="_blank" rel="noopener nofollow">${esc(new URL(c.source_url).hostname)}</a></p>` : '')
+        + (c.response ? `<p class="small muted">${h('回复：', 'Reply: ')}${esc(c.response)}</p>` : '')
+        + `<div class="o-acts small">${vote(1, '支持', 'Support', c.agrees)}${vote(-1, '不支持', 'Don’t support', c.disagrees)}${
+          c.mine ? '' : `<button type="button" class="linkbtn rep" data-report="${c.id}" aria-pressed="${c.reported}">${c.reported ? h('已举报（点一下撤回）', 'Reported (tap to undo)') : h('举报', 'Report')}</button><button type="button" class="linkbtn rep" data-block-author="${c.id}">${h('屏蔽', 'Block')}</button>`}</div>`;
+      if (c.reports >= FOLD_AT && !c.mine) return `<li class="cx-i"><details><summary class="small muted">${h(`被 ${c.reports} 人举报，已折叠（点开看）`, `Reported by ${c.reports} people — collapsed (tap to view)`)}</summary>${head}${body}</details></li>`;
+      return `<li class="cx-i">${head}${body}</li>`;
+    }
+    function render() {
+      det.hidden = rows.length === 0;
+      box.querySelector('.cx-n')!.textContent = rows.length ? `（${rows.length}）` : '';
+      list.innerHTML = rows.map(item).join('');
+    }
+    const needLogin = () => { toast(t('先登录，才能提更正、投支持或举报', 'Sign in to suggest a correction, vote or report')); document.getElementById('auth-btn')?.click(); };
+    // 页面上任何 data-cx-open="<项目>" 的按钮都能打开（如 D-297 歌曲页的「帮忙标年代」→ data-cx-open="year"）
+    document.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-cx-open]');
+      if (!b) return;
+      if (!getUser()) return needLogin();
+      sel.value = b.dataset.cxOpen || fields[0][0];
+      sync(); err.hidden = true; dlg.showModal();
+    }, { signal });
+    document.getElementById('cx-x')!.addEventListener('click', () => dlg.close(), { signal });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const field = sel.value, reason = (document.getElementById('cx-reason') as HTMLTextAreaElement).value.trim();
+      const suggestion = (document.getElementById('cx-sug') as HTMLTextAreaElement).value.trim(), url = src.value.trim();
+      const need = fields.find((x) => x[0] === field)?.[3];
+      const fail = (m: string) => { err.textContent = m; err.hidden = false; };
+      if (reason.length < 5) return fail(t('理由至少写 5 个字', 'Please write at least 5 characters'));
+      if ((need && !url) || (url && !/^https?:\/\//.test(url))) return fail(t('请附上出处链接（http 开头）', 'Please add a source link (starting with http)'));
+      const send = document.getElementById('cx-send') as HTMLButtonElement;
+      send.disabled = true;
+      try {
+        const sb = await getClient();
+        const { error } = await sb.from('tovcore_corrections').insert({ kind, target, field, current_value: cur[field] || null, suggestion: suggestion || null, reason, source_url: url || null });
+        if (error) throw error;
+        form.reset(); dlg.close();
+        toast(t('已公开提交，核对后会更新', 'Submitted publicly — we’ll check it'));
+        await load(); det.open = true;
+      } catch (x) {
+        fail(t('没提交成功：', 'Couldn’t submit: ') + ((x as any)?.message || t('请稍后再试', 'please try again later')));
+      } finally { send.disabled = false; }
+    }, { signal });
+    // 屏蔽作者（O-133）：之后服务器不再给 TA 的资料更正
+    list.addEventListener('click', async (e) => {
+      const bb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-block-author]');
+      const x = bb && rows.find((y) => y.id === Number(bb.dataset.blockAuthor));
+      if (x && await blockUser('correction', x.id, x.author_name)) await load();
+    }, { signal });
+    list.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-vote], [data-report]');
+      if (!b) return;
+      const u = getUser();
+      if (!u) return needLogin();
+      const id = Number(b.dataset.id || b.dataset.report), c = rows.find((x) => x.id === id);
+      if (!c) return;
+      if (b.dataset.report && !c.reported && !confirm(t(`举报这条是垃圾、攻击或无关内容？被 ${FOLD_AT} 人举报会折叠。`, `Report this as spam, abuse or off-topic? It is collapsed after ${FOLD_AT} reports.`))) return;
+      b.disabled = true;
+      try {
+        const sb = await getClient();
+        const me = { correction_id: id, user_id: u.id };
+        let res;
+        if (b.dataset.report) res = c.reported ? await sb.from('tovcore_correction_reports').delete().match(me) : await sb.from('tovcore_correction_reports').insert({ correction_id: id });
+        else {
+          const v = Number(b.dataset.vote) as 1 | -1;
+          res = c.my_stance === v ? await sb.from('tovcore_correction_votes').delete().match(me)
+            : c.my_stance ? await sb.from('tovcore_correction_votes').update({ stance: v }).match(me)
+            : await sb.from('tovcore_correction_votes').insert({ correction_id: id, stance: v });
+        }
+        if (res.error) throw res.error;
+        await load();
+      } catch (x) { console.warn('[corrections] 投票 / 举报失败', x); toast(t('没成功，请稍后再试', 'That didn’t work, please try again later')); b.disabled = false; }
+    }, { signal });
+    onAuthChange(() => lazy(load), signal);
+  });
+</script>
+<style is:global>
+  /* 正文由服务器拼出、不带 Astro 作用域属性（D-132），样式全局 + 前缀 */
+  .cx { margin-top: 10px; }
+  .cx-box { margin: 8px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft); padding: 8px 12px; }
+  .cx-box > summary { cursor: pointer; display: flex; justify-content: space-between; gap: 8px; font-weight: 500; color: var(--text-secondary); list-style: none; }
+  .cx-box > summary::-webkit-details-marker { display: none; }
+  .cx-list { list-style: none; margin: 6px 0 0; padding: 0; }
+  .cx-i { border-top: 1px solid var(--divider); padding: 8px 0; }
+  .cx-i p { margin: 4px 0; }
+  .cx-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .cx-st { font-weight: 600; color: var(--text-secondary); }
+  .cx-accepted { color: #2E7D5B; }
+  .cx-foot { margin: 4px 0 0; }
+  .cx .o-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 6px; }
+  .cx .vote { font: inherit; cursor: pointer; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--button-secondary-border); background: var(--button-secondary-bg); color: var(--button-secondary-text); }
+  .cx .vote.on { background: var(--button-primary); border-color: var(--button-primary); color: var(--button-primary-text); }
+  .cx .rep { font: inherit; font-size: .8125rem; background: none; border: 0; padding: 0; color: var(--text-secondary); cursor: pointer; }
+  .cx .vote:disabled { opacity: .5; cursor: default; }
+  .cx-dlg { width: min(520px, calc(100vw - 32px)); border: 1px solid var(--border); border-radius: 14px; padding: 16px; background: var(--surface, #fff); color: var(--text); }
+  .cx-dlg form { display: flex; flex-direction: column; gap: 6px; }
+  .cx-dlg .cx-top { display: flex; justify-content: space-between; align-items: center; }
+  .cx-dlg h2 { margin: 0; font-size: 1.05rem; }
+  .cx-dlg select, .cx-dlg textarea, .cx-dlg input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg, #fff); color: var(--text); }
+</style>

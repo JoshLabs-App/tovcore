@@ -1,0 +1,72 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "tovcore-sync",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "account_id": "YOUR_CLOUDFLARE_ACCOUNT_ID",
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "tovcore-sync.joshlabs.app",
+      "custom_domain": true
+    }
+  ],
+  "triggers": {
+    "crons": ["5 * * * *"]
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "FROM_EMAIL": "TovCore <hello@tovcore.com>",
+    "REPORT_FROM": "report@tovcore.com",
+    "REPORT_TO": "you@example.com",
+    "ADMIN_EMAIL": "you@example.com",
+    "JWT_ISSUER": "https://tovcore.com",
+    "JWT_AUDIENCE": "tovcore",
+    "RECO_BASE_URL": "https://tovcore-reco.joshlabs.app",
+    "PASSPORT_ORIGIN": "https://sync.askbible.me"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tovcore-db",
+      "database_id": "YOUR_D1_DATABASE_ID"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "tovcore-media"
+    }
+  ],
+  "send_email": [
+    {
+      "name": "MAIL",
+      "destination_address": "you@example.com"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "LIVE_HUB",
+        "class_name": "TovCoreLiveHub"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["TovCoreLiveHub"]
+    }
+  ],
+  "services": [
+    {
+      "binding": "ASKBIBLE_SYNC",
+      "service": "askbible-sync"
+    }
+  ]
+}

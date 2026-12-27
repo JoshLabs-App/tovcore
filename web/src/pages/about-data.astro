@@ -1,0 +1,23 @@
+---
+// 这份资料怎么来的（D-382，照 App 的 AboutData 页）：资料大家一起维护的三条规则
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+<Base title="这份资料怎么来的" titleEn="How This Data Is Made" description="唱到 - 基督教诗歌的歌曲资料由大家一起写、一起改：谁都能提，有出处优先、没出处看票数，改动都看得见。">
+  <div class="wrap narrow prose">
+    <h1><T zh="这份资料怎么来的" en="How this data is made" /></h1>
+    <T block zh="这份资料由大家一起写、一起改。每一条都写明出处，或者是多少人标的。" en="Everyone writes and edits this together. Every entry shows its source, or how many people tagged it." />
+
+    <h2><T zh="谁都能提" en="Anyone can contribute" /></h2>
+    <T block zh="补视频链接、改歌词、标快慢和风格、对评鉴提异议，登录就能做，提交后马上公开，署你的名字。" en="Add video links, fix lyrics, tag tempo and style, or object to a review. Sign in and it goes live right away under your name." />
+
+    <h2><T zh="怎么算数" en="What counts" /></h2>
+    <T block zh="有出处的优先；没有出处就看票数，票多的算，打平不算。每条资料旁边都写着它是「有出处」「编辑判断」「大家标注 · N 票」还是「自动分 · 等大家核对」。" en="Sourced entries come first; otherwise the most votes win, and ties don’t count. Each entry says whether it is sourced, an editor’s call, community votes, or auto-sorted awaiting review." />
+
+    <h2><T zh="改动都看得见" en="Every change is visible" /></h2>
+    <T block>
+      <Fragment slot="zh">改过的歌词和资料都留着历史版本，改错了可以恢复；大家做了什么会出现在<a href="/community">「社区」</a>里。</Fragment>
+      <Fragment slot="en">Edited lyrics and details keep their history and can be restored; what people do shows up in <a href="/community">Community</a>.</Fragment>
+    </T>
+  </div>
+</Base>

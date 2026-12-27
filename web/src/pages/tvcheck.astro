@@ -1,0 +1,54 @@
+---
+// 电视检查页 /tvcheck（/tv 是电视电台短址；D-397 补，JOSHUA 2026-10-12「没有，是不是缓存的问题」）：电视打开网站没自动跳时，看浏览器怎么报自己、本机记了什么，
+// 认不出来就在这里手动选「这是安卓电视」/「这是电视」（记在本机，Base.astro 照它走）。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+<Base noindex title="电视检查" titleEn="TV check" description="看这台电视能不能被唱到认出来，认不出来可以手动选。">
+  <div class="wrap narrow tvc">
+    <h1><T zh="电视检查" en="TV check" /></h1>
+    <p class="tvc-r" data-r></p>
+    <div class="tvc-acts">
+      <button type="button" class="btn btn--primary" data-k="tv" autofocus><T zh="这是电视：直接进入网页电视" en="This is a TV: open Web TV" /></button>
+      <button type="button" class="btn" data-k="reset"><T zh="清除记住的选择" en="Clear saved choice" /></button>
+    </div>
+    <p class="small muted"><T zh="浏览器标识（截图发给我就行）：" en="Browser ID (send a screenshot of this):" /></p>
+    <p class="tvc-ua" data-ua></p>
+    <p class="small muted" data-st></p>
+  </div>
+</Base>
+
+<script>
+  import { t } from '../scripts/i18n';
+  import { isTvUA } from '../lib/tvdetect';
+  import { onPage } from '../scripts/page';
+
+  const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const set = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} };
+  onPage('.tvc', (el, signal) => {
+    const ua = navigator.userAgent;
+    const paint = () => {
+      el.querySelector('[data-r]')!.textContent = isTvUA(ua) || get('tovcore:tv') === '1'
+        ? t('已识别为电视（打开网站直接进入网页电视）', 'Detected: TV (opens Web TV directly)')
+        : t('未识别为电视（打开网站显示普通网页）', 'Not detected as a TV (regular site)');
+      el.querySelector('[data-ua]')!.textContent = ua;
+      el.querySelector('[data-st]')!.textContent = `tv=${get('tovcore:tv') ?? '-'} · ${screen.width}×${screen.height} @${devicePixelRatio}`;
+    };
+    el.addEventListener('click', (e) => {
+      const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k;
+      if (k === 'tv') { set('tovcore:tv', '1'); set('tovcore:tvkind', null); set('tovcore:tvweb', '1'); location.href = '/radio'; }
+      else if (k === 'reset') { for (const x of ['tovcore:tv', 'tovcore:tvkind', 'tovcore:tvweb']) set(x, null); paint(); }
+    }, { signal });
+    paint();
+    el.querySelector<HTMLElement>('[data-k="tv"]')?.focus();
+  });
+</script>
+
+<style>
+  .tvc { font-size: 1.25rem; }
+  .tvc-r { font-size: 1.6rem; font-weight: 700; margin: 16px 0 24px; }
+  .tvc-acts { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 28px; }
+  .tvc-acts .btn { font-size: 1.3rem; padding: 14px 26px; }
+  .tvc-acts .btn:focus { outline: 4px solid var(--text-primary); outline-offset: 4px; }
+  .tvc-ua { font-family: ui-monospace, monospace; font-size: 1.15rem; word-break: break-all; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+</style>

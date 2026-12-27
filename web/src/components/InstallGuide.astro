@@ -1,0 +1,164 @@
+---
+// 安装到手机（D-51）：网站做成可安装网页 App（PWA），手机打开时引导装到桌面。
+// - 安卓 Chrome / Edge：拿到 beforeinstallprompt 就直接弹系统安装框；拿不到（三星浏览器、微信等）弹手动步骤。
+// - 苹果：iOS 不让网页弹安装框，只能教「分享 → 添加到主屏幕」；微信 / QQ 里先要用 Safari 打开。
+// - 已经装好（standalone 打开）什么都不显示。底部提示条只在手机上、第二次打开起出现，点「以后再说」30 天不再出。
+// 页面上任何 data-install 的按钮都能打开这套流程（页脚、/install 页）。
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+---
+<div class="ibar" id="ibar" hidden>
+  <img src="/icon-192.png" alt="" width="40" height="40" />
+  <div class="itx">
+    <b><T zh="把唱到装到手机桌面" en="Add TovCore to your home screen" /></b>
+    <span class="small"><T zh="像 App 一样一点就开，全屏显示" en="Opens in one tap, full screen like an app" /></span>
+  </div>
+  <button type="button" class="btn btn--primary" data-install><T zh="安装" en="Install" /></button>
+  <button type="button" class="ix" id="ibar-x" {...ia('aria-label', '以后再说', 'Not now')}>✕</button>
+</div>
+
+<dialog id="inst-dlg" aria-labelledby="inst-h">
+  <div class="sheet">
+    <div class="ph">
+      <h2 id="inst-h"><T zh="安装到手机" en="Install on your phone" /></h2>
+      <button type="button" class="x" id="inst-x" {...ia('aria-label', '关闭', 'Close')}>✕</button>
+    </div>
+
+    <div class="pl" data-pl="ios">
+      <p class="small muted"><T zh="因苹果商店限制，推荐直接把网页版添加到桌面当作完整版 App 使用（与安卓版 1:1 界面与完整音视频）。请用 Safari 打开 tovcore.com/app，然后：" en="Due to App Store restrictions, add the web app to your Home Screen for the full 1:1 experience. Open tovcore.com/app in Safari, then:" /></p>
+      <ol class="steps">
+        <li><T zh="点屏幕下方（iPad 在右上方）的「分享」按钮" en="Tap the Share button at the bottom (top right on iPad)" /> <span class="ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg></span></li>
+        <li><T zh="往下滑，点「添加到主屏幕」" en="Scroll down and tap “Add to Home Screen”" /> <span class="ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span></li>
+        <li><T zh="右上角点「添加」，桌面上就有唱到图标了" en="Tap “Add” in the top right — the TovCore icon appears on your home screen" /></li>
+      </ol>
+      <p class="small note" data-note="ios-inapp" hidden><T zh="你现在是在微信 / 其他 App 里打开的，装不了。请点右上角「···」，选「在 Safari 中打开」，再照上面做。" en="You’re inside another app (e.g. WeChat), which can’t install. Tap “···” in the top right, choose “Open in Safari”, then follow the steps above." /></p>
+      <p class="small note" data-note="ios-other" hidden><T zh="Chrome 等浏览器在新版 iOS 上也可以：点分享按钮 →「添加到主屏幕」；找不到就换 Safari。" en="Chrome and other browsers on recent iOS can do it too: Share → “Add to Home Screen”. If you can’t find it, use Safari." /></p>
+    </div>
+
+    <div class="pl" data-pl="android">
+      <p class="small muted"><T zh="安卓手机建议用 Chrome 打开 tovcore.com，然后：" en="On Android, open tovcore.com in Chrome, then:" /></p>
+      <ol class="steps">
+        <li><T zh="点右上角「⋮」菜单" en="Tap the “⋮” menu in the top right" /></li>
+        <li><T zh="点「安装应用」或「添加到主屏幕」" en="Tap “Install app” or “Add to Home screen”" /></li>
+        <li><T zh="按「安装」，桌面和应用列表里就有唱到了" en="Tap “Install” — TovCore appears on your home screen and app list" /></li>
+      </ol>
+      <p class="small note"><T zh="三星浏览器：点底部「≡」→「添加页面至」→「主屏幕」。微信里打不开安装，请点右上角「···」选「在浏览器打开」。" en="Samsung Internet: tap “≡” at the bottom → “Add page to” → “Home screen”. WeChat can’t install — tap “···” and choose “Open in browser”." /></p>
+    </div>
+
+    <div class="pl" data-pl="desktop">
+      <p class="small muted"><T zh="用手机扫码或输入 tovcore.com 打开，再照提示装到桌面。电脑上的 Chrome / Edge 也可以点地址栏右边的「安装」图标。" en="Open tovcore.com on your phone, then follow the prompt to add it to your home screen. On a computer, Chrome / Edge also show an “Install” icon at the right of the address bar." /></p>
+    </div>
+
+    <p class="small muted foot"><T zh="装好以后从桌面图标打开，全屏显示，登录、收藏、歌单都和网页同步。不占多少空间，不用去应用商店。" en="Open it from the icon: full screen, and your sign-in, saved songs and playlists stay in sync with the website. Tiny, and no app store needed." /></p>
+  </div>
+</dialog>
+
+<script>
+  import '../scripts/app-update';
+  import { t } from '../scripts/i18n';
+  import { toast } from '../scripts/store';
+
+  const KEY_SEEN = 'tovcore-visits', KEY_LATER = 'tovcore-install-later';
+  const ua = navigator.userAgent;
+  const android = /Android/i.test(ua);
+  // iPadOS 默认冒充 Mac 电脑，靠「Mac + 触屏」认出来
+  const ios = !android && (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1));
+  const inApp = /MicroMessenger|QQ\/|Weibo|FBAN|FBAV|Instagram|Line\//i.test(ua);
+  const iosSafari = ios && !inApp && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+
+  const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const set = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 隐私模式 */ } };
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
+
+  let deferred: any = null;
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
+  addEventListener('appinstalled', () => { hideBar(); toast(t('已装到桌面', 'Installed on your home screen')); });
+
+  const bar = document.getElementById('ibar')!;
+  const dlg = document.getElementById('inst-dlg') as HTMLDialogElement;
+  const hideBar = () => { bar.hidden = true; document.body.classList.remove('has-ibar'); };
+
+  // 第二次打开起、手机上、没装、没点过「以后再说」（30 天内）才出提示条
+  if (!standalone) {
+    const n = Number(get(KEY_SEEN) || 0) + 1;
+    set(KEY_SEEN, String(n));
+    const later = Number(get(KEY_LATER) || 0);
+    if ((ios || android) && n >= 2 && Date.now() - later > 30 * 864e5) {
+      bar.hidden = false;
+      document.body.classList.add('has-ibar');
+    }
+  }
+  document.getElementById('ibar-x')!.addEventListener('click', () => { set(KEY_LATER, String(Date.now())); hideBar(); });
+
+  function openGuide() {
+    const pl = ios ? 'ios' : android ? 'android' : 'desktop';
+    dlg.querySelectorAll<HTMLElement>('[data-pl]').forEach((el) => { el.hidden = el.dataset.pl !== pl; });
+    (dlg.querySelector('[data-note="ios-inapp"]') as HTMLElement).hidden = !(ios && inApp);
+    (dlg.querySelector('[data-note="ios-other"]') as HTMLElement).hidden = !(ios && !inApp && !iosSafari);
+    dlg.showModal();
+  }
+
+  document.addEventListener('click', async (e) => {
+    if (!(e.target as HTMLElement).closest('[data-install]')) return;
+    if (standalone) return toast(t('你已经是从桌面图标打开的了', 'You’re already using the installed app'));
+    if (ios && !inApp && !location.pathname.startsWith('/app') && !location.pathname.startsWith('/web')) {
+      location.href = '/web/?install=1';
+      return;
+    }
+    if (deferred) { // 安卓 Chrome / Edge、电脑 Chrome：直接弹系统安装框
+      deferred.prompt();
+      const { outcome } = await deferred.userChoice;
+      deferred = null;
+      if (outcome === 'accepted') hideBar();
+      return;
+    }
+    openGuide();
+  });
+  document.getElementById('inst-x')!.addEventListener('click', () => dlg.close());
+</script>
+
+<style>
+  .ibar {
+    position: fixed; left: 12px; right: 12px; z-index: 40;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px;
+    background: var(--surface); color: var(--text-primary); border: 1px solid var(--border);
+    border-radius: 14px; box-shadow: 0 8px 28px rgb(10 20 50 / .18);
+  }
+  .ibar[hidden] { display: none; }
+  .ibar img { border-radius: 10px; flex: none; }
+  .itx { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.35; }
+  .itx b { font-size: .9375rem; }
+  .itx .small { color: var(--text-secondary); }
+  .ibar .btn { flex: none; padding: 6px 14px; }
+  .ix { flex: none; background: none; border: 0; color: var(--text-secondary); font-size: 1rem; padding: 6px; cursor: pointer; }
+  /* 手机上有底部导航，提示条放在它上面 */
+  @media (max-width: 640px) {
+    .ibar { bottom: calc(68px + env(safe-area-inset-bottom)); }
+    :global(body.has-bottombar) .ibar { bottom: calc(128px + env(safe-area-inset-bottom)); } /* 歌曲页还有「选入歌单」浮条 */
+  }
+
+  dialog {
+    border: 0; padding: 0; border-radius: 16px; width: min(460px, calc(100vw - 32px));
+    background: var(--surface); color: var(--text-primary); box-shadow: 0 20px 60px rgb(10 20 50 / .25);
+  }
+  dialog::backdrop { background: rgb(11 16 32 / .45); }
+  .sheet { padding: 18px 20px; }
+  .ph { display: flex; justify-content: space-between; align-items: center; }
+  .ph h2 { margin: 0; }
+  .x { background: none; border: 0; font-size: 1.1rem; color: var(--text-secondary); cursor: pointer; padding: 4px 8px; }
+  .steps { margin: 8px 0 0; padding-left: 1.4em; line-height: 1.7; }
+  .steps li { margin: 6px 0; }
+  .ico { display: inline-flex; vertical-align: -4px; color: var(--link); }
+  .note { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-soft); }
+  .note[hidden], .pl[hidden] { display: none; }
+  .foot { margin: 14px 0 0; }
+  @media (max-width: 640px) {
+    dialog { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: 18px 18px 0 0; }
+    .sheet { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  }
+</style>

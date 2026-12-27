@@ -1,0 +1,119 @@
+---
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+// 品牌理念与平台宗旨（D-321，正本 docs/MISSION.md；改文案先改那里）
+type P = [string, string];
+const sections: { id: string; zh: string; en: string; paras: P[]; list?: P[]; after?: P[] }[] = [
+  { id: 'tov', zh: '一、从 Tov 出发：什么是好？', en: '1. Starting from Tov: what is good?', paras: [
+    ['我们常常说一首歌好听，却很少继续追问：谁听了觉得好？诗歌究竟是为谁而生的？如果一首歌能够让我们喜欢、感动、愉悦，这是否就足以说明它的美好？', 'We often say a song sounds good, yet rarely ask further: good to whom? Who is a song of worship really for? If a song moves us, delights us, and we like it, is that enough to call it good?'],
+    ['唱到的英文名 TovCore 源自希伯来文 טוֹב（Tov），意为「好」或「美好」。在《创世记》中，上帝创造天地，并看着自己所造的一切，宣告那是好的。', 'The name TovCore comes from the Hebrew טוֹב (Tov), meaning “good.” In Genesis, God created the heavens and the earth, looked at everything He had made, and declared it good.'],
+    ['这让我们重新思考：美好究竟从何而来？是取决于我们的感受，还是存在着超越个人喜好的衡量依据？对于基督教诗歌，这个问题尤为重要。', 'That makes us ask again: where does goodness come from? Does it depend on how we feel, or is there a measure beyond personal taste? For Christian songs, this question matters most of all.'],
+    ['基督教诗歌不只是供人欣赏的音乐，也承载着信仰的表达。我们唱诗、听诗，不只是为了满足个人的音乐喜好，更是为了敬拜上帝、传扬福音、坚固信仰，并在信仰群体中彼此造就。', 'Christian songs are not only music to enjoy; they carry the expression of faith. We sing and listen not merely to satisfy our musical taste, but to worship God, proclaim the gospel, strengthen faith, and build one another up in the community of faith.'],
+    ['因此，我们不只问「我喜不喜欢这首歌」，也要问：它表达了什么？是否忠于圣经所启示的真理？是否适合用来敬拜上帝、传扬福音？', 'So we ask not only “Do I like this song?” but also: What does it say? Is it faithful to the truth revealed in Scripture? Is it fit for worshiping God and proclaiming the gospel?'],
+    ['这并不意味着个人喜好不重要。旋律、风格、节奏与个人感受，依然是选择诗歌时值得考虑的因素。但对于基督教诗歌而言，喜好可以帮助我们选择，却不应成为衡量一切的最终标准。', 'This does not mean personal taste is unimportant. Melody, style, tempo and how a song feels are still worth weighing. But for Christian songs, taste can help us choose; it should not be the final measure of everything.'],
+  ], after: [
+    ['这正是唱到的起点。我们希望以信仰为依据，认真评鉴诗歌所传递的信息；也尊重每个人不同的音乐喜好，帮助人们找到适合自己信仰生活的诗歌。', 'This is where TovCore begins. We want to review carefully, on the basis of faith, the message each song carries — and to respect everyone’s different musical tastes, helping people find songs that fit their life of faith.'],
+    ['从 Tov 出发，我们所追问的，不只是「我喜欢什么」，更是「什么是好，以及我们为何而唱」。', 'Starting from Tov, the question we ask is not only “What do I like?” but “What is good, and why do we sing?”'],
+  ] },
+  { id: 'review', zh: '二、以评鉴为基础，让诗歌找到合宜的位置', en: '2. Built on review, helping songs find their right place', paras: [
+    ['唱到希望建立一个以诗歌评鉴为基础的基督教音乐平台。我们通过清晰、透明的评鉴标准，帮助人们认识歌曲所传递的信息，思考其与圣经真理的关系，并为诗歌的选择与使用提供依据。', 'TovCore aims to be a Christian music platform built on song review. Through clear, transparent review standards, we help people understand what a song says, think about how it relates to biblical truth, and have a basis for choosing and using it.'],
+    ['但评鉴不是终点。我们希望进一步结合每个人的音乐风格、个人喜好、聆听反馈与实际需要，让诗歌评鉴成为音乐推荐与实际应用的基础。', 'But review is not the end. We want to bring together each person’s musical style, preferences, listening feedback and real needs, so that review becomes the foundation for recommendation and practical use.'],
+    ['我们不只希望帮助人们找到喜欢的歌曲，也希望帮助人们认识歌曲的内容，并思考它们适合在什么时间、什么处境中聆听和使用。', 'We want to help people find songs they love, and also understand what those songs say and when and where they are fitting to listen to and use.'],
+    ['我们不以个人喜好取代信仰上的分辨，也不以评鉴取代个人的判断。我们希望让真理、理解与喜好共同参与诗歌的选择。', 'We do not let personal taste replace spiritual discernment, nor let review replace personal judgment. We want truth, understanding and taste to choose songs together.'],
+  ] },
+  { id: 'offer', zh: '三、我们提供什么？', en: '3. What we offer', paras: [
+    ['唱到致力于将诗歌评鉴落实到个人聆听、小组团契、教会敬拜与音乐服侍之中。', 'TovCore puts song review to work in personal listening, small groups, church worship and music ministry.'],
+  ] },
+  { id: 'gifts', zh: '四、让恩赐被发现，让创作彼此造就', en: '4. Gifts discovered, creativity that builds up', paras: [
+    ['基督教诗歌创作，是信仰的表达，也是恩赐的运用。唱到希望帮助创作者与作品被更多人发现，让诗歌有机会进入更多人的生活，也让创作者能够通过评鉴与反馈获得启发，持续成长。', 'Writing Christian songs is an expression of faith and the use of a gift. TovCore wants to help songwriters and their work be discovered, bring songs into more people’s lives, and let songwriters grow through review and feedback.'],
+    ['我们评鉴诗歌，不是为了评断创作者，而是为了辨明诗歌所传递的信息。我们尊重创作者的努力，也希望鼓励更多人运用上帝所赐的恩赐，创作能够传递真理、造就信徒、服侍教会的诗歌。', 'We review songs not to judge their writers, but to discern the message the songs carry. We respect songwriters’ labor and want to encourage more people to use their God-given gifts to write songs that convey truth, build up believers and serve the church.'],
+    ['我们不以流行程度决定一首歌是否值得被认识，也不以一首歌的评鉴结果衡量创作者的价值。我们关心的，不只是诗歌有多受欢迎，更是它传递了什么，以及它能够如何服务于信仰生活。', 'Popularity does not decide whether a song deserves to be known, and one song’s review does not measure a songwriter’s worth. What we care about is not only how popular a song is, but what it conveys and how it can serve a life of faith.'],
+  ] },
+  { id: 'stance', zh: '五、我们的立场与原则', en: '5. Our stance and principles', paras: [
+    ['唱到从一个明确的目标出发：推动基督教诗歌更好地服务于敬拜上帝、传扬福音这一使命。这个目标不是平台建立之后才附加的要求，而是我们创立唱到的初衷，也是我们选择、评鉴与推荐诗歌的基本方向。', 'TovCore starts from one clear aim: helping Christian songs better serve the mission of worshiping God and proclaiming the gospel. This is not a requirement added after the platform was built; it is why we founded TovCore, and the basic direction for how we choose, review and recommend songs.'],
+    ['我们相信，基督教诗歌的创作与使用，应当认真对待它所承载的信仰信息，以及它所服务的目的。因此，我们会关注作品所表达的信息，以及它与平台宗旨之间的关系。我们希望所收录和推荐的诗歌，能够服务于敬拜上帝、传扬福音、造就信徒这一共同目标。', 'We believe writing and using Christian songs should take seriously the message of faith they carry and the purpose they serve. So we pay attention to what a work expresses and how it relates to our purpose. We hope the songs we include and recommend serve the shared aim of worshiping God, proclaiming the gospel and building up believers.'],
+    ['我们也尊重创作者对自己作品的选择。如果创作者不认同唱到的理念，请联系我们处理。', 'We also respect songwriters’ choices about their own work. If a songwriter does not share TovCore’s vision, please contact us and we will take care of it.'],
+    ['唱到坚持非商业、非营利的原则，不以盈利作为平台发展的目的。所有功能免费使用，不收费、不放广告。', 'TovCore is non-commercial and non-profit; profit is not the aim of the platform. Everything is free to use — no fees, no ads.'],
+    ['我们所做的一切，不是为了占有诗歌，而是希望让诗歌更好地服务于它所承载的真理与敬拜。', 'Nothing we do is meant to possess these songs, but to help them better serve the truth and worship they carry.'],
+  ] },
+  { id: 'hope', zh: '六、我们的盼望', en: '6. Our hope', paras: [
+    ['唱到希望建立的，不只是一个为基督教歌曲评分的网站，而是一个连接诗歌评鉴、个性化聆听、教会服侍与创作成长的平台。我们盼望：', 'TovCore hopes to be more than a site that rates Christian songs — a platform that connects song review, personal listening, church ministry and creative growth. We hope to:'],
+  ], list: [
+    ['让个人更容易找到适合自己信仰生活的诗歌；', 'make it easier for each person to find songs that fit their life of faith;'],
+    ['让小组与教会更方便地选择和使用诗歌；', 'make it easier for small groups and churches to choose and use songs;'],
+    ['让创作者的恩赐被发现，让更多作品得到认识与造就；', 'help songwriters’ gifts be discovered, and more works be known and built up;'],
+    ['让诗歌评鉴成为帮助人们认识真理、彼此建立的途径；', 'make song review a way for people to know the truth and build one another up;'],
+    ['让更多志同道合的人加入，共同推动基督教音乐的发展；', 'welcome more like-minded people to advance Christian music together;'],
+    ['让基督教诗歌在个人灵修、共同敬拜与福音传扬中发挥更大的价值。', 'let Christian songs bear greater fruit in personal devotion, shared worship and gospel witness.'],
+  ], after: [
+    ['我们始终记得，评鉴不是终点，推荐不是终点，平台本身也不是终点。诗歌所指向的，才是我们真正关心的。', 'We always remember: review is not the end, recommendation is not the end, and the platform itself is not the end. What the songs point to is what we truly care about.'],
+    ['从 Tov 出发，重新思考什么是美好；以敬拜为方向，让诗歌回到它应有的位置。', 'Starting from Tov, we rethink what is good; with worship as our direction, we let songs return to their rightful place.'],
+  ] },
+];
+const services: [string, string, P[]][] = [
+  ['1. 个人基督教音乐电台', '1. A personal Christian music radio', [
+    ['为每个人打造适合其音乐风格与聆听习惯的基督教音乐电台。我们结合诗歌评鉴、个人喜好与聆听反馈，帮助每个人发现更多适合自己的基督教诗歌，让音乐陪伴日常生活与个人灵修。', 'A Christian music radio shaped to each person’s style and listening habits. Combining song review, personal taste and listening feedback, we help everyone discover more Christian songs that suit them, accompanying daily life and personal devotion.'],
+    ['我们尊重每个人不同的音乐品味，也希望在推荐过程中，不只考虑一个人喜欢听什么，更考虑诗歌所传递的信息及其对信仰生活的意义。', 'We respect each person’s musical taste, and in recommending we consider not only what someone likes to hear but what a song conveys and what it means for a life of faith.'],
+  ]],
+  ['2. 小组与教会免费选歌及投屏工具', '2. Free song selection and lyric projection for groups and churches', [
+    ['为小组、团契与教会提供免费的诗歌选择、歌单整理及歌词投屏工具，帮助小组带领者、牧者、敬拜团队及教会同工更方便地寻找合适的诗歌、预备聚会与敬拜，并让诗歌更好地服务于共同敬拜、福音传扬与信仰造就。', 'Free tools for small groups, fellowships and churches to choose songs, organize setlists and project lyrics — helping group leaders, pastors, worship teams and church workers find fitting songs and prepare for gatherings, so songs better serve shared worship, gospel witness and spiritual growth.'],
+    ['我们希望让选歌与敬拜预备更加简单，使教会同工能够将更多精力放在聚会本身与牧养服侍上。', 'We want to make song selection and worship preparation simpler, so church workers can give more energy to the gathering itself and to pastoral care.'],
+  ]],
+  ['3. 寻找并鼓励有音乐恩赐的人', '3. Finding and encouraging musically gifted people', [
+    ['发现、鼓励并连接在音乐方面有恩赐、有心志参与服侍的人。无论是作词、作曲、编曲、演唱，还是其他音乐相关的创作与服侍，我们都希望让更多有恩赐的人被认识，让他们的作品有机会被听见。', 'Discovering, encouraging and connecting people with musical gifts and a heart to serve. Whether writing lyrics, composing, arranging, singing or other music ministry, we want more gifted people to be known and their work to be heard.'],
+    ['我们也希望通过诗歌评鉴、交流与反馈，帮助创作者不断成长，鼓励更多人运用上帝所赐的恩赐，创作能够传递真理、造就信徒、服侍教会的诗歌。我们期待有更多志同道合的人加入，一同探索基督教音乐的美好与价值。', 'Through review, conversation and feedback we hope to help songwriters keep growing, and encourage more people to use their God-given gifts to write songs that convey truth, build up believers and serve the church. We look forward to more like-minded people joining us to explore the beauty and worth of Christian music.'],
+    ['让恩赐被发现，让作品被听见，让更多人一同以音乐服侍上帝。', 'Let gifts be discovered, let works be heard, and let more of us serve God together through music.'],
+  ]],
+];
+---
+<Base title="关于" titleEn="About" description="唱到 - 基督教诗歌的品牌理念与平台宗旨：以信仰为尺评鉴诗歌之美；个人基督教音乐电台、小组与教会免费选歌投屏、鼓励有音乐恩赐的人。评分标准全部公开，非商业、免费。">
+  <article class="wrap">
+    <div class="card prose">
+      <h1><T zh="关于唱到" en="About TovCore" /></h1>
+      <p class="motto"><T zh="以信仰为尺，评鉴诗歌之美" en="Faith as our measure, discerning the beauty of song" /><br /><T zh="以诗歌为献，献上对上帝的颂赞" en="Song as our offering, giving praise to God" /></p>
+
+      {sections.map((sec) => (
+        <>
+          <h2 id={sec.id}><T zh={sec.zh} en={sec.en} /></h2>
+          {sec.paras.map(([zh, en]) => <p><T zh={zh} en={en} /></p>)}
+          {sec.id === 'tov' && <p class="key"><T zh="敬拜决定方向，评鉴提供依据，喜好帮助选择。" en="Worship sets the direction, review gives the grounds, taste helps us choose." /></p>}
+          {sec.id === 'offer' && services.map(([zh, en, paras]) => (
+            <>
+              <h3><T zh={zh} en={en} /></h3>
+              {paras.map(([z, e]) => <p><T zh={z} en={e} /></p>)}
+            </>
+          ))}
+          {sec.list && <ul>{sec.list.map(([zh, en]) => <li><T zh={zh} en={en} /></li>)}</ul>}
+          {sec.after?.map(([zh, en]) => <p><T zh={zh} en={en} /></p>)}
+        </>
+      ))}
+
+      <h2 id="rules"><T zh="评级怎么看" en="How our ratings work" /></h2>
+      <h3><T zh="评级是参考，唱不唱由你决定" en="Ratings inform; you decide" /></h3>
+      <T block zh="我们只告诉你一首歌在各方面是什么样子，不替教会决定该不该唱。用不用、怎么用，留给牧者和敬拜同工判断。" en="We tell you what a song is like; we don’t decide for your church whether to sing it. Whether and how to use it is for pastors and worship teams to judge." />
+
+      <h3><T zh="只有神学性一项星级，不给总分" en="One star rating — Theology — and no overall score" /></h3>
+      <ul>
+        <li><T><Fragment slot="zh"><strong>神学性</strong>（紫色星）：由唱到评鉴模型按<a href="/standard">公开的神学评分标准</a>评出，每一分都写明理由、引用的短句和经文。用户不评神学。</Fragment><Fragment slot="en"><strong>Theology</strong> (purple stars): rated by the TovCore review model against our <a href="/standard">public theology standard</a>, with the reasons, quoted lines and Scripture written out. Users don’t rate theology.</Fragment></T></li>
+        <li><T><Fragment slot="zh"><strong>收藏、点赞、选入歌单</strong>：不打星，一键收藏、点赞，或把歌选进自己的歌单分享给团队。</Fragment><Fragment slot="en"><strong>Save, like, add to playlists</strong>: no stars — just save or like a song, or add it to a playlist to share with your team.</Fragment></T></li>
+      </ul>
+
+      <h3><T zh="评鉴模型是怎么评的" en="How the review model works" /></h3>
+      <T block zh="每首歌的神学性由评鉴模型逐首自动评出，不是人工逐首打分。它只依照公开的神学评分标准，标准和每一首的评分理由全部公开，谁都可以核对；对哪一条不同意，可以公开提出异议和理由。" en="Each song’s theology rating is produced automatically by the review model, one song at a time, not scored by hand. It follows only the public theology standard. The standard and the reasons for every rating are public, so anyone can check them, and anyone who disagrees can raise a public objection with reasons." />
+
+      <h3><T zh="神学评鉴的底线" en="The baseline for theology reviews" /></h3>
+      <T block zh="以使徒信经、尼西亚信经为底线；不给宗派贴标签。像「宣告式语言」「医治」这类只是内容标签，提示歌里写了什么，不加分也不扣分。简单、重复、用第一人称、没提十字架，都不会被扣分。" en="The Apostles’ and Nicene Creeds are the baseline; we don’t label denominations. Tags like “Declarative Language” or “Healing” only note what a song says and never add or remove points. Being simple, repetitive, in the first person, or not mentioning the cross never costs a song points." />
+
+      <h2 id="copyright"><T zh="歌词与版权" en="Lyrics and copyright" /></h2>
+      <T block zh="每首歌页面有「搜歌词」按钮，帮你到搜索引擎去找。站内音乐仅供试听：中文歌音源收录自爱赞美（izanm.org），英文歌播放音乐人在 YouTube 上的官方视频，版权归原作者和出版方。如有版权问题，请写信到 hello@tovcore.com，我们会尽快下架。" en="Each song page has “Find lyrics” buttons that search for them on the web. Music on this site is for preview only: Chinese songs stream from iZanMei, and English songs play the artists’ official YouTube videos; all rights belong to the original creators and publishers. If you have a copyright concern, email hello@tovcore.com and we will take the content down promptly." />
+
+      <h2><T zh="联系我们" en="Contact" /></h2>
+      <T block><Fragment slot="zh">对某首歌的评鉴有不同意见，或者是版权方需要联系：<a href="mailto:hello@tovcore.com">hello@tovcore.com</a>。</Fragment><Fragment slot="en">Disagree with a review, or a rights holder who needs to reach us: <a href="mailto:hello@tovcore.com">hello@tovcore.com</a>.</Fragment></T>
+    </div>
+  </article>
+</Base>
+
+<style>
+  .motto { font-size: 1.15rem; font-weight: 600; color: var(--text-primary); line-height: 1.7; }
+  .key { font-weight: 600; color: var(--text-primary); }
+</style>

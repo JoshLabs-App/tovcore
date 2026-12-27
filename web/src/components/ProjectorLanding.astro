@@ -1,0 +1,60 @@
+---
+// 免费投屏 / 小组选歌落地页（D-293）的共用版面：文案在 lib/projector-pages.ts
+import Base from '../layouts/Base.astro';
+import T from './T.astro';
+import { PAGES, pagePath, type ProjectorPage } from '../lib/projector-pages';
+interface Props { page: ProjectorPage }
+const { page } = Astro.props;
+const url = new URL(pagePath(page), 'https://tovcore.com').href;
+const jsonld: object[] = [
+  {
+    '@context': 'https://schema.org', '@type': 'FAQPage',
+    mainEntity: page.faq.map((f) => ({ '@type': 'Question', name: f.q.zh, acceptedAnswer: { '@type': 'Answer', text: f.a.zh } })),
+  },
+];
+if (!page.slug) jsonld.push({
+  '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: '唱到 - 基督教诗歌敬拜投屏', alternateName: 'TovCore Worship Projection',
+  applicationCategory: 'MultimediaApplication', operatingSystem: 'Web, Android, iOS', url, description: page.desc.zh, inLanguage: ['zh-Hans', 'en'],
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+});
+const others = PAGES.filter((p) => p.slug !== page.slug);
+---
+<Base title={page.title.zh} titleEn={page.title.en} description={page.desc.zh} jsonld={jsonld}>
+  <article class="wrap pj">
+    <div class="card prose">
+      {page.slug && <p class="small muted kicker"><a href="/projector/"><T zh="← 免费敬拜投屏" en="← Free worship projection" /></a></p>}
+      <h1><T zh={page.h1.zh} en={page.h1.en} /></h1>
+      <T block zh={page.lead.zh} en={page.lead.en} />
+      <p class="cta">
+        <a class="btn btn--primary" href="/songs"><T zh="开始选歌" en="Start picking songs" /></a>
+        <a class="btn" href="/playlists"><T zh="我的歌单 · 投屏" en="My playlists · Present" /></a>
+        <a class="btn" href="/remote"><T zh="手机遥控" en="Phone remote" /></a>
+      </p>
+      {page.blocks.map((b) => (
+        <>
+          <h2><T zh={b.h.zh} en={b.h.en} /></h2>
+          {b.p && <T block zh={b.p.zh} en={b.p.en} />}
+          {b.list && (b.list.length && /^(选歌|大屏|投屏)/.test(b.list[0].zh) ? <ol>{b.list.map((x) => <li><T zh={x.zh} en={x.en} /></li>)}</ol> : <ul>{b.list.map((x) => <li><T zh={x.zh} en={x.en} /></li>)}</ul>)}
+        </>
+      ))}
+      <h2><T zh="常见问题" en="FAQ" /></h2>
+      <dl class="faq">
+        {page.faq.map((f) => (<><dt><T zh={f.q.zh} en={f.q.en} /></dt><dd><T zh={f.a.zh} en={f.a.en} /></dd></>))}
+      </dl>
+      <h2><T zh="相关" en="Related" /></h2>
+      <ul class="rel">
+        {others.map((p) => <li><a href={pagePath(p)}><T zh={p.h1.zh} en={p.h1.en} /></a></li>)}
+        <li><a href="/guide"><T zh="每周敬拜选歌模板" en="Weekly worship set template" /></a></li>
+        <li><a href="/week"><T zh="大家的歌单" en="Everyone’s playlists" /></a></li>
+      </ul>
+    </div>
+  </article>
+</Base>
+
+<style>
+  .pj .kicker { margin: 0 0 6px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 6px; }
+  .faq dt { font-weight: 600; margin-top: 12px; }
+  .faq dd { margin: 4px 0 0; }
+  .rel { line-height: 1.9; }
+</style>

@@ -1,0 +1,88 @@
+---
+// 封面试做 v4：不要图片，代码现画；颜色按神学评分分级（JOSHUA 2026-10-07「色彩按分级」「不要太重，注意气质」）。
+import Base from '../../layouts/Base.astro';
+import { songs, evaluatedSongs } from '../../lib/songs';
+
+// 分级：评分 → 色组。底色是同色相的浅色渐变，字用同色相的深色，宋体。
+const TIERS = [
+  { key: 'a', min: 9.5, zh: '典范', en: 'Exemplary', range: '9.5–10' },
+  { key: 'b', min: 8.5, zh: '优良', en: 'Strong', range: '8.5–9.4' },
+  { key: 'c', min: 7, zh: '简明', en: 'Simple', range: '7.0–8.4' },
+  { key: 'd', min: 0, zh: '斟酌', en: 'Use with care', range: '6.9 以下' },
+];
+const tierOf = (v: number | null | undefined) => (v == null ? 'u' : TIERS.find((t) => v >= t.min)!.key);
+
+const rated = evaluatedSongs.map((s) => ({ t: s.title, a: s.artist, v: s.evaluation!.theology as number }));
+const unrated = songs.filter((s) => !s.evaluation).filter((_, i) => i % 600 === 0).slice(0, 8).map((s) => ({ t: s.title, a: s.artist, v: null }));
+// 评过的歌还不全，拿未评的歌名示意各级（10 分制，D-98）
+const demo = unrated.slice(0, 4).flatMap((s, i) => [{ ...s, v: [9.6, 8.0, 6.0, 4.5][i] }]);
+const all = [...rated, ...demo, ...unrated];
+const main = (t: string) => t.replace(/\s*[（(][^）)]*[）)]\s*$/, '');
+---
+<Base noindex title="封面试做 · 分级色" titleEn="Cover lab · tiers" description="封面按评分分级上色">
+  <div class="wrap">
+    <h1>封面试做：按评分分级上色</h1>
+    <p class="muted">代码现画，不用图片。颜色 = 神学评分等级；字是宋体，用同色系的深色。最后一行「未评」是现在 99% 的歌会显示的样子。</p>
+
+    <div class="legend">
+      {TIERS.map((t) => <span class={`chip tc-${t.key}`}><b>{t.zh}</b> {t.range}</span>)}
+      <span class="chip tc-u"><b>未评</b></span>
+    </div>
+
+    <h2>大图（歌曲页 / 播放页）</h2>
+    <div class="grid">
+      {all.map((s) => (
+        <div class={`cv tc-${tierOf(s.v)}`}>
+          <span class="score">{s.v == null ? '未评' : s.v.toFixed(1)}</span>
+          <span class="ttl title-font">{main(s.t)}</span>
+          <span class="art">{s.a}</span>
+        </div>
+      ))}
+    </div>
+
+    <h2>列表小图（48px）</h2>
+    <ul class="rows">
+      {all.slice(0, 10).map((s) => (
+        <li><span class={`cv sm tc-${tierOf(s.v)}`}><span class="ini title-font">{main(s.t).slice(0, 1)}</span></span><span>{main(s.t)}<br /><small class="muted">{s.a} · {s.v == null ? '未评' : s.v.toFixed(1)}</small></span></li>
+      ))}
+    </ul>
+
+    <h2>歌单封面（前 4 首拼）</h2>
+    <div class="grid">
+      {[0, 4, 8].map((k) => (
+        <div class="pl">
+          <div class="quad">{all.slice(k, k + 4).map((s) => <span class={`tc-${tierOf(s.v)}`} />)}</div>
+          <span class="pln title-font">{['主日敬拜 10/12', '我最爱的诗歌', 'Morning Worship'][k / 4]}</span>
+        </div>
+      ))}
+    </div>
+  </div>
+</Base>
+
+<style>
+  /* 分级色组：--c1 / --c2 底色渐变（浅），--ink 字，--acc 分数小字 */
+  .tc-a { --c1: #DCCFF8; --c2: #BBA6EF; --ink: #35246E; --acc: #5A38C4; }
+  .tc-b { --c1: #D6E5F8; --c2: #A9C8EE; --ink: #1C365E; --acc: #2E5F99; }
+  .tc-c { --c1: #D3EBE2; --c2: #A5D2C1; --ink: #21483F; --acc: #3B7062; }
+  .tc-d { --c1: #F5E6CC; --c2: #E2C595; --ink: #5E4320; --acc: #8C6428; }
+  .tc-u { --c1: #F3F4F7; --c2: #E3E6EC; --ink: #333B4A; --acc: #8C95A5; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 24px; }
+  .chip { background: linear-gradient(160deg, var(--c1), var(--c2)); color: var(--ink); border-radius: 999px; padding: 4px 12px; font-size: .9rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 16px; margin-bottom: 32px; }
+  .cv { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: linear-gradient(160deg, var(--c1) 0%, var(--c2) 100%); color: var(--ink); display: flex; flex-direction: column; justify-content: flex-end; padding: 9% 9% 10%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.04); }
+  .cv .score { position: absolute; top: 8%; left: 9%; font-size: .72rem; letter-spacing: .08em; color: var(--acc); font-variant-numeric: tabular-nums; }
+  .cv .score::before { content: ''; display: inline-block; width: 14px; height: 1px; background: currentColor; vertical-align: middle; margin-right: 6px; opacity: .7; }
+  .cv .ttl { font-size: clamp(1.25rem, 5.2cqi, 1.9rem); line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .cv .art { margin-top: 6px; font-size: .78rem; opacity: .62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grid .cv { container-type: inline-size; }
+  .rows { list-style: none; padding: 0; display: grid; gap: 10px; margin-bottom: 32px; }
+  .rows li { display: flex; gap: 12px; align-items: center; }
+  .cv.sm { width: 48px; height: 48px; flex: none; border-radius: 7px; padding: 0; justify-content: center; align-items: center; }
+  .cv.sm .ini { font-size: 1.35rem; opacity: .85; }
+  .pl { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; }
+  .quad { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; }
+  .quad span { background: linear-gradient(160deg, var(--c1), var(--c2)); }
+  .pl::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(255,255,255,.88)); }
+  .pln { position: absolute; left: 9%; bottom: 9%; z-index: 1; color: #26304A; font-size: 1.35rem; }
+</style>

@@ -1,0 +1,112 @@
+---
+// D-34：提交新诗歌 / 找不到的歌。存数据库 tovcore_submissions（D-46），查看：python3 web/scripts/list-submissions.py
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+import { ia } from '../lib/i18n';
+---
+<Base title="提交诗歌" titleEn="Submit a Song" description="找不到想要的诗歌，或想推荐一首新歌给唱到收录。">
+  <div data-page="submit" class="wrap narrow">
+    <h1><T zh="提交诗歌" en="Submit a Song" /></h1>
+    <p class="muted intro"><T zh="找不到想要的歌，或者想推荐一首新歌，告诉我们，我们会查证后收录。" en="Can’t find a song, or want to suggest a new one? Tell us and we’ll check it and add it." /></p>
+    <p class="small intro"><T zh="今晚小组或个人马上要放？不用等审核，" en="Need to play it at small group tonight? No wait — " /><a href="/pick#add"><T zh="去选歌直接贴链接或传音频 ›" en="paste a link or upload audio straight into your setlist ›" /></a></p>
+    <p class="small intro"><T zh="是你自己写的歌？" en="Wrote the song yourself? " /><a href="/originals/upload"><T zh="公开发布原创（歌词、录音、歌谱）" en="Publish an original (lyrics, recording, sheet music)" /></a></p>
+
+    <form class="card" id="f" novalidate>
+      <fieldset class="kind">
+        <legend class="small muted"><T zh="你要做什么" en="What would you like to do?" /></legend>
+        <label><input type="radio" name="kind" value="missing" checked /> <T zh="找不到这首歌，希望收录" en="I can’t find this song — please add it" /></label>
+        <label><input type="radio" name="kind" value="new" /> <T zh="推荐一首新歌（包括原创）" en="Suggest a new song (originals welcome)" /></label>
+      </fieldset>
+
+      <label class="f">
+        <span><T zh="歌名" en="Song title" /> <em>*</em></span>
+        <input name="title" id="title" maxlength="120" required autocomplete="off" />
+      </label>
+      <label class="f">
+        <span><T zh="音乐人 / 作者 / 出处" en="Artist / writer / source" /></span>
+        <input name="artist" maxlength="200" {...ia('placeholder', '例如：赞美之泉、小羊诗歌、某某教会原创', 'e.g. Stream of Praise, Hillsong, our church’s original')} />
+      </label>
+      <label class="f">
+        <span><T zh="链接" en="Link" /></span>
+        <input name="link" type="url" maxlength="500" {...ia('placeholder', 'YouTube、官网或专辑页面（可以不填）', 'YouTube, official site or album page (optional)')} />
+      </label>
+      <label class="f">
+        <span><T zh="补充说明" en="Notes" /></span>
+        <textarea name="note" rows="3" maxlength="2000" {...ia('placeholder', '比如：有好几个版本，我们教会唱的是……（请不要贴歌词全文）', 'e.g. there are several versions; the one our church sings is… (please don’t paste full lyrics)')}></textarea>
+      </label>
+      <label class="f">
+        <span><T zh="你的邮箱" en="Your email" /></span>
+        <input name="email" type="email" maxlength="200" {...ia('placeholder', '可以不填；填了的话收录后通知你', 'Optional — we’ll let you know when it’s added')} />
+      </label>
+      <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true" />
+      <input type="hidden" name="from" id="from" />
+
+      <button class="btn btn--primary" type="submit" id="send"><T zh="提交" en="Submit" /></button>
+      <p class="small msg" id="msg" role="status"></p>
+    </form>
+  </div>
+</Base>
+
+<script>
+  import { t, h } from '../scripts/i18n';
+  import { getClient } from '../scripts/auth';
+  import { onPage } from '../scripts/page';
+
+  onPage('[data-page="submit"]', (_el, signal) => {
+    const q = new URLSearchParams(location.search).get('q') || '';
+    const title = document.getElementById('title') as HTMLInputElement;
+    if (q) { title.value = q.slice(0, 120); (document.getElementById('from') as HTMLInputElement).value = q.slice(0, 120); }
+
+    const f = document.getElementById('f') as HTMLFormElement;
+    const msg = document.getElementById('msg')!;
+    const send = document.getElementById('send') as HTMLButtonElement;
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!title.value.trim()) { msg.textContent = t('请填歌名。', 'Please enter the song title.'); title.focus(); return; }
+      send.disabled = true;
+      msg.textContent = t('提交中…', 'Submitting…');
+      try {
+        // D-46：存数据库，走 rpc tovcore_submit_song（没登录也能交，限流在库里做）
+        const v = Object.fromEntries([...new FormData(f).entries()].map(([k, x]) => [k, String(x).trim()]));
+        if (!v.website) { // 防机器人：隐藏栏位有内容就假装成功
+          const sb = await getClient();
+          const { error } = await sb.rpc('tovcore_submit_song', {
+            p_kind: v.kind, p_title: v.title, p_artist: v.artist, p_link: v.link, p_note: v.note, p_email: v.email, p_from: v.from,
+          });
+          if (error) {
+            if (/too_many|busy/.test(error.message)) throw new Error(t('提交太频繁，请过一会儿再试', 'too many submissions, please wait a while'));
+            if (error.code === '23514') throw new Error(t('内容太长', 'some fields are too long'));
+            throw new Error(t('网络或服务器出错', 'network or server error'));
+          }
+        }
+        const quickUse = v.link && /^https?:\/\//i.test(v.link)
+          ? `<a class="btn btn--primary" href="/pick?import=${encodeURIComponent(v.link)}">${h('先加进我的选歌单立即用 ›', 'Add to my setlist now ›')}</a> `
+          : '';
+        f.innerHTML = `<h2>${h('谢谢，已经收到！', 'Thanks, we got it!')}</h2><p class="muted">${h('我们查证后会把这首歌收录进来。', 'We’ll check it and add the song.')}</p><p>${quickUse}<a class="btn" href="/submit">${h('再提交一首', 'Submit another')}</a> <a class="btn" href="/">${h('回首页', 'Back home')}</a></p>`;
+      } catch (err) {
+        msg.textContent = t(`没有提交成功：${(err as Error).message}。可以稍后再试，或写信到 hello@tovcore.com。`, `Couldn’t submit: ${(err as Error).message}. Please try again later or email hello@tovcore.com.`);
+        send.disabled = false;
+      }
+    });
+  });
+</script>
+
+<style>
+  .narrow { max-width: 620px; }
+  h1 { margin-bottom: 4px; }
+  .intro { margin: 0 0 16px; }
+  .kind { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; }
+  .kind legend { margin-bottom: 6px; }
+  .kind label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .kind input { accent-color: var(--brand-secondary-700); }
+  .f { display: grid; gap: 4px; margin-bottom: 14px; }
+  .f span { font-weight: 600; font-size: .9375rem; }
+  .f em { color: var(--link); font-style: normal; }
+  .f input, .f textarea {
+    font: inherit; padding: 9px 12px; border-radius: 10px; width: 100%;
+    border: 1px solid var(--border); background: var(--background); color: var(--text-primary);
+  }
+  .f input::placeholder, .f textarea::placeholder { color: var(--text-tertiary); }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+  .msg { margin: 10px 0 0; min-height: 1.5em; color: var(--text-secondary); }
+</style>

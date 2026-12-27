@@ -1,0 +1,148 @@
+---
+// 交流区帖子 /t/<id>（D-381，同 iOS PostView / 安卓 PostScreen）：public/_redirects 把 /t/* 改写到这页，前端取 id 调 tovcore_post_get。
+// 本机 npm run dev 不读 _redirects，用 /post/?id=<id> 测。楼主 + 楼层（可引用某一楼）+ 阿们 + 举报 + 编辑 / 删除自己的。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+<Base title="帖子" titleEn="Post" description="唱到社区的帖子。" noindex>
+  <div data-page="post" class="wrap narrow">
+    <p class="small muted kicker"><a href="/community"><T zh="社区" en="Community" /></a></p>
+    <div id="pt-head"><p class="muted"><T zh="正在读取…" en="Loading…" /></p></div>
+    <p class="small muted" id="pt-n"></p>
+    <ol class="pt-floors" id="pt-floors"></ol>
+    <form id="pt-form" class="pt-form" hidden>
+      <p class="small muted" id="pt-quote" hidden></p>
+      <textarea id="pt-text" rows="3" maxlength="3000" placeholder="写回复…" required></textarea>
+      <p class="small err" id="pt-err" hidden></p>
+      <p><button class="btn" type="submit" id="pt-send"><T zh="回复" en="Reply" /></button></p>
+    </form>
+  </div>
+</Base>
+
+<script>
+  import { screenshotUrl } from '../lib/feedback';
+  import { onPage } from '../scripts/page';
+  import { t, h } from '../scripts/i18n';
+  import { getUser } from '../scripts/auth';
+  import { ago } from '../scripts/feed';
+  import { esc } from '../scripts/lyrics';
+  import { toast, songIndex } from '../scripts/store';
+  import { getPost, replyPost, editPost, deletePost, amenPost, reportPost, savePost, moderatePost, postError, type Floor } from '../scripts/posts';
+  import { blockUser } from '../scripts/blocks';
+  import { isAdmin } from '../scripts/admin';
+
+  onPage('[data-page="post"]', async (page, signal) => {
+    const id = Number(location.pathname.startsWith('/t/') ? location.pathname.split('/')[2] : new URLSearchParams(location.search).get('id'));
+    const head = document.getElementById('pt-head')!, floorsEl = document.getElementById('pt-floors')!, nEl = document.getElementById('pt-n')!;
+    const form = document.getElementById('pt-form') as HTMLFormElement, text = document.getElementById('pt-text') as HTMLTextAreaElement;
+    const qEl = document.getElementById('pt-quote')!, err = document.getElementById('pt-err')!;
+    text.placeholder = t('写回复…', 'Write a reply…');
+    let quote: Floor | null = null;
+    let floors: Floor[] = [];
+    let admin = false;
+    const needLogin = () => { toast(t('先登录，才能回复、阿们或举报', 'Sign in to reply, say amen or report')); document.getElementById('auth-btn')?.click(); return true; };
+    const zh = () => document.documentElement.dataset.lang !== 'en';
+    const who = (name: string, code: string | null, mine: boolean) => mine ? esc(name) : code ? `<a href="/u/${code}">${esc(name)}</a>` : esc(name);
+    const amen = (kind: string, id: number, n: number, on: boolean) =>
+      `<button type="button" class="linkbtn${on ? ' on' : ''}" data-amen="${kind}:${id}:${on ? 1 : 0}">${n ? h(`阿们 ${n}`, `Amen ${n}`) : h('阿们', 'Amen')}</button>`;
+    // 别人的：举报 / 屏蔽 TA（O-133）/ 管理员隐藏、删除（同安卓 PostScreens ItemMenu）
+    const acts = (kind: string, id: number, mine: boolean, code: string | null, name: string) => mine
+      ? `<button type="button" class="linkbtn" data-edit="${kind}:${id}">${h('编辑', 'Edit')}</button> <button type="button" class="linkbtn" data-del="${kind}:${id}">${h('删除', 'Delete')}</button>`
+      : `<button type="button" class="linkbtn muted" data-rep="${kind}:${id}">${h('举报', 'Report')}</button>`
+        + (code ? ` <button type="button" class="linkbtn muted" data-block="${code}" data-name="${esc(name)}">${h(`屏蔽 ${esc(name)}`, `Block ${esc(name)}`)}</button>` : '')
+        + (admin ? ` <button type="button" class="linkbtn admin-only" data-hide="${kind}:${id}">${h('管理员：隐藏', 'Admin: hide')}</button> <button type="button" class="linkbtn admin-only" data-del="${kind}:${id}">${h('管理员：删除', 'Admin: delete')}</button>` : '');
+    const body = (s: string) => esc(s).replace(/\n/g, '<br>');
+
+    async function load() {
+      if (!id) { head.innerHTML = `<p class="muted">${h('链接不对：找不到这个帖子。', 'Bad link: post not found.')}</p>`; return; }
+      let p;
+      try { p = await getPost(id); } catch { head.innerHTML = `<p class="muted">${h('读取失败，请检查网络后刷新。', 'Could not load. Check your connection and refresh.')}</p>`; return; }
+      if (signal.aborted) return;
+      if (!p) { head.innerHTML = `<p class="muted">${h('这个帖子已经不在了。', 'This post is no longer available.')}</p>`; form.hidden = true; return; }
+      admin = await isAdmin();
+      const idx = p.song ? await songIndex() : null;
+      const s = p.song ? idx?.get(p.song) : null;
+      floors = p.floors;
+      head.innerHTML = `<p class="pt-by">${who(p.name, p.code, p.mine)} <span class="tag">${h('楼主', 'OP')}</span> <span class="small muted">${ago(p.created_at, zh())}${p.edited_at ? h(' · 已编辑', ' · edited') : ''}</span></p>`
+        + (p.hidden ? `<p class="small err">${h('已被隐藏，等管理员处理（只有你和管理员看得到）', 'Hidden pending review (only you and admins see it)')}</p>` : '')
+        + `<div class="pt-body">${p.deleted ? `<span class="muted">${h('（已删除）', '(deleted)')}</span>` : body(p.body)}</div>`
+        + (!p.deleted && p.screenshots?.length ? `<div class="pt-images">${p.screenshots.map(screenshotUrl).filter((u): u is string => !!u).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${t('反馈截图', 'Feedback screenshot')}" loading="lazy" decoding="async" style="max-width:100%;max-height:480px;object-fit:contain"></a>`).join('')}</div>` : '')
+        + (p.scripture ? `<p class="pt-scr">${esc(p.scripture)}</p>` : '') // 经文 / 标签（D-385）
+        + (p.tags?.length ? `<p class="pt-tags">${p.tags.map((g) => `<a class="chip" href="/posts?tag=${encodeURIComponent(g)}">#${esc(g)}</a>`).join('')}</p>` : '')
+        + (s ? `<p><a class="pt-song" href="/song/${s[0]}">♪ ${esc(s[1])}</a></p>` : '')
+        + (p.deleted ? '' : `<p class="small pt-acts">${amen('post', p.id, p.amens, p.my_amen)} <button type="button" class="linkbtn${p.saved ? ' on' : ''}" data-save="${p.saved ? 1 : 0}">${p.saved ? h('已收藏', 'Saved') : h('收藏', 'Save')}</button> ${acts('post', p.id, p.mine, p.code, p.name)}</p>`);
+      nEl.textContent = floors.length ? t(`${p.replies} 条回复`, `${p.replies} replies`) : t('还没有回复，来说第一句', 'No replies yet — be the first');
+      floorsEl.innerHTML = floors.map((f) => `<li id="f${f.floor}"><p class="pt-by"><span class="small muted">#${f.floor}</span> ${who(f.name, f.code, f.mine)}${f.code && f.code === p.code ? ` <span class="tag">${h('楼主', 'OP')}</span>` : ''} <span class="small muted">${ago(f.created_at, zh())}${f.edited_at ? h(' · 已编辑', ' · edited') : ''}</span></p>`
+        + (f.quote ? `<blockquote class="small muted"><a href="#f${f.quote.floor}">${h(`引用 #${f.quote.floor} ${esc(f.quote.name)}`, `Quoting #${f.quote.floor} ${esc(f.quote.name)}`)}</a><br>${f.quote.body ? esc(f.quote.body) : h('（已删除）', '(deleted)')}</blockquote>` : '')
+        + `<div class="pt-body">${f.deleted ? `<span class="muted">${h('（已删除）', '(deleted)')}</span>` : f.body ? body(f.body) : `<span class="muted">${h('（已隐藏）', '(hidden)')}</span>`}</div>`
+        + (f.deleted || !f.body ? '' : `<p class="small pt-acts">${amen('reply', f.id, f.amens, f.my_amen)} <button type="button" class="linkbtn" data-quote="${f.floor}">${h('引用回复', 'Quote')}</button> ${acts('reply', f.id, f.mine, f.code, f.name)}</p>`)
+        + '</li>').join('');
+      form.hidden = false;
+    }
+
+    page.addEventListener('click', async (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-amen],[data-quote],[data-edit],[data-del],[data-rep],[data-save],[data-block],[data-hide]');
+      if (!el) return;
+      if (!getUser()) { needLogin(); return; }
+      try {
+        if (el.dataset.save) {
+          const on = el.dataset.save !== '1';
+          await savePost(id, on);
+          toast(on ? t('已收藏，在「我的」→「我收藏的帖子」', 'Saved — see Me → Saved posts') : t('已取消收藏', 'Removed'));
+        }
+        else if (el.dataset.block) { if (!await blockUser('user', el.dataset.block, el.dataset.name || '')) return; }
+        else if (el.dataset.hide) { const [k, i] = el.dataset.hide.split(':'); await moderatePost(k as 'post', Number(i), true); toast(t('已隐藏', 'Hidden')); }
+        else if (el.dataset.amen) { const [k, i, on] = el.dataset.amen.split(':'); await amenPost(k as 'post', Number(i), on !== '1'); }
+        else if (el.dataset.quote) {
+          quote = floors.find((f) => f.floor === Number(el.dataset.quote)) ?? null;
+          qEl.hidden = !quote; qEl.innerHTML = quote ? `${h(`引用 #${quote.floor} ${esc(quote.name)}：`, `Quoting #${quote.floor} ${esc(quote.name)}: `)}${esc(quote.body.slice(0, 60))} <button type="button" class="linkbtn" id="pt-unquote">${h('取消引用', 'Cancel')}</button>` : '';
+          text.focus(); return;
+        }
+        else if (el.dataset.edit) {
+          const [k, i] = el.dataset.edit.split(':');
+          const cur = k === 'post' ? (await getPost(id))?.body ?? '' : floors.find((f) => f.id === Number(i))?.body ?? '';
+          const nb = prompt(t('改成：', 'Edit:'), cur);
+          if (nb == null || nb.trim() === cur.trim()) return;
+          await editPost(k as 'post', Number(i), nb.trim());
+        }
+        else if (el.dataset.del) { if (!confirm(t('删除这条？', 'Delete this?'))) return; const [k, i] = el.dataset.del.split(':'); await deletePost(k as 'post', Number(i)); }
+        else if (el.dataset.rep) {
+          const why = prompt(t('举报原因（人身攻击 / 广告引流 / 泄露隐私 / 其他）。3 个人举报后会先隐藏，等管理员处理。', 'Why report? (harassment / spam / private info / other). After 3 reports it’s hidden until an admin reviews it.'), '');
+          if (why == null) return;
+          const [k, i] = el.dataset.rep.split(':'); await reportPost(k as 'post', Number(i), why.trim()); toast(t('已举报，谢谢', 'Reported — thank you'));
+        }
+        await load();
+      } catch (x) { toast(postError(x)); }
+    }, { signal });
+    qEl.addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'pt-unquote') { quote = null; qEl.hidden = true; } }, { signal });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!getUser()) { needLogin(); return; }
+      err.hidden = true;
+      const btn = document.getElementById('pt-send') as HTMLButtonElement; btn.disabled = true;
+      try { await replyPost(id, text.value.trim(), quote?.id); text.value = ''; quote = null; qEl.hidden = true; await load(); floorsEl.lastElementChild?.scrollIntoView({ block: 'center' }); }
+      catch (x) { err.textContent = postError(x); err.hidden = false; }
+      btn.disabled = false;
+    }, { signal });
+    await load();
+  });
+</script>
+
+<style>
+  .pt-by { margin: 0 0 6px; }
+  .tag { font-size: 11px; font-weight: 600; color: var(--link); background: color-mix(in srgb, var(--link) 12%, transparent); padding: 1px 6px; border-radius: 9px; }
+  .pt-body { white-space: normal; line-height: 1.7; overflow-wrap: anywhere; }
+  .pt-acts { display: flex; gap: 14px; margin: 8px 0 0; }
+  .pt-acts .on { font-weight: 700; }
+  .pt-scr { margin: 8px 0 0; font-weight: 500; color: var(--link); }
+  .pt-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+  .chip { font-size: .9rem; padding: 4px 12px; border-radius: 16px; background: var(--surface-soft, var(--border)); color: var(--link); text-decoration: none; }
+  .danger { color: var(--danger, #c0392b); }
+  .pt-song { display: inline-block; padding: 6px 10px; border-radius: 10px; background: var(--surface-soft, var(--border)); text-decoration: none; }
+  .pt-floors { list-style: none; padding: 0; margin: 0; }
+  .pt-floors li { padding: 12px 0; border-top: 1px solid var(--divider); }
+  .pt-floors blockquote { margin: 4px 0 8px; padding: 4px 10px; border-left: 3px solid var(--border); }
+  #pt-head { padding-bottom: 12px; border-bottom: 1px solid var(--divider); }
+  .pt-form textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); }
+  .err { color: var(--danger, #c0392b); }
+</style>

@@ -1,0 +1,52 @@
+# Open Web 公开内容安全与跨域响应头：公开页允许跨站 iframe 嵌入，不设 X-Frame-Options；仅 /admin/* 保留防嵌入与防收录隔离。
+# 不加全局 CSP：页面含 YouTube、Cloudflare Workers 等外部来源。
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+
+# 管理后台保留安全隔离（防点击劫持与索引）
+/admin/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Robots-Tag: noindex, nofollow
+
+# 公开只读 JSON、AI 文档与站点索引统一放行 CORS *
+/*.json
+  Access-Control-Allow-Origin: *
+
+/.well-known/mcp.json
+  Access-Control-Allow-Origin: *
+
+/llms.txt
+  Access-Control-Allow-Origin: *
+
+/llms-full.txt
+  Access-Control-Allow-Origin: *
+
+/robots.txt
+  Access-Control-Allow-Origin: *
+
+/sitemap.xml
+  Access-Control-Allow-Origin: *
+
+/sitemap-*.xml
+  Access-Control-Allow-Origin: *
+
+# iOS 关联域名（O-231 iOS ①）：网页链接 /song /p /u 直接打开 App；苹果要 JSON 类型
+/.well-known/apple-app-site-association
+  Content-Type: application/json
+
+/app-version.json
+  Cache-Control: no-store
+
+/sw.js
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+# 带哈希的构建文件、字体、图标：内容变名字就变，可长期缓存
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable

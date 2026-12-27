@@ -1,0 +1,27 @@
+---
+// 全部歌曲（中文 /songs/、英文 /songs/en/ 各自分页，D-120）：英文歌只有一两百首，混在一起排在最后几页，英文用户翻不到。
+// D-132：打开时才生成：正文在 lib/ssr/list-render.ts 的 renderAll()（搜索框夹在 body 和 body2 中间，由这里的外壳出），
+// 数据在 lib/ssr/list-view.ts 的 allSongsPages()；正式构建只出外壳 /songs/__shell__/，线上 functions/songs/[[path]].ts 现做。
+import Base from '../layouts/Base.astro';
+import SearchBox from './SearchBox.astro';
+import { renderAll, type AllView } from '../lib/ssr/list-render';
+import { SHELL } from '../lib/ssr/html';
+
+interface Props { view: AllView | null }
+const page = Astro.props.view ? renderAll(Astro.props.view) : null;
+const head = page?.head ?? { title: SHELL.title, titleEn: SHELL.titleEn };
+---
+<Base title={head.title} titleEn={head.titleEn}>
+  <Fragment set:html={page?.body ?? SHELL.body} />
+  <SearchBox />
+  <Fragment set:html={page?.body2 ?? SHELL.body2} />
+</Base>
+
+<style is:global>
+  /* 正文由 lib/ssr/list-render.ts 拼出、不带 Astro 作用域属性（D-132），样式改成全局 + 前缀 */
+  [data-page="songs"] h1 { margin-bottom: 4px; }
+  [data-page="songs"] .tabs { display: flex; gap: 14px; margin: 4px 0 8px; }
+  [data-page="songs"] .tabs b { color: var(--link); }
+  [data-page="songs"] .sb { margin: 12px 0 16px; }
+  [data-page="songs"] .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+</style>

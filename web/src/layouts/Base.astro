@@ -1,0 +1,423 @@
+---
+import '../styles/global.css';
+import Logo from '../components/Logo.astro';
+import DesktopApp from '../components/DesktopApp.astro';
+import PlaylistPicker from '../components/PlaylistPicker.astro';
+import AuthButton from '../components/AuthButton.astro';
+import InstallGuide from '../components/InstallGuide.astro';
+import T from '../components/T.astro';
+import SiblingApps from '../components/SiblingApps.astro';
+import Player from '../components/Player.astro';
+import FullLayer from '../components/FullLayer.astro';
+import { ClientRouter } from 'astro:transitions';
+import { ia } from '../lib/i18n';
+
+// SEO（D-78）：image = 分享卡片图（默认 logo）；noindex = 个人 / 只读分享 / 试做页不进搜索；jsonld = 页面自己的结构化数据
+interface Props { title?: string; titleEn?: string; description?: string; bottomBar?: boolean; image?: string; noindex?: boolean; ogType?: string; jsonld?: object | object[] }
+const { title, titleEn, description = '唱到 - 基督教诗歌：像电影评级一样给敬拜诗歌评分。神学性由唱到评鉴模型按公开的神学评分标准评出，支持收藏、歌单与开放 MCP 接入。', bottomBar = false, image, noindex = false, ogType = 'website', jsonld } = Astro.props;
+const site = Astro.site ?? new URL('https://tovcore.com');
+// 正式站是 Cloudflare Pages 的目录格式：/song/1 会 308 到 /song/1/，canonical 写最终那个
+const canonPath = /\.[a-z0-9]+$/i.test(Astro.url.pathname) || Astro.url.pathname.endsWith('/') ? Astro.url.pathname : Astro.url.pathname + '/';
+const canonical = new URL(canonPath, site).href;
+const ogImage = new URL(image || '/icon-512.png', site).href;
+const ldList = [
+  ...(Astro.url.pathname === '/' ? [{
+    '@context': 'https://schema.org', '@type': 'WebSite', name: '唱到 - 基督教诗歌', alternateName: ['唱到', 'TovCore', 'TovCore Christian Song Reviews'],
+    url: site.href, inLanguage: ['zh-Hans', 'en'],
+    publisher: { '@type': 'Organization', name: '唱到 - 基督教诗歌', url: site.href, logo: new URL('/icon-512.png', site).href, email: 'hello@tovcore.com' },
+  }] : []),
+  ...(jsonld ? (Array.isArray(jsonld) ? jsonld : [jsonld]) : []),
+];
+const fullTitle = title ? `${title} · 唱到 - 基督教诗歌` : '唱到 - 基督教诗歌';
+const fullTitleEn = `${titleEn || title ? (titleEn || title) + ' · ' : ''}TovCore Christian Song Reviews`;
+const path = Astro.url.pathname;
+const mobileRoot = ['/', '/discover', '/radio', '/radio/train', '/community', '/pick', '/browse', '/week', '/playlists', '/me', '/lyrics-videos'].includes(path.replace(/\/$/, '') || '/');
+const backTo = path.startsWith('/radio/') ? '/radio' : /^\/(post|posts|mentions|user|compose)/.test(path) ? '/community' : /^\/(about|standard|terms|privacy|blocked|admin)/.test(path) ? '/me' : '/pick';
+const isOn = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+const nav: { href: string; label: string; en: string; hrefEn?: string; also?: string[] }[] = [ // 顶部菜单 7 项（JOSHUA 2026-10-07 嫌多）；D-302 跟安卓加「选歌」「我的」，「歌曲」从首页「全部歌曲」进、「关于」进「我的」
+  { href: '/', label: '电台', en: 'Radio', also: ['/radio'] }, // 第二栏是电台专属，歌单并进选歌顶上切换（D-373）
+  { href: '/discover', label: '发现', en: 'Discover', also: ['/pick', '/browse', '/week', '/playlists', '/lyrics-videos'] },
+  { href: '/community', label: '社区', en: 'Community' }, // D-380：中间加交流，分类并进选歌顶上切换
+  { href: '/verses', label: '经文', en: 'Scripture' },
+  { href: '/music', label: '音乐', en: 'Music' },
+  { href: '/me', label: '我的', en: 'Me', also: ['/about', '/standard', '/terms', '/privacy'] },
+];
+const navOn = (n: { href: string; also?: string[] }) => isOn(n.href) || (n.also ?? []).some(isOn);
+// 手机底部导航：同 App 底栏 首页 / 电台 / 交流 / 选歌 / 我的（D-302 → D-373 → D-380）；经文、音乐从首页和分类进；分类、歌单在选歌顶上切换
+const tabs = [
+  { href: '/', label: '电台', en: 'Radio', also: ['/radio'], svg: '<circle cx="12" cy="12" r="2.3"/><path d="M8.1 8.1a5.5 5.5 0 0 0 0 7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>' },
+  { href: '/discover', label: '发现', en: 'Discover', also: ['/pick', '/browse', '/week', '/playlists', '/lyrics-videos'], svg: '<circle cx="12" cy="12" r="9"/><path d="m14.8 9.2-1.8 4.6-4.6 1.8 1.8-4.6 4.6-1.8Z"/>' },
+  { href: '/community', label: '社区', en: 'Community', svg: '<path d="M7.5 17.5 4 19l1-3.3a7.2 7.2 0 1 1 5.8 2.8c-.9 0-2.1-.3-3.3-1Z"/><path d="M16.2 9.5a5.6 5.6 0 0 1 2.8 8.2l.8 2.3-2.5-.8a5.6 5.6 0 0 1-5.1-1.3"/>' },
+  { href: '/me', label: '我的', en: 'Me', also: ['/about', '/standard', '/terms', '/privacy'], svg: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="9.5" r="2.8"/><path d="M6.8 18.4a6.2 6.2 0 0 1 10.4 0"/>' },
+];
+---
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="preconnect" href="https://play.izanm.org" />
+    <link rel="preconnect" href="https://play.j53.net" />
+    <link rel="preconnect" href="https://dl.tovcore.com" crossorigin />
+    <link rel="preconnect" href="https://www.youtube-nocookie.com" crossorigin />
+    <link rel="dns-prefetch" href="https://i.ytimg.com" />
+    <link rel="dns-prefetch" href="https://www.youtube.com" />
+    <link rel="icon" type="image/png" href="/favicon-64.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- 可安装网页 App（D-51） -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- 状态栏 / 浏览器顶栏跟顶部导航栏同色，看上去通顶（同 iOS / 安卓 App）；深色模式跟着换 -->
+    <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#11182B" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="唱到" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title data-i18n="text" data-zh={fullTitle} data-en={fullTitleEn}>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" type="text/markdown" href="/llms.txt" title="TovCore LLMs Guide" />
+    <link rel="mcp" href="https://tovcore.com/api/mcp" />
+    <meta name="ai-plugin" content="https://tovcore.com/.well-known/mcp.json" />
+    {noindex && <meta name="robots" content="noindex, follow" />}
+    <meta property="og:site_name" content="唱到 - 基督教诗歌" />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    {ldList.map((d) => <script type="application/ld+json" set:html={JSON.stringify(d)} />)}
+    <!-- 音乐模式（D-63）：站内换页不重载，底部播放器不停 -->
+    <ClientRouter fallback="none" />
+    <!-- 桌面快捷方式（PWA standalone）从首页启动时，直接进入与安卓 1:1 对齐的 /web/ 网页版 -->
+    <script is:inline>(function(){try{var st=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches||(navigator.standalone===true);if(st&&location.pathname==='/'){location.replace('/web/?source=pwa');}}catch(e){}})()</script>
+    <!-- 记住最后打开的页面（D-407，同安卓）：从主屏幕图标冷启动（manifest start_url 带 ?source=pwa）就直接换到上次看的那页，不回首页 -->
+    <!-- 老电视浏览器（三星 Tizen 2019–2021，Chromium 63–76）缺的几个新 API 补上；语法由 astro.config 的 build.target 降级（D-397 补） -->
+    <script is:inline>(function(){var w=window;if(!w.structuredClone)w.structuredClone=function(v){return v===undefined?v:JSON.parse(JSON.stringify(v))};if(!Object.fromEntries)Object.fromEntries=function(it){var o={};Array.from(it,function(e){o[e[0]]=e[1]});return o};if(w.Promise&&!Promise.allSettled)Promise.allSettled=function(ps){return Promise.all(Array.from(ps,function(p){return Promise.resolve(p).then(function(v){return{status:'fulfilled',value:v}},function(r){return{status:'rejected',reason:r}})}))};if(!Array.prototype.at)Object.defineProperty(Array.prototype,'at',{configurable:true,writable:true,value:function(i){i=Math.trunc(i)||0;if(i<0)i+=this.length;return this[i]}});var d=function(o,k,f){if(!o[k])Object.defineProperty(o,k,{configurable:true,writable:true,value:f})};if(typeof globalThis==='undefined')w.globalThis=w;d(w,'queueMicrotask',function(f){Promise.resolve().then(f)});d(Array.prototype,'flat',function(n){n=n===undefined?1:n;return this.reduce(function(a,x){return a.concat(Array.isArray(x)&&n>0?x.flat(n-1):[x])},[])});d(Array.prototype,'flatMap',function(f,t){return this.map(f,t).flat(1)});d(String.prototype,'replaceAll',function(a,b){return typeof a==='string'?this.split(a).join(b):this.replace(a,b)});if(!w.AbortController){var S=function(){this.aborted=false;this.onabort=null;this._l=[]};S.prototype.addEventListener=function(t,f){if(t==='abort')this._l.push(f)};S.prototype.removeEventListener=function(t,f){this._l=this._l.filter(function(x){return x!==f})};S.prototype.throwIfAborted=function(){if(this.aborted)throw new Error('Aborted')};w.AbortSignal=S;w.AbortController=function(){this.signal=new S()};w.AbortController.prototype.abort=function(){var s=this.signal;if(s.aborted)return;s.aborted=true;var e={type:'abort',target:s};if(s.onabort)s.onabort(e);s._l.slice().forEach(function(f){f(e)})}}})()</script>
+    <!-- 三星 / LG 电视（D-496 补）：不等模块脚本，先在这里跳电台（老电视模块脚本可能跑不起来）；电台页 12 秒还没出电视层，就把报错和浏览器标识写在屏上，拍照发来就能查 -->
+    <script is:inline>(function(){var ua=navigator.userAgent;if(!/\b(SMART-?TV|SmartTV|Tizen|Web0S|webOS\.TV|NetCast|VIDAA|HbbTV)\b/i.test(ua)||/\b(SM-R\d+|Watch|Android)\b/i.test(ua))return;var q=location.search,s=null;try{s=localStorage.getItem('tovcore:tv')}catch(e){}if(/[?&]tv=0/.test(q)||(s==='0'&&!/[?&]tv=1/.test(q)))return;if(!/^\/(radio|install|tvcheck|remote)\/?$|^\/(projector|show)(\/|$)/.test(location.pathname)){location.replace('/radio/');return}var errs=[];window.addEventListener('error',function(e){var t=e.target;if(t&&t!==window&&(t.src||t.href)){errs.push('load fail: '+String(t.src||t.href).split('/').pop());return}errs.push((e.message||'error')+' @'+String(e.filename||'').split('/').pop()+':'+(e.lineno||''))},true);window.addEventListener('unhandledrejection',function(e){errs.push('promise: '+String(e.reason&&(e.reason.message||e.reason)))});setTimeout(function(){if(!/^\/radio\/?$/.test(location.pathname)||document.querySelector('.tvx'))return;var b=document.createElement('div');b.style.cssText='position:fixed;inset:5vh 5vw;z-index:2147483647;background:#2a1a5e;color:#fff;font:3vh/1.6 sans-serif;padding:4vh;overflow:auto;border-radius:2vh';b.innerHTML='<b>电台没能在这台电视上启动</b><br>请拍这一屏发给开发者<br><br>';var p=document.createElement('pre');p.style.cssText='white-space:pre-wrap;font-size:2.4vh';var f=['structuredClone','findLast','toSorted','at','groupBy','withResolvers'].map(function(k){var o={structuredClone:window.structuredClone,findLast:[].findLast,toSorted:[].toSorted,at:[].at,groupBy:Object.groupBy,withResolvers:Promise.withResolvers}[k];return k+(o?'+':'-')}).join(' ');p.textContent=ua+'\n\n'+(errs.length?errs.slice(0,8).join('\n'):'没有报错')+'\n\n步骤: '+(window.__tvlog||['(Base 没跑)']).join(' | ')+'\nhtml: '+document.documentElement.className+'\n'+f+'\n'+location.href;b.appendChild(p);document.documentElement.appendChild(b)},12000)})()</script>
+    <!-- 外观（D-424）：「我的」页选过深色 / 浅色就先于渲染设 data-theme，免得闪一下；没选过跟系统 -->
+    <script is:inline>try{var m=localStorage.getItem('tovcore-theme');if(m===null)m='dark';if(m==='dark'||m==='light')document.documentElement.dataset.theme=m}catch(e){document.documentElement.dataset.theme='dark'}</script>
+    <!-- 无头跨站嵌入模式（?embed=1）：隐藏导航/侧栏/底栏/页脚/安装条；在 iframe 内跳转保持嵌入态，顶级窗口不持久化 -->
+    <script is:inline>(function(){try{var d=document.documentElement,q=new URLSearchParams(location.search).get('embed'),inFrame=window.self!==window.top;if(q==='1'||q==='true'){d.dataset.embed='1';if(inFrame)sessionStorage.setItem('tovcore-embed','1');}else if(q==='0'||q==='false'){delete d.dataset.embed;sessionStorage.removeItem('tovcore-embed');}else if(inFrame&&sessionStorage.getItem('tovcore-embed')==='1'){d.dataset.embed='1';}}catch(e){}})()</script>
+    <!-- 界面语言（D-43 / D-365）：用户选过按存的 zh / hant / en，没选过按浏览器语言（zh-TW / HK / MO / Hant 繁体，其它 zh* 简体，其它英文；搜索引擎爬虫一律中文，免得 Google 收录成英文标题）；「双语」开关（D-120，存 tovcore-lyrics-all）打开 = 歌曲列表和歌词两种语言都显示。先于渲染读出，免得闪一下 -->
+    <script is:inline>(function(){var d=document.documentElement,s=null,a=null;try{s=localStorage.getItem('tovcore-lang');a=localStorage.getItem('tovcore-lyrics-all')}catch(e){}var b=(navigator.languages&&navigator.languages[0])||navigator.language||'zh',bot=/bot|crawl|spider|slurp|bingpreview/i.test(navigator.userAgent);if(s?s==='en':!bot&&!/^zh/i.test(b)){d.dataset.lang='en';d.lang='en'}else if(s?s==='hant':!bot&&/^zh-(tw|hk|mo)|hant/i.test(b)){d.dataset.hant='1';d.lang='zh-Hant';setTimeout(function(){d.dataset.hantReady='1'},1500)}if(a==='1')d.dataset.both='1';try{var f=localStorage.getItem('tovcore-srcf');if(f==='play'||f==='bg')d.dataset.srcf=f}catch(e){}})()</script>
+  </head>
+  <body class:list={{ 'has-bottombar': bottomBar }}>
+    <a class="skip-link" href="#main"><T zh="跳到正文" en="Skip to content" /></a>
+    <header class="top" data-mobile-root={mobileRoot || undefined}>
+      <div class="wrap bar">
+        <a class="mobile-back" href={backTo} data-mobile-back {...ia('aria-label', '返回', 'Back')}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m14 5-7 7 7 7" /></svg></a>
+        <a href="/" class="home" {...ia('aria-label', '唱到 - 基督教诗歌 首页', 'TovCore home')}><Logo size={40} /></a>
+        <nav class="topnav">
+          {nav.map((n) => n.hrefEn
+            ? <><a href={n.href} class:list={['i-zh', { on: navOn(n) }]}>{n.label}</a><a href={n.hrefEn} class:list={['i-en', { on: navOn(n) }]}>{n.en}</a></>
+            : <a href={n.href} class:list={{ on: navOn(n) }}><T zh={n.label} en={n.en} /></a>)}
+        </nav>
+        <div class="langsw">
+          <div class="lgrp" role="radiogroup" aria-label="界面语言 / Language">
+            <button type="button" role="radio" data-lang-btn="zh" aria-checked="true" lang="zh-Hans" data-nohant title="简体中文">简</button>
+            <button type="button" role="radio" data-lang-btn="hant" aria-checked="false" lang="zh-Hant" title="繁體中文">繁</button>
+            <button type="button" role="radio" data-lang-btn="en" aria-checked="false" lang="en" title="English">EN</button>
+          </div>
+          <button type="button" class="bothsw" data-both-btn aria-pressed="false" {...ia('title', '中英文歌、歌词都显示', 'Show songs and lyrics in both languages')}><T zh="双语" en="Both" /></button>
+        </div>
+        <button type="button" class="sharepg" data-share-page {...ia('aria-label', '分享这页（复制网址）', 'Share this page (copy link)')}>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/></svg>
+          <span class="sl"><T zh="分享" en="Share" /></span>
+        </button>
+        <div class="persist" transition:persist="auth-button"><button type="button" id="auth-btn" class="authbtn" aria-haspopup="dialog" hidden><T zh="登录" en="Sign in" /></button></div>
+      </div>
+    </header>
+    <DesktopApp />
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <footer class="foot">
+      <div class="wrap small muted">
+        <SiblingApps />
+        <T block zh="唱到给敬拜诗歌评级，评分标准全部公开。" en="TovCore rates worship songs against a public standard." />
+        <T block>
+          <Fragment slot="zh">神学性由唱到评鉴模型按 <a href="/standard">公开的神学评分标准</a> 评出；大家可以收藏、点赞、把歌选进自己的歌单。</Fragment>
+          <Fragment slot="en">Theology ratings come from the TovCore review model, following our <a href="/standard">public theology standard</a>. You can save, like, and add songs to your own playlists.</Fragment>
+        </T>
+        <p><a href="https://askbible.me/"><T zh="AskBible 平台" en="AskBible Platform" /></a> · <a href="/web/"><T zh="网页版 App" en="Web App" /></a> · <a href="/download"><T zh="下载 App" en="Download" /></a> · <a href="/mcp"><T zh="开放 MCP" en="Open MCP" /></a> · <a href="/submit"><T zh="提交诗歌" en="Submit a song" /></a> · <a href="/originals"><T zh="原创诗歌" en="Original songs" /></a> · <a href="/guide"><T zh="选歌模板" en="Set template" /></a> · <a href="/projector/"><T zh="免费投屏" en="Free projection" /></a> · <a href="/standard"><T zh="神学评分标准" en="Theology standard" /></a> · <a href="/about"><T zh="关于" en="About" /></a> · <a href="/terms"><T zh="用户条款" en="Terms" /></a> · <a href="/privacy"><T zh="隐私政策" en="Privacy" /></a> · <a href="mailto:hello@tovcore.com">hello@tovcore.com</a> · <T zh="© 2026 唱到" en="© 2026 TovCore" /></p>
+      </div>
+    </footer>
+    <nav class="tabbar" {...ia('aria-label', '主导航', 'Main navigation')}>
+      {tabs.map((t) => (
+        <a href={t.href} data-pick-tab={t.href === "/pick" || undefined} {...ia('aria-label', t.label, t.en)} {...ia('title', t.label, t.en)} aria-current={navOn(t) ? 'page' : undefined} class:list={{ on: t.href === '/about' ? isOn('/about') || isOn('/standard') : navOn(t) }}>
+          <svg class="tabbar-ico" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={t.svg} />
+          <span class="tabbar-sr"><T zh={t.label} en={t.en} /></span>
+        </a>
+      ))}
+    </nav>
+    <!-- 登录弹窗独立于会被手机 / 桌面 App 布局隐藏的页头。 -->
+    <div class="persist" transition:persist="auth"><AuthButton /></div>
+    <div class="persist" transition:persist="picker"><PlaylistPicker /></div>
+    <div class="persist" transition:persist="install"><InstallGuide /></div>
+    <div class="persist" transition:persist="player"><Player /></div>
+    <div class="persist" transition:persist="fulllayer"><FullLayer /></div>
+  </body>
+</html>
+
+<script>
+  import { autoRadio, playRadio, radio, isPlaying, current } from '../scripts/player';
+  import { t, lang, uiLang } from '../scripts/i18n';
+  import { syncHant, isHant } from '../scripts/hant';
+  import { tvWanted, tvRedirect, isTvRadio } from '../lib/tvdetect';
+  // 顶栏单选：简 / 繁 / EN（D-43 / D-365）
+  const root = document.documentElement;
+  // 只在冷启动执行一次；用户已经换页、在填写或开始听歌，就不抢回电台。
+  document.addEventListener('astro:page-load', () => {
+    if (root.dataset.embed === '1') return;
+    if (!['/', '/radio', '/radio/'].includes(location.pathname) || /[?&](play|code)=/.test(location.search) || /^\/(remote|projector|show|compose|submit|join|install)(\/|$)/.test(location.pathname)) return;
+    const initial = location.href;
+    setTimeout(async () => {
+      if (location.href !== initial || document.hidden || isPlaying() || document.activeElement?.matches('input, textarea, [contenteditable]')) return;
+      // 打开按上次的接着来（JOSHUA 2026-10-22「每次打开，要按上次的继续，如果没有上次，才是电台」，同 App）：上次听电台停在电台页、
+      // 上次听歌打开播放页，同一队列同一首同一位置，暂停着不自动出声；没有任何上次记录才自动开电台
+      if (current()) { if (!radio().on) document.querySelector<HTMLElement>('[data-pl-open]')?.click(); return; }
+      if (autoRadio()) await playRadio(radio().lane);
+
+    }, 0);
+  }, { once: true });
+
+  document.addEventListener('click', (e) => {
+    if (!(e.target as HTMLElement).closest('[data-mobile-back]')) return;
+    if (history.state?.index > 0) { e.preventDefault(); history.back(); }
+  });
+  // 顶栏每次换页都是新的，按钮用委托监听（D-63）
+  const btns = () => [...document.querySelectorAll<HTMLButtonElement>('[data-lang-btn]')];
+  const sync = () => btns().forEach((b) => b.setAttribute('aria-checked', String(b.dataset.langBtn === uiLang())));
+  document.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-lang-btn]');
+    if (!b || b.dataset.langBtn === uiLang()) return;
+    const v = b.dataset.langBtn!;
+    if (v === 'en') root.dataset.lang = 'en'; else delete root.dataset.lang;
+    if (v === 'hant') root.dataset.hant = '1'; else delete root.dataset.hant;
+    try { localStorage.setItem('tovcore-lang', v); } catch {}
+    sync();
+    root.lang = v === 'en' ? 'en' : v === 'hant' ? 'zh-Hant' : 'zh-Hans';
+    syncHant();
+    // 简 ↔ 繁 也发一次：用 t() 写进去的纯文字要按新字形重写（歌曲语言过滤不变）
+    window.dispatchEvent(new Event('tovcore:lang'));
+  });
+  // 「双语」开关（D-120）：顶栏、歌曲页、列表说明里都有 [data-both-btn]，一个状态管歌曲列表和歌词
+  const syncBoth = () => document.querySelectorAll('[data-both-btn]').forEach((b) => b.setAttribute('aria-pressed', String(!!root.dataset.both)));
+  document.addEventListener('click', (e) => {
+    if (!(e.target as HTMLElement).closest('[data-both-btn]')) return;
+    const on = !root.dataset.both;
+    if (on) root.dataset.both = '1'; else delete root.dataset.both;
+    try { on ? localStorage.setItem('tovcore-lyrics-all', '1') : localStorage.removeItem('tovcore-lyrics-all'); } catch {}
+    syncBoth();
+    window.dispatchEvent(new Event('tovcore:both'));
+  });
+  document.addEventListener('astro:page-load', syncBoth);
+  // 音源过滤（D-173）：列表上方「全部 / 能播放 / 能后台听」，[data-srcf-btn] 的值写进 html[data-srcf]，记在本机
+  const syncSrcf = () => document.querySelectorAll<HTMLElement>('.srcf [data-srcf-btn]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.srcfBtn === (root.dataset.srcf ?? ''))));
+  document.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-srcf-btn]');
+    if (!b) return;
+    const v = b.dataset.srcfBtn ?? '';
+    if (v) root.dataset.srcf = v; else delete root.dataset.srcf;
+    try { v ? localStorage.setItem('tovcore-srcf', v) : localStorage.removeItem('tovcore-srcf'); } catch {}
+    syncSrcf();
+  });
+  document.addEventListener('astro:page-load', syncSrcf);
+  // 列表「全部 / 快歌 / 慢歌」（D-221 / D-239）：只管这一张列表，写进 .slw[data-tpf]，不记在本机
+  document.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tpf-btn]');
+    const w = b?.closest<HTMLElement>('.slw');
+    if (!b || !w) return;
+    const v = b.dataset.tpfBtn ?? '';
+    if (v) w.dataset.tpf = v; else delete w.dataset.tpf;
+    w.querySelectorAll<HTMLElement>('[data-tpf-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  });
+  // 列表「筛选」年代 / 风格（D-297）：写进 .slw[data-eraf] / [data-stf]；有条件时出「2010 年代 · 现代敬拜 ✕」胶囊，点了清掉
+  document.addEventListener('click', (e) => {
+    const el = e.target as HTMLElement;
+    const b = el.closest<HTMLElement>('[data-lf-btn], [data-lf-clear]');
+    const w = b?.closest<HTMLElement>('.slw');
+    if (!b || !w) return;
+    if (b.matches('[data-lf-clear]')) { delete w.dataset.eraf; delete w.dataset.stf; delete w.dataset.fmf; }
+    else { const k = b.dataset.lfBtn as 'eraf' | 'stf' | 'fmf', v = b.dataset.v ?? ''; if (v) w.dataset[k] = v; else delete w.dataset[k]; }
+    const en = document.documentElement.dataset.lang === 'en', names: string[] = [];
+    w.querySelectorAll<HTMLElement>('[data-lf-btn]').forEach((x) => {
+      const on = (w.dataset[x.dataset.lfBtn as 'eraf' | 'stf' | 'fmf'] ?? '') === (x.dataset.v ?? '');
+      x.setAttribute('aria-pressed', String(on));
+      if (on && x.dataset.v) names.push((en ? x.dataset.en : x.dataset.zh) ?? '');
+    });
+    const c = w.querySelector<HTMLElement>('[data-lf-clear]');
+    if (c) { c.hidden = !names.length; c.textContent = names.join(' · ') + ' ✕'; }
+    if (b.matches('[data-lf-btn]')) b.closest('details')?.removeAttribute('open');
+  });
+  // 音乐人页四档评分格子（D-230）：点一格写进 .slw[data-tierf]，再点同一格取消
+  document.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tierf-btn]');
+    const w = b?.closest<HTMLElement>('.slw');
+    if (!b || !w) return;
+    const v = w.dataset.tierf === b.dataset.tierfBtn ? '' : b.dataset.tierfBtn!;
+    if (v) w.dataset.tierf = v; else delete w.dataset.tierf;
+    w.querySelectorAll<HTMLElement>('[data-tierf-btn]').forEach((x) => x.setAttribute('aria-pressed', String(!!v && x === b)));
+  });
+  // 投票纠正过的快慢盖上去（D-222），只在有这排按钮的页面才加载
+  document.addEventListener('astro:page-load', () => { if (document.querySelector('.tpf')) import('../scripts/tempo').then((m) => m.applyTempoFix()); });
+  // 列表「筛选」里的「视频」（D-383）：有人标过才出这一组
+  document.addEventListener('astro:page-load', () => { if (document.querySelector('.slw .slf > li')) import('../scripts/formfilter').then((m) => m.applyFormFilter()); });
+  // 音乐人页「风格 · 声音」卡（D-306）；歌曲页的由歌曲页脚本接
+  document.addEventListener('astro:page-load', () => { if (document.querySelector('[data-page="list"] [data-tv-target]')) import('../scripts/tagvote').then((m) => m.startTagVote(document)); });
+  // 电视浏览器 TV 模式（D-397）：认出是电视（或 ?tv=1）就整屏放电台，别的页跳到电台；投屏 / 遥控页照常
+  let tvMod: Promise<typeof import('../scripts/tv')> | null = null;
+  const tvLog = (m: string) => { const w = window as unknown as { __tvlog?: string[] }; (w.__tvlog ??= []).push(m); };   // 电视启动不了时屏上报错要用（D-496 补）
+  tvLog('base');
+  // 浏览器没有 View Transitions（Chrome 111 以前，如三星电视 Chrome 94）时，ClientRouter fallback="none" 不派发 astro:page-load，
+  // 各页脚本（onPage）、电视模式全不跑（JOSHUA 2026-10-28 三星电视「点选也不出来播放」）。这种浏览器点链接本来就整页加载，每次 load 补发一次
+  if (!('startViewTransition' in (document as object))) {
+    const fire = () => { tvLog('page-load (补发)'); document.dispatchEvent(new Event('astro:page-load')); };
+    if (document.readyState === 'complete') setTimeout(fire); else addEventListener('load', fire, { once: true });
+  }
+  document.addEventListener('astro:page-load', () => {
+    const u = new URL(location.href);
+    let stored: string | null = null;
+    try { stored = localStorage.getItem('tovcore:tv'); } catch {}
+    const tvParam = u.searchParams.get('tv');
+    const w = tvWanted(navigator.userAgent, stored, tvParam);
+    tvLog(`page-load on=${w.on} stored=${stored}`);
+    if (w.store) try { localStorage.setItem('tovcore:tv', w.store); } catch {}
+    if (!w.on) { root.classList.remove('tv', 'tv-dl'); if (tvMod) void tvMod.then((m) => m.hideTv()); return; }
+    // 电视都先到电台开场页，「网页版」「下载电视 App」两个选择在那里同时出（JOSHUA 2026-10-12，改原「安卓电视先跳下载页」）
+    root.classList.toggle('tv-dl', /^\/install\/?$/.test(u.pathname));   // 电视上进下载页只显示电视那段
+    const to = tvRedirect(u.pathname);
+    if (to) return location.replace(tvParam === 'stage' ? `${to}?tv=stage` : to);
+    if (!isTvRadio(u.pathname)) { root.classList.remove('tv'); if (tvMod) void tvMod.then((m) => m.hideTv()); return; }
+    root.classList.add('tv');
+    const stageOnly = tvParam === 'stage';
+    void (tvMod ??= import('../scripts/tv')).then((m) => { tvLog('tv.js loaded'); m.showTv(stageOnly ? { stage: true } : undefined); tvLog('showTv'); }, (e) => tvLog(`tv.js failed: ${e}`));
+  });
+  // 顶栏「分享」（D-82）：每一页都能分享 / 复制自己的短网址
+  document.addEventListener('click', (e) => {
+    if (!(e.target as HTMLElement).closest('[data-share-page]')) return;
+    import('../scripts/share').then(({ share, pageUrl }) => share(pageUrl(), document.title));
+  });
+  // CSS 管不到的：属性、<title>、<option> 里的文字（D-43）
+  const applyAttrs = () => {
+    document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
+      const v = t(el.dataset.zh || '', el.dataset.en || el.dataset.zh || '');
+      const a = el.dataset.i18n!;
+      if (a === 'text') el.textContent = v;
+      else el.setAttribute(a, v);
+    });
+    root.lang = lang() === 'en' ? 'en' : isHant() ? 'zh-Hant' : 'zh-Hans';
+  };
+  window.addEventListener('tovcore:lang', applyAttrs);
+  // 换页（D-63）：新页面的 <html> 属性会换掉，把语言、歌词开关、播放条状态带过去
+  document.addEventListener('astro:before-swap', (e) => {
+    const nd = (e as any).newDocument as Document, nr = nd.documentElement;
+    for (const k of ['lang', 'lyrics', 'srcf', 'hant', 'hantReady', 'both', 'theme', 'embed']) { const v = root.dataset[k]; if (v) nr.dataset[k] = v; }
+    nr.lang = root.lang;
+    for (const c of ['has-player', 'tv', 'tv-dl']) if (root.classList.contains(c)) nr.classList.add(c);
+    if (document.body.classList.contains('has-ibar')) nd.body.classList.add('has-ibar');
+  });
+  function syncMobilePreferences() {
+    const here = location.pathname.replace(/\/$/, '') || '/';
+    try {
+      if (['/browse', '/pick', '/week'].includes(here)) localStorage.setItem('tovcore:pick-tab', here);
+      const pick = localStorage.getItem('tovcore:pick-tab');
+      if (pick && ['/browse', '/pick', '/week'].includes(pick)) document.querySelector<HTMLAnchorElement>('.tabbar [data-pick-tab]')?.setAttribute('href', pick);
+    } catch {}
+    const dark = root.dataset.theme === 'dark' || (!root.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => { m.content = (here === '/' || here === '/radio') ? '#000000' : dark ? '#11182B' : '#FFFFFF'; });
+  }
+  addEventListener('tovcore:theme', syncMobilePreferences);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncMobilePreferences);
+  document.addEventListener('astro:page-load', () => { applyAttrs(); sync(); syncHant(); syncMobilePreferences(); });
+  // 记住最后打开的页面（D-407）：只在装成网页 App（主屏幕图标）时存；投稿 / 加入 / 投屏遥控这类填一半或一次性的页不存
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+  document.addEventListener('astro:page-load', () => {
+    if (!standalone()) return;
+    const p = location.pathname;
+    if (/^\/(submit|join|remote|projector|show|lab|install)(\/|$)/.test(p)) return;
+    const q = new URLSearchParams(location.search); q.delete('source');
+    const s = q.toString();
+    try { localStorage.setItem('tovcore-last', p + (s ? '?' + s : '') + location.hash); } catch {}
+  });
+</script>
+
+<style>
+  .top { background: var(--surface); border-bottom: 1px solid var(--border); padding-top: env(safe-area-inset-top); } /* 装成网页 App 时让出刘海 */
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; }
+  .bar > :not(.topnav) { flex-shrink: 0; } /* 登录键、语言开关永远同一行；挤的时候导航自己收窄 / 横向滑 */
+  .home:hover { text-decoration: none; }
+  .persist { display: contents; }
+  .topnav { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .topnav::-webkit-scrollbar { display: none; }
+  .topnav a { color: var(--text-secondary); padding: 6px 10px; border-radius: 8px; font-size: .9375rem; white-space: nowrap; }
+  @media (max-width: 1100px) { .topnav a { padding: 6px 7px; } .bar { gap: 8px; } }
+  .topnav a:hover { background: var(--surface-soft); color: var(--text-primary); text-decoration: none; }
+  .topnav a.on { color: var(--link); font-weight: 600; }
+  .langsw { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 2px; gap: 2px; }
+  .langsw button {
+    font: inherit; font-size: .8125rem; cursor: pointer; border: 0; background: none;
+    color: var(--text-secondary); padding: 4px 10px; border-radius: 999px;
+  }
+  .langsw button[aria-checked="true"] { background: var(--surface-soft); color: var(--link); font-weight: 600; }
+  .lgrp { display: contents; }
+  /* 「双语」（D-120）和中文 / EN 同一个胶囊，左边一道竖线隔开 */
+  .langsw .bothsw { position: relative; margin-left: 5px; }
+  .langsw .bothsw::before { content: ''; position: absolute; left: -4px; top: 6px; bottom: 6px; border-left: 1px solid var(--border); }
+  .langsw .bothsw[aria-pressed="true"] { background: var(--surface-soft); color: var(--link); font-weight: 600; }
+  .sharepg {
+    display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: .8125rem; cursor: pointer;
+    border: 1px solid var(--border); background: none; color: var(--text-secondary); padding: 5px 10px; border-radius: 999px;
+  }
+  .sharepg:hover { background: var(--surface-soft); color: var(--link); }
+  main { padding: 28px 0 48px; }
+  .foot { border-top: 1px solid var(--divider); padding: 24px 0 32px; }
+  .foot p { margin: .3em 0; }
+
+  .tabbar, .mobile-back { display: none; }
+  .tabbar a { position: relative; }
+  .tabbar-ico { width: 28px; height: 28px; display: block; flex-shrink: 0; }
+  .tabbar a.on .tabbar-ico { stroke-width: 2.25; }
+  .tabbar-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  @media (max-width: 640px) {
+    .top[data-mobile-root] { display: none; }
+    .topnav, .top .home, .top .langsw, .top :global(.authbtn) { display: none; }
+    .mobile-back { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; color: var(--text-primary); }
+    .foot { display: none; }
+    body { padding-bottom: calc(var(--mobile-tabs-height) + env(safe-area-inset-bottom)); }
+    .bar { min-height: 56px; }
+    .sharepg { padding: 6px 6px; } .sharepg .sl { display: none; } /* 手机上只留图标 */
+    .bar { gap: 4px; }
+    .langsw button { padding: 4px 6px; }
+    .langsw .bothsw { margin-left: 3px; }
+    .langsw .bothsw::before { left: -3px; }
+    /* 加了「双语」后 360 宽英文界面放不下（D-120）：logo、登录键、分享键各收一点 */
+    .home { zoom: .85; }
+    .persist :global(.authbtn) { padding-left: 10px; padding-right: 10px; }
+    main { padding-top: 16px; }
+    .langsw { margin-left: auto; } /* 手机上导航收起后，语言开关和登录按钮靠右挨着 */
+    .tabbar {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    /* 底栏统一为实底无字大图标样式（JOSHUA 2026-11-29） */
+    .tabbar a {
+      display: flex; align-items: center; justify-content: center;
+      min-width: 0; min-height: 56px; padding: 0; color: var(--text-secondary);
+    }
+    .tabbar a:hover { text-decoration: none; }
+    .tabbar a.on { color: var(--link); }
+    .foot { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+    :global(body.has-bottombar) .foot { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
+  }
+</style>

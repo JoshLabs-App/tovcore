@@ -1,0 +1,231 @@
+---
+// 维基式资料修改（D-303 / D-309 / D-310，同 iOS Screens/EditSong.swift、安卓 ui/EditSong.kt）：歌曲页「修改歌曲资料」表单 + 「修改历史」+ 浏览器里补盖最新修订。
+// 入口 [data-ed-open]、历史 #ed-hist、现值 #ed-data 由 lib/ssr/song-render.ts 拼进正文；这里只有弹窗、脚本和样式。
+// 改了直接生效（App 当场、网站这一页当场补盖、搜索引擎看到的等下次部署）；超额给「申请放宽」；新账号大改动等管理员。
+import { T } from '../lib/ssr/html';
+import taxonomy from '../../../data/taxonomy.json';
+import { SCENES } from '../lib/tempo';
+import { STYLES } from '../lib/style-names';
+import { ERAS } from '../lib/era';
+import { LANGS } from '../lib/revisions';
+const opts = {
+  theme: taxonomy.themes.map((x) => [x.code, x.zh, x.en]),
+  scene: Object.entries(SCENES).map(([k, v]) => [k, v.zh, v.en]),
+  style: STYLES.map((x) => [x.code, x.zh, x.en]),
+  era: ERAS.map((x) => [x.key, x.zh, x.en]),
+  lang: LANGS,
+};
+---
+<dialog id="ed-dlg" class="ed-dlg" aria-labelledby="ed-title">
+  <form id="ed-form" method="dialog">
+    <div class="ed-top"><h2 id="ed-title"><Fragment set:html={T('修改歌曲资料', 'Edit song info')} /></h2><button type="button" class="linkbtn" id="ed-x" aria-label="关闭">✕</button></div>
+    <div class="ed-body" id="ed-body"></div>
+    <label class="small" for="ed-reason"><Fragment set:html={T('改了什么、依据（选填）', 'What changed and why (optional)')} /></label>
+    <input id="ed-reason" type="text" maxlength="200">
+    <p class="small muted"><Fragment set:html={T('改了马上生效，所有人都能在「修改历史」里看到是谁改的、改了什么。', 'Changes go live right away; everyone can see who changed what in the edit history.')} /></p>
+    <p class="small err" id="ed-err" role="alert" hidden></p>
+    <p class="small" id="ed-more" hidden><button type="button" class="btn" id="ed-more-btn"><Fragment set:html={T('申请放宽', 'Ask for a higher limit')} /></button></p>
+    <button type="submit" class="btn btn--primary wide" id="ed-send"><Fragment set:html={T('保存', 'Save')} /></button>
+  </form>
+</dialog>
+<script is:inline type="application/json" id="ed-opts" set:html={JSON.stringify(opts)} />
+<script>
+  import { t, h, lang } from '../scripts/i18n';
+  import { getClient, getUser, onAuthChange } from '../scripts/auth';
+  import { toast } from '../scripts/store';
+  import { onPage } from '../scripts/page';
+  import { FIELD_NAME, SONG_FIELDS, text as vText, list as vList, type RevValue } from '../lib/revisions';
+
+  type Opt = [string, string, string];
+  type Data = { title: string; artist: string; albums: string[]; lyricist: string; composer: string; year: string; lang: string; tempo: string; era: string;
+    style: string[]; scripture: string[]; theme: string[]; scene: string[]; albumSongs: string[] };
+  type Row = { id: number; batch_id: string; field: string; value: RevValue; prev: RevValue; author_name: string; is_admin: boolean; reason: string | null;
+    status: string; created_at: string; voided_at: string | null; report_count: number };
+  const ERR: Record<string, [string, string]> = {
+    rate_limited_day: ['今天的修改次数已用完', 'You’ve used up today’s edits'], rate_limited_hour: ['这一小时的修改次数已用完，稍后再试', 'Hourly edit limit reached, try again later'],
+    spam: ['内容里不能有网址、电话、微信 / QQ 等联系方式', 'Links, phone numbers and contact handles aren’t allowed'], banned: ['你的账号已被停止修改资料', 'Your account can no longer edit'],
+    too_many_items: ['一次改得太多了，请分几次提交', 'Too many changes at once — split them up'], bad_value: ['填写的格式不对', 'Some values aren’t in the right format'],
+    bad_field: ['填写的格式不对', 'Some values aren’t in the right format'], not_signed_in: ['请先登录', 'Please sign in first'], own_revision: ['不能举报自己的修改', 'You can’t report your own edit'],
+  };
+  const errText = (m: string) => { const k = Object.keys(ERR).find((x) => m === x || m.startsWith(x)); return k ? t(ERR[k][0], ERR[k][1]) : m; };
+  const esc = (x: string) => x.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const split = (s: string) => s.split(/[、,，;；\n]/).map((x) => x.trim()).filter(Boolean);
+  const same = (a: RevValue, b: RevValue) => JSON.stringify(a) === JSON.stringify(b);
+  const ALBUM_WIDE = new Set(['artist', 'year', 'lang', 'era', 'style']);
+
+  onPage('#ed-hist', (_el, signal) => {
+    const hist = document.getElementById('ed-hist') as HTMLDetailsElement, songId = hist.dataset.song!;
+    const data: Data = JSON.parse(document.getElementById('ed-data')?.textContent || '{}');
+    const opts: Record<string, Opt[]> = JSON.parse(document.getElementById('ed-opts')!.textContent || '{}');
+    const name = (field: string, code: string) => { const o = (opts[field] ?? []).find((x) => x[0] === code); return o ? (lang() === 'en' ? o[2] : o[1]) : code; };
+    const show = (field: string, v: RevValue): string => {
+      if (v === null || v === undefined) return t('（原始资料）', '(original)');
+      if (field === 'tempo') return v === 'f' ? t('偏快', 'Fast') : v === 's' ? t('偏慢', 'Slow') : String(v);
+      if (field === 'hidden') return v === true ? t('下架', 'Removed') : t('上架', 'Restored');
+      if (['theme', 'scene', 'style', 'era', 'lang'].includes(field)) return (vList(v) ?? []).map((c) => name(field, c)).join('、');
+      return vText(v) ?? '';
+    };
+    const dlg = document.getElementById('ed-dlg') as HTMLDialogElement, form = document.getElementById('ed-form') as HTMLFormElement;
+    const body = document.getElementById('ed-body')!, err = document.getElementById('ed-err')!, more = document.getElementById('ed-more')!;
+    const reason = document.getElementById('ed-reason') as HTMLInputElement;
+    const sb = () => getClient();
+
+    // ---- 表单 ----
+    const input = (f: string, label: [string, string], val: string, extra = '') =>
+      `<label class="small" for="ed-${f}">${h(label[0], label[1])}</label><input id="ed-${f}" data-f="${f}" type="text" maxlength="200" value="${esc(val)}" ${extra}>`;
+    const select = (f: string, cur: string, none = true) =>
+      `<label class="small" for="ed-${f}">${h(FIELD_NAME[f][0], FIELD_NAME[f][1])}</label><select id="ed-${f}" data-f="${f}">${none ? `<option value="">${t('没标', 'Not set')}</option>` : ''}${
+        (f === 'tempo' ? [['f', '偏快', 'Upbeat'], ['s', '偏慢', 'Slow']] as Opt[] : opts[f] ?? []).map(([k, zh, en]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(lang() === 'en' ? en : zh)}</option>`).join('')}</select>`;
+    const checks = (f: string, cur: string[], max = 0) =>
+      `<fieldset class="ed-checks" data-f="${f}"${max ? ` data-max="${max}"` : ''}><legend class="small">${h(FIELD_NAME[f][0], FIELD_NAME[f][1])}${max ? t(`（最多 ${max} 个）`, ` (up to ${max})`) : ''}</legend>${
+        (opts[f] ?? []).map(([k, zh, en]) => `<label><input type="checkbox" value="${esc(k)}"${cur.includes(k) ? ' checked' : ''}> ${esc(lang() === 'en' ? en : zh)}</label>`).join('')}</fieldset>`;
+    const album = data.albums?.[0];
+    const build = () => {
+      body.innerHTML =
+        `<h3>${t('基本资料', 'Basics')}</h3>` +
+        input('title', FIELD_NAME.title, data.title) + input('artist', FIELD_NAME.artist, data.artist) +
+        input('lyricist', FIELD_NAME.lyricist, data.lyricist) + input('composer', FIELD_NAME.composer, data.composer) +
+        input('year', FIELD_NAME.year, data.year, 'inputmode="numeric"') +
+        input('album', ['专辑（多张用「、」分开）', 'Albums (separate with “、”)'], (data.albums ?? []).join('、')) +
+        `<h3>${t('分类', 'Categories')}</h3>` + select('lang', data.lang, false) + select('tempo', data.tempo) + select('era', data.era) +
+        checks('style', data.style ?? [], 3) +
+        `<h3>${t('经文 / 主题 / 场景', 'Scripture / themes / occasions')}</h3>` +
+        input('scripture', ['经文（如 诗篇 23:1，多处用「、」分开）', 'Scripture (e.g. Psalm 23:1, separate with “、”)'], (data.scripture ?? []).join('、')) +
+        checks('theme', data.theme ?? []) + checks('scene', data.scene ?? []) +
+        (album && (data.albumSongs?.length ?? 0) > 1
+          ? `<h3>${h(`整张专辑《${esc(album)}》`, `Whole album “${esc(album)}”`)}</h3>` + input('albumName', ['专辑名', 'Album name'], album) +
+            `<label class="ed-wide"><input type="checkbox" id="ed-whole"> ${t(`音乐人、年份、语言、年代、风格的改动用到整张专辑（${data.albumSongs.length} 首）`, `Apply artist, year, language, era and style to the whole album (${data.albumSongs.length} songs)`)}</label>`
+          : '');
+      body.querySelectorAll<HTMLFieldSetElement>('fieldset[data-max]').forEach((fs) => fs.addEventListener('change', (e) => {
+        const max = Number(fs.dataset.max), on = fs.querySelectorAll('input:checked');
+        if (on.length > max) (e.target as HTMLInputElement).checked = false;
+      }));
+    };
+    const cur = (): Record<string, RevValue> => {
+      const v = (f: string) => (body.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-f="${f}"]:not(fieldset)`)?.value ?? '').trim();
+      const c = (f: string) => [...body.querySelectorAll<HTMLInputElement>(`fieldset[data-f="${f}"] input:checked`)].map((x) => x.value).sort();
+      const s = (x: string) => x || null;
+      const y = v('year');
+      return { title: s(v('title')), artist: s(v('artist')), album: split(v('album')), lyricist: s(v('lyricist')), composer: s(v('composer')),
+        year: /^\d{4}$/.test(y) ? Number(y) : s(y), lang: s(v('lang')), tempo: s(v('tempo')), era: s(v('era')), style: c('style'),
+        scripture: split(v('scripture')), theme: c('theme'), scene: c('scene'), albumName: s(v('albumName')) };
+    };
+    let start: Record<string, RevValue> = {};
+    const open = () => {
+      if (!getUser()) { toast(t('先登录，才能修改资料', 'Sign in to edit')); document.getElementById('auth-btn')?.click(); return; }
+      build(); start = cur(); err.hidden = true; more.hidden = true; reason.value = ''; dlg.showModal();
+    };
+    document.querySelectorAll<HTMLElement>('[data-ed-open]').forEach((b) => b.addEventListener('click', open, { signal }));
+    document.getElementById('ed-x')!.addEventListener('click', () => dlg.close(), { signal });
+
+    const items = () => {
+      const now = cur(), whole = (document.getElementById('ed-whole') as HTMLInputElement | null)?.checked;
+      const out: { k: string; t: string; f: string; v: RevValue; p?: RevValue }[] = [];
+      for (const f of SONG_FIELDS) {
+        const v = now[f], p = start[f];
+        if (same(v, p)) continue;
+        if (v === null && ['title', 'artist', 'lang'].includes(f)) continue;   // 这几项不能清空
+        if (whole && ALBUM_WIDE.has(f)) for (const id of data.albumSongs) out.push({ k: 'song', t: id, f, v, ...(id === songId ? { p } : {}) });
+        else out.push({ k: 'song', t: songId, f, v, p });
+      }
+      if (album && now.albumName && !same(now.albumName, start.albumName)) out.push({ k: 'album', t: data.artist + '\u0001' + album, f: 'title', v: now.albumName, p: album });
+      return out;
+    };
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const list = items();
+      if (!list.length) { dlg.close(); return; }
+      const { data: r, error } = await (await sb()).rpc('tovcore_revise', { p_items: list, p_reason: reason.value.trim() });
+      if (error) {
+        err.textContent = errText(error.message); err.hidden = false;
+        more.hidden = !error.message.startsWith('rate_limited');
+        return;
+      }
+      dlg.close();
+      const held = (r as { held?: number } | null)?.held ?? 0;
+      toast(held ? t('已提交。你的账号还很新，改动比较大的几项要等管理员确认，其余已经生效', 'Submitted. Your account is new, so bigger changes wait for an admin; the rest are live')
+        : t('已保存，App 里马上生效，网站这一页已更新', 'Saved — live in the apps now and on this page'));
+      await loadHistory(true);
+    }, { signal });
+    document.getElementById('ed-more-btn')!.addEventListener('click', async () => {
+      const msg = prompt(t('说一句你想帮忙整理什么（选填）', 'What would you like to help with? (optional)')) ?? null;
+      if (msg === null) return;
+      const { error } = await (await sb()).rpc('tovcore_limit_request', { p_message: msg.trim() });
+      if (error) toast(errText(error.message));
+      else { more.innerHTML = `<span class="muted">${t('已申请放宽，管理员看过后就能继续改', 'Request sent — you can keep editing once an admin approves')}</span>`; }
+    }, { signal });
+
+    // ---- 修改历史 + 补盖（D-310：网站是构建时盖的，这一页在浏览器里再盖上最新的） ----
+    const list = hist.querySelector('.ed-list')!;
+    let rows: Row[] | null = null, admin = false;
+    const overlay = () => {
+      const live = new Map<string, RevValue>();
+      for (const r of rows ?? []) if (r.status === 'live' && !r.voided_at && !live.has(r.field)) live.set(r.field, r.value);
+      const set = (sel: string, v: string | undefined) => { const el = document.querySelector<HTMLElement>(sel); if (el && v) el.textContent = v; };
+      const v = (f: string) => (live.has(f) && live.get(f) !== null ? live.get(f)! : undefined);
+      set('[data-page="song"] h1', vText(v('title') ?? null));
+      const dd = (zh: string, val: string | undefined) => {
+        if (val === undefined) return;
+        const el = document.querySelector<HTMLElement>(`dl.info dd[data-k="${zh}"]`);
+        if (el) el.textContent = val;
+      };
+      dd('作词', vText(v('lyricist') ?? null)); dd('作曲', vText(v('composer') ?? null)); dd('年份', vText(v('year') ?? null));
+      const al = vList(v('album') ?? null); if (al) dd('专辑', al.map((x) => `《${x}》`).join(' '));
+    };
+    const row = (r: Row) => {
+      const voided = !!r.voided_at, held = r.status === 'held';
+      const acts = [
+        getUser() && !r.is_admin ? `<button type="button" class="linkbtn" data-ed-act="report" data-id="${r.id}">${t('举报', 'Report')}</button>` : '',
+        admin ? `<button type="button" class="linkbtn" data-ed-act="restore" data-id="${r.id}">${t('退回到这一版', 'Restore this version')}</button>` : '',
+        admin && !voided ? `<button type="button" class="linkbtn hs-danger" data-ed-act="void" data-batch="${esc(r.batch_id)}">${t('作废这次提交', 'Void this submission')}</button>` : '',
+      ].filter(Boolean).join(' · ');
+      return `<li${voided ? ' class="ed-void"' : ''}><b>${h(FIELD_NAME[r.field]?.[0] ?? r.field, FIELD_NAME[r.field]?.[1] ?? r.field)}</b>${
+        voided ? ` <span class="err">${t('已作废', 'Voided')}</span>` : ''}${held ? ` <span class="muted">${t('等管理员确认', 'Awaiting admin')}</span>` : ''}<br>` +
+        `<span class="ed-diff">${esc(r.prev === null || r.prev === undefined ? '—' : show(r.field, r.prev))} → ${esc(show(r.field, r.value))}</span><br>` +
+        `<span class="muted">${esc([r.author_name, r.is_admin ? t('管理员', 'Admin') : '', new Date(r.created_at).toLocaleString(), r.reason ?? ''].filter(Boolean).join(' · '))}</span>${acts ? `<br>${acts}` : ''}</li>`;
+    };
+    const paint = () => { list.innerHTML = rows === null ? t('读取中…', 'Loading…') : rows.length ? `<ul>${rows.map(row).join('')}</ul>` : t('还没有人改过', 'No edits yet'); };
+    async function loadHistory(force = false) {
+      if (rows && !force) return;
+      const c = await sb();
+      const [{ data }, a] = await Promise.all([c.rpc('tovcore_revisions_history', { p_kind: 'song', p_target: songId }), getUser() ? c.rpc('tovcore_is_admin') : Promise.resolve({ data: false })]);
+      rows = (data ?? []) as Row[]; admin = a.data === true;
+      paint(); overlay();
+      const n = rows.filter((r) => !r.voided_at && r.status === 'live').length;
+      hist.querySelector('summary')!.textContent = n ? t(`修改历史（${n}）`, `Edit history (${n})`) : t('修改历史', 'Edit history');
+    }
+    hist.addEventListener('toggle', () => { if (hist.open) { paint(); loadHistory(); } }, { signal });
+    list.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ed-act]');
+      if (!b) return;
+      const act = b.dataset.edAct, c = await sb();
+      const { error } = act === 'report' ? await c.rpc('tovcore_revision_report', { p_id: Number(b.dataset.id) })
+        : act === 'restore' ? await c.rpc('tovcore_revision_restore', { p_id: Number(b.dataset.id) })
+        : await c.rpc('tovcore_revision_void_batch', { p_batch: b.dataset.batch });
+      if (error) { toast(errText(error.message)); return; }
+      toast(act === 'report' ? t('已举报，3 个人举报会自动退回', 'Reported — 3 reports undo it automatically') : act === 'restore' ? t('已退回到这一版', 'Restored this version') : t('这次提交已作废', 'Submission voided'));
+      await loadHistory(true);
+    }, { signal });
+    onAuthChange(() => { if (rows) loadHistory(true); }, signal);
+    loadHistory();   // 进页就拉一次：有新修订就补盖，并在标题上显示条数
+  });
+</script>
+<style is:global>
+  .ed-dlg { width: min(560px, calc(100vw - 32px)); max-height: 88vh; border: 1px solid var(--border); border-radius: 14px; padding: 16px; background: var(--surface, #fff); color: var(--text); }
+  .ed-dlg form { display: flex; flex-direction: column; gap: 6px; }
+  .ed-dlg .ed-top { display: flex; justify-content: space-between; align-items: center; }
+  .ed-dlg h2 { margin: 0; font-size: 1.1rem; }
+  .ed-dlg h3 { margin: 14px 0 2px; font-size: .95rem; }
+  .ed-body { display: flex; flex-direction: column; gap: 4px; }
+  .ed-dlg input[type="text"], .ed-dlg select { width: 100%; }
+  .ed-checks { border: 0; padding: 0; margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .ed-checks legend { width: 100%; margin-bottom: 2px; }
+  .ed-checks label, .ed-wide { font-size: .9rem; }
+  .ed-wide { margin-top: 6px; }
+  .ed-line { margin: 8px 0 0; }
+  .ed-hist { margin-top: 6px; }
+  .ed-hist summary { cursor: pointer; color: var(--muted); }
+  .ed-list ul { list-style: none; padding: 0; margin: 6px 0 0; }
+  .ed-list li { padding: 6px 0; border-top: 1px solid var(--border); }
+  .ed-void .ed-diff { text-decoration: line-through; }
+</style>

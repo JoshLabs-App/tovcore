@@ -1,0 +1,101 @@
+---
+// 选歌模板（带敬拜的人按本周主题选歌的参考做法）。只讲方法，不点名具体歌。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+
+const zhTpl = `【本周敬拜歌单】日期：____
+主题句：________（讲道经文：________）
+核心词：________
+
+1. 呼召 / 赞美（快）：________　调：__　速度：__
+   为什么放这里：________
+2. 赞美（快 / 中）：________　调：__　速度：__
+3. 回应主题（中）：________　调：__　速度：__
+   这首怎么对应主题：________
+4. 敬拜 / 委身（慢）：________　调：__　速度：__
+5. 差遣（可选）：________　调：__　速度：__
+
+自查：□ 神学性看过评鉴依据　□ 新歌不超过 1 首　□ 相邻两首调和速度接得上　□ 歌词和讲道对得上
+给团队的话：________`;
+
+const enTpl = `[This Week's Worship Set] Date: ____
+Theme line: ________ (Sermon text: ________)
+Key word: ________
+
+1. Call to worship / Praise (fast): ________  Key: __  Tempo: __
+   Why it opens: ________
+2. Praise (fast / mid): ________  Key: __  Tempo: __
+3. Responding to the theme (mid): ________  Key: __  Tempo: __
+   How it fits the theme: ________
+4. Worship / Commitment (slow): ________  Key: __  Tempo: __
+5. Sending (optional): ________  Key: __  Tempo: __
+
+Check: [ ] Read the theology review  [ ] At most 1 new song  [ ] Keys and tempos flow  [ ] Lyrics match the sermon
+Note to the team: ________`;
+---
+<Base title="选歌模板" titleEn="Set Planning Template" description="带敬拜的人怎么按本周主题选歌：路径、方法和一份可以复制的选歌模板。">
+  <article data-page="guide" class="wrap">
+    <div class="card prose">
+      <h1><T zh="按本周主题选歌：模板" en="Choosing Songs for This Week’s Theme: A Template" /></h1>
+      <T block zh="给带敬拜的同工参考。下面是一套常用的做法，唱什么仍由你和牧者决定。" en="A reference for worship leaders. This is one common way to plan a set, and what to sing is still up to you and your pastors." />
+
+      <h2><T zh="一、先定主题句" en="1. Start with a theme line" /></h2>
+      <T block zh="从这周讲道里抓一句经文、一个核心词（例如「盼望」「十字架」「感恩」），整套歌都围着它。还不知道讲道内容，就先问牧者。" en="Take one verse and one key word from this week’s sermon (e.g. hope, the cross, thanksgiving) and build the whole set around it. If you don’t know the sermon yet, ask your pastor first." />
+
+      <h2><T zh="二、在唱到上找歌" en="2. Find songs on TovCore" /></h2>
+      <ol>
+        <li><T><Fragment slot="zh"><a href="/browse">分类</a> →「主题」，搜核心词，进主题页看全部歌。</Fragment><Fragment slot="en"><a href="/browse">Browse</a> → Topics, search the key word, open the topic page.</Fragment></T></li>
+        <li><T><Fragment slot="zh">讲道经文定了：<a href="/browse">分类</a> →「经文书卷」，找引用同一卷书的歌。</Fragment><Fragment slot="en">If the sermon text is set: <a href="/browse">Browse</a> → Books, find songs drawing on the same book.</Fragment></T></li>
+        <li><T zh="记得歌名或一句歌词：直接用首页搜索框，繁简都能搜。" en="Remember a title or a line? Use the search box on the home page." /></li>
+        <li><T zh="进歌曲页看紫色星和「查看评鉴依据」，确认歌词讲得准。" en="On the song page, check the purple stars and “See the review” to make sure the lyrics are sound." /></li>
+        <li><T><Fragment slot="zh">点「＋选入歌单」，到 <a href="/playlists">我的歌单</a> 排顺序（登录后有歌就自动公开），再用「分享」或「复制为文字」发给团队。</Fragment><Fragment slot="en">Tap “+ Add to playlist”, put them in order in <a href="/playlists">My Playlists</a> (signed in, it goes public automatically), then send with “Share” or “Copy as text”.</Fragment></T></li>
+      </ol>
+
+      <h2><T zh="三、按流程排（一般 4–5 首）" en="3. Order the set (usually 4–5 songs)" /></h2>
+      <table>
+        <thead><tr><th><T zh="位置" en="Slot" /></th><th><T zh="作用" en="Purpose" /></th><th><T zh="首数 / 节奏" en="Songs / tempo" /></th></tr></thead>
+        <tbody>
+          <tr><td><T zh="呼召 / 赞美" en="Call / Praise" /></td><td><T zh="宣告神是谁，把会众带进来" en="Declare who God is; gather the people" /></td><td><T zh="1–2 首，快" en="1–2, fast" /></td></tr>
+          <tr><td><T zh="回应主题" en="Theme" /></td><td><T zh="歌词直接唱本周主题，和讲道经文对得上" en="Lyrics sing this week’s theme and match the sermon text" /></td><td><T zh="1–2 首，中" en="1–2, mid" /></td></tr>
+          <tr><td><T zh="敬拜 / 委身" en="Worship / Commitment" /></td><td><T zh="从「神做了什么」转到「我怎么回应」" en="From what God has done to how we respond" /></td><td><T zh="1 首，慢" en="1, slow" /></td></tr>
+          <tr><td><T zh="差遣（可选）" en="Sending (optional)" /></td><td><T zh="散会前或讲道后，带着主题出去" en="At the close or after the sermon, carry the theme out" /></td><td><T zh="1 首" en="1" /></td></tr>
+        </tbody>
+      </table>
+
+      <h2><T zh="四、挑歌时看三件事" en="4. Three things to check" /></h2>
+      <ul>
+        <li><T zh="神学：看评鉴依据，歌词没有偏差。" en="Theology: read the review; the lyrics are sound." /></li>
+        <li><T zh="会众熟悉：一套里新歌最多 1 首，其余挑会众会唱的。" en="Familiarity: at most one new song per set; the rest the congregation knows." /></li>
+        <li><T zh="接得上：相邻两首的调和速度不要跳太大。" en="Flow: keys and tempos of neighbouring songs shouldn’t jump too far." /></li>
+      </ul>
+
+      <h2><T zh="五、在歌单里用模板" en="5. Use the template in a playlist" /></h2>
+      <T block><Fragment slot="zh"><p>到 <a href="/playlists">我的歌单</a> 点「新建歌单」（不填名字就用下个主日日期），在歌单上填主题句和讲道经文（可不填）。在歌曲旁边点「＋」选进来，用 ↑ ↓ 按上面四个位置的先后排好顺序就行，不用另外标位置。「复制为文字」会带上主题和经文。</p></Fragment><Fragment slot="en"><p>In <a href="/playlists">My Playlists</a>, tap “New playlist” (leave the name blank for next Sunday’s date) and fill in the theme and Scripture on the playlist if you like. Tap “+” next to songs to add them, then use ↑ ↓ to put them in the order of the four slots above — no need to tag slots. “Copy as text” includes the theme and Scripture.</p></Fragment></T>
+
+      <h2><T zh="六、或者复制成文字自己填" en="6. Or copy it as text" /></h2>
+      <pre class="tpl" data-tpl-zh={zhTpl} data-tpl-en={enTpl}><T zh={zhTpl} en={enTpl} /></pre>
+      <p><button type="button" class="btn btn--primary" id="copy-tpl"><T zh="复制模板" en="Copy template" /></button></p>
+    </div>
+  </article>
+</Base>
+
+<script>
+  import { t, lang } from '../scripts/i18n';
+  import { toast } from '../scripts/store';
+  import { onPage } from '../scripts/page';
+
+  onPage('[data-page="guide"]', (_el, signal) => {
+    document.getElementById('copy-tpl')?.addEventListener('click', async () => {
+      const pre = document.querySelector<HTMLElement>('.tpl')!;
+      const text = lang() === 'en' ? pre.dataset.tplEn! : pre.dataset.tplZh!;
+      try { await navigator.clipboard.writeText(text); toast(t('模板已复制，可以贴进备忘录或团队群', 'Template copied. Paste it into your notes or team chat')); }
+      catch { toast(t('复制失败，请手动选中复制', 'Copy failed. Please select and copy it manually')); }
+    });
+  });
+</script>
+
+<style>
+  .tpl { white-space: pre-wrap; font-size: 0.9rem; line-height: 1.7; padding: 1rem; border-radius: 8px; background: var(--surface-2, rgba(127,127,127,.08)); overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+  th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--border, rgba(127,127,127,.25)); vertical-align: top; }
+</style>

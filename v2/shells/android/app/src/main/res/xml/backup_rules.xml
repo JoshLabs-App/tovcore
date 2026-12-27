@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="sharedpref" path="tov_pack_store_v3.xml" />
+    <exclude domain="sharedpref" path="tov_host_cfg.xml" />
+    <exclude domain="sharedpref" path="tov_v2_vault.xml" />
+    <exclude domain="file" path="pack_store_v3/" />
+</full-backup-content>

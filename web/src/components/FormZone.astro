@@ -1,0 +1,103 @@
+---
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+---
+<section data-form-zone>
+  <p class="small muted"><T zh="只放画面是歌词或歌谱的视频，跟着唱、跟着弹" en="Only videos that show the lyrics or the chord chart" /></p>
+  <div class="fz-modes" role="group" {...ia('aria-label', '视频类型', 'Video type')}>
+    <button type="button" data-fz-form="lyric" aria-pressed="true"><T zh="纯歌词" en="Lyrics" /><span data-fz-count></span></button>
+    <button type="button" data-fz-form="chord" aria-pressed="false"><T zh="歌谱" en="Charts" /><span data-fz-count></span></button>
+  </div>
+  <div class="fz-cats" role="group" {...ia('aria-label', '场景 / 主题', 'Occasion / topic')}></div>
+  <p class="fz-status muted" role="status"><T zh="载入中…" en="Loading…" /></p>
+  <button type="button" class="btn fz-retry" hidden><T zh="重试" en="Retry" /></button>
+  <div class="fz-play" hidden><button type="button" class="btn btn--primary" data-fz-play><i class="i-play" aria-hidden="true"></i><T zh="全部播放" en="Play all" /></button><button type="button" class="btn" data-fz-shuffle><T zh="随机播放" en="Shuffle" /></button></div>
+  <ul class="fz-list"></ul>
+  <button type="button" class="btn fz-more" hidden><T zh="显示更多" en="Show more" /></button>
+</section>
+<script>
+  import { onPage } from '../scripts/page';
+  import { t, h } from '../scripts/i18n';
+  import { tagFix, tagKey } from '../scripts/tagvote';
+  import { theoPill } from '../lib/icons';
+  import { toast } from '../scripts/store';
+  import * as P from '../scripts/player';
+  type Row = [string, string, string, number | null, string, string[], string[], string[]];
+  type Data = { rows: Row[]; cats: [string, string, string][] };
+  let dataP: Promise<Data> | null = null;
+  const data = () => dataP ??= fetch('/form-videos.json').then((r) => { if (!r.ok) throw Error(String(r.status)); return r.json() as Promise<Data>; }).catch((e) => { dataP = null; throw e; });
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  onPage<HTMLElement>('[data-form-zone]', (el, signal) => {
+    const $ = <E extends HTMLElement = HTMLElement>(s: string) => el.querySelector<E>(s)!;
+    let loaded: Data | null = null, loading = false, form = 'lyric', cat = '', shown = 60, filtered: Row[] = [];
+    const forms = new Map<string, string[]>();
+    const paintPlaying = () => el.querySelectorAll<HTMLButtonElement>('[data-fz-song]').forEach((b) => {
+      const on = b.dataset.fzSong === P.current()?.id && P.isPlaying();
+      b.innerHTML = `<i class="${on ? 'i-pause' : 'i-play'}" aria-hidden="true"></i>`;
+      b.setAttribute('aria-label', on ? t('暂停', 'Pause') : t('播放', 'Play'));
+      b.setAttribute('aria-pressed', String(on));
+    });
+    function paint() {
+      if (!loaded) return;
+      const pool = loaded.rows.filter((r) => (forms.get(r[0]) ?? r[5]).includes(form));
+      const cats = loaded.cats.map(([k, zh, en]) => ({ k, zh, en, n: pool.filter((r) => (k.startsWith('s:') ? r[7] : r[6]).includes(k.slice(2))).length })).filter((c) => c.n);
+      filtered = cat ? pool.filter((r) => (cat.startsWith('s:') ? r[7] : r[6]).includes(cat.slice(2))) : pool;
+      for (const b of el.querySelectorAll<HTMLElement>('[data-fz-form]')) {
+        b.setAttribute('aria-pressed', String(b.dataset.fzForm === form));
+        b.querySelector('[data-fz-count]')!.textContent = ` · ${loaded.rows.filter((r) => (forms.get(r[0]) ?? r[5]).includes(b.dataset.fzForm!)).length}`;
+      }
+      $('.fz-cats').innerHTML = [{ k: '', zh: '全部', en: 'All', n: pool.length }, ...cats].map((c) => `<button type="button" data-fz-cat="${esc(c.k)}" aria-pressed="${cat === c.k}">${esc(t(c.zh, c.en))} · ${c.n}</button>`).join('');
+      $('.fz-status').hidden = filtered.length > 0;
+      $('.fz-status').textContent = form === 'chord' ? t('歌谱视频还很少，正在收录；在歌曲页「标签」里标「和弦谱」也会出现在这里', 'Few chord-chart videos yet. Tag songs as “Chord chart” to add them here') : t('这一类还没有', 'Nothing here yet');
+      $('.fz-play').hidden = !filtered.length;
+      $('.fz-more').hidden = filtered.length <= shown;
+      $('.fz-list').innerHTML = filtered.slice(0, shown).map((r) => `<li><a href="/song/${encodeURIComponent(r[0])}/"><b class="title-font">${esc(r[1])}</b><span class="small muted">${esc(r[2])}</span></a>${theoPill(r[3])}<button type="button" data-fz-song="${esc(r[0])}" aria-label="${esc(t('播放', 'Play'))}"></button></li>`).join('');
+      paintPlaying();
+    }
+    async function load() {
+      if (loading || loaded) return;
+      loading = true; $('.fz-retry').hidden = true;
+      try {
+        const [d, fix] = await Promise.all([data(), tagFix().catch(() => null)]);
+        if (signal.aborted) return;
+        loaded = d;
+        for (const r of d.rows) { const f = fix?.multi.get(tagKey('song', r[0], 'form')); if (f) forms.set(r[0], f.values); }
+        paint();
+      } catch {
+        if (!signal.aborted) { $('.fz-status').textContent = t('没连上，稍后再试', 'Couldn’t connect. Try again later'); $('.fz-retry').hidden = false; }
+      } finally { loading = false; }
+    }
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { io.disconnect(); void load(); } });
+    io.observe(el); signal.addEventListener('abort', () => io.disconnect());
+    el.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b) return;
+      if (b.matches('.fz-retry')) return void load();
+      if (b.dataset.fzForm) { form = b.dataset.fzForm; cat = ''; shown = 60; return paint(); }
+      if (b.hasAttribute('data-fz-cat')) { cat = cat === b.dataset.fzCat ? '' : b.dataset.fzCat!; shown = 60; return paint(); }
+      if (b.matches('.fz-more')) { shown += 60; return paint(); }
+      if (!b.matches('[data-fz-song], [data-fz-play], [data-fz-shuffle]')) return;
+      const id = b.dataset.fzSong;
+      if (id === P.current()?.id && P.currentVideo() === filtered.find((r) => r[0] === id)?.[4]) return P.toggle();
+      try {
+        const tracks = await P.tracksFromIds(filtered.map((r) => r[0]), Object.fromEntries(filtered.map((r) => [r[0], r[4]])));
+        if (signal.aborted || !tracks.length) return;
+        P.playNow(tracks, id ? Math.max(0, tracks.findIndex((r) => r.id === id)) : -1, { shuffle: b.hasAttribute('data-fz-shuffle') });
+      } catch { if (!signal.aborted) toast(t('没连上，稍后再试', 'Couldn’t connect. Try again later')); }
+    }, { signal });
+    addEventListener('tovcore:player', paintPlaying, { signal });
+    addEventListener('tovcore:lang', paint, { signal });
+  });
+</script>
+<style>
+  .fz-modes, .fz-play { display: flex; gap: 10px; margin: 12px 0; }
+  .fz-modes button { flex: 1; padding: 14px 8px; min-height: 48px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer; }
+  .fz-modes button[aria-pressed='true'] { border-color: var(--link); color: var(--link); }
+  .fz-cats { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fz-cats :global(button) { min-height: 36px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border); background: none; color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer; }
+  .fz-cats :global(button[aria-pressed='true']) { color: var(--link); border-color: var(--link); }
+  .fz-list { padding: 0; list-style: none; }
+  .fz-list :global(li) { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--divider); }
+  .fz-list :global(a) { flex: 1; min-width: 0; color: var(--text-primary); }
+  .fz-list :global(a > *) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fz-list :global(button) { flex: none; width: 48px; height: 48px; border: 0; border-radius: 50%; background: none; color: var(--link); font-size: 18px; display: grid; place-items: center; cursor: pointer; }
+</style>

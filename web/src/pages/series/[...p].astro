@@ -1,0 +1,8 @@
+---
+// 系列页 /series/<id>/（D-420，跟安卓 D-418；id 见 data/series.json）。同 /topic/：打开时才生成（D-132），版面和数据见 components/ListPage.astro。
+import ListPage from '../../components/ListPage.astro';
+import { listPaths } from '../../lib/ssr/list-view';
+export const getStaticPaths = () => listPaths('series');
+const { view } = Astro.props;
+---
+<ListPage view={view} />

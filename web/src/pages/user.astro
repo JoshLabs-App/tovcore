@@ -1,0 +1,189 @@
+---
+// 个人页 /u/<短码>（D-60）：public/_redirects 把 /u/* 改写到这页，前端从网址取短码、调库里的 tovcore_profile。
+// 列这个人公开的歌单（D-141：有歌就公开）。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+<Base noindex title="个人歌单" titleEn="Playlists by" description="这位弟兄姊妹公开的敬拜歌单，附唱到神学评鉴，可以打开、分享或另存为自己的歌单。">
+  <div data-page="user" class="wrap">
+    <p class="small muted kicker"><a href="/week"><T zh="大家的歌单" en="Everyone’s playlists" /></a></p>
+    <h1 id="u-name"><T zh="个人歌单" en="Playlists" /></h1>
+    <p class="muted" id="u-meta"><T zh="正在读取…" en="Loading…" /></p>
+    <div class="acts" id="u-acts" hidden>
+      <button type="button" class="btn" id="u-share"><T zh="分享这页" en="Share this page" /></button>
+      <a class="btn" id="u-edit" href="/playlists" hidden><T zh="管理我的歌单" en="Manage my playlists" /></a>
+      <button type="button" class="btn btn--primary" id="u-follow" hidden></button>
+      <button type="button" class="btn" id="u-radio" hidden><i class="i-play" aria-hidden="true"></i> <T zh="随机播放我的收藏" en="Shuffle my picks" /></button>
+      <span id="u-block"></span>
+    </div>
+    <p class="small muted" id="u-blocked" hidden><T zh="你已屏蔽 TA" en="You blocked this person" /></p>
+    <p><a class="small" id="u-posts" href="/posts" hidden><T zh="TA 的帖子 →" en="Their posts →" /></a></p>
+    <!-- TA 的电台（D-445）：听（临时，我的不改）/ 套用到我的电台 / 跟随电台（TA 的收藏混进我的推荐） -->
+    <section class="card prefs" id="u-tr" hidden>
+      <h2 id="u-tr-h"></h2>
+      <div class="acts">
+        <button type="button" class="btn btn--primary" id="u-tr-play"></button>
+        <button type="button" class="btn" id="u-tr-use"><T zh="套用到我的电台" en="Use as my radio" /></button>
+        <button type="button" class="btn" id="u-tr-follow"></button>
+      </div>
+      <p class="small muted"><T zh="听：临时放 TA 的电台，你的不变 · 套用：把 TA 想听什么照搬成你的 · 跟随：TA 的收藏混进你的推荐" en="Play: just for now · Use: copy their settings · Follow: their picks mix into yours" /></p>
+    </section>
+    <section class="card prefs" id="u-prefs" hidden>
+      <h2><T zh="收听偏好" en="Listening" /> <span class="small muted" id="u-pn"></span></h2>
+      <p class="small songs" id="u-more"></p>
+    </section>
+    <!-- TA 的收藏（D-450）：能试听、能整份复制成我的歌单 -->
+    <section class="card favs" id="u-favs" data-ids="" hidden>
+      <h2 id="u-fh"></h2>
+      <div class="acts">
+        <button type="button" class="btn btn--primary" data-play-ids=""><i class="i-play" aria-hidden="true"></i> <T zh="播放" en="Play" /></button>
+        <button type="button" class="btn" data-play-ids="" data-shuffle><T zh="随机" en="Shuffle" /></button>
+        <button type="button" class="btn" id="u-fcopy"><T zh="复制成我的歌单" en="Copy to my playlists" /></button>
+      </div>
+      <ol id="u-flist"></ol>
+      <button type="button" class="btn" id="u-fall" hidden></button>
+    </section>
+    <div id="u-lists"></div>
+  </div>
+</Base>
+
+<script>
+  import { t, h } from '../scripts/i18n';
+  import { songIndex, toast, createPlaylist } from '../scripts/store';
+  import { cleanExtMap } from '../lib/ext-tracks';
+  import * as P from '../scripts/player';
+  import { getProfile, isCode, profileUrl, redirectOldCode } from '../scripts/public';
+  import { share } from '../scripts/share';
+  import { onPage } from '../scripts/page';
+  import { mosaic } from '../scripts/plcover';
+  import { getListener, isFollowing, isRadioFollowing, setFollow, setRadioFollow } from '../scripts/follow';
+  import { navigate } from 'astro:transitions/client';
+  import { blockToggle, bindBlockToggles, isBlockedUser } from '../scripts/blocks';
+
+  onPage('[data-page="user"]', (_el, signal) => {
+    const $ = (id: string) => document.getElementById(id)!;
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    const fmt = (d: number) => new Date(d).toLocaleDateString(t('zh-CN', 'en-US'), { year: 'numeric', month: 'short', day: 'numeric' });
+    // 线上是 /u/<短码>；本机 npm run dev 不读 _redirects，用 /user/?c=<短码> 测
+    const code = (location.pathname.startsWith('/u/') ? location.pathname.split('/')[2] : new URLSearchParams(location.search).get('c'))?.toLowerCase() ?? '';
+    const fail = (zh: string, en: string) => { $('u-meta').innerHTML = h(zh, en); };
+
+    (async () => {
+      if (!isCode(code)) return fail('链接不对：找不到这个人。', 'Bad link: page not found.');
+      if (await redirectOldCode(code, (c) => (location.pathname.startsWith('/u/') ? `/u/${c}` : `/user/?c=${c}`), 'tovcore_profile_new_code')) return;
+      let pf;
+      try { pf = await getProfile(code); } catch { return fail('读取失败，请检查网络后刷新。', 'Could not load. Check your connection and refresh.'); }
+      if (!pf) return fail('找不到这个人。', 'Page not found.');
+
+      $('u-name').innerHTML = h(`${esc(pf.name)} 的歌单`, `Playlists by ${esc(pf.name)}`);
+      document.title = `${pf.name} · ${t('唱到 - 基督教诗歌', 'TovCore Christian Song Reviews')}`;
+      const n = pf.playlists.length;
+      $('u-meta').innerHTML = n ? h(`${n} 张公开歌单`, `${n} public ${n === 1 ? 'playlist' : 'playlists'}`) : h('还没有公开的歌单。', 'No published playlists yet.');
+      $('u-acts').hidden = false;
+      if (pf.mine) $('u-edit').hidden = false;
+      // TA 的帖子（D-385）、屏蔽（O-133）
+      const posts = $('u-posts') as HTMLAnchorElement;
+      posts.href = `/posts?scope=user&code=${code}&name=${encodeURIComponent(pf.name)}`; posts.hidden = false;
+      if (!pf.mine) {
+        const drawB = () => { $('u-block').innerHTML = blockToggle(code, pf.name); $('u-blocked').hidden = !isBlockedUser(code); };
+        drawB();
+        window.addEventListener('tovcore:blocks', drawB, { signal });
+        bindBlockToggles($('u-block'), signal, drawB);
+      }
+      $('u-share').addEventListener('click', () => share(profileUrl(code), t(`${pf.name} 的歌单`, `Playlists by ${pf.name}`)));
+
+      // 收听偏好 + 跟随（D-96）
+      const idx = await songIndex();
+      const ls = await getListener(code).catch(() => null);
+      if (ls) {
+        const fb = $('u-follow') as HTMLButtonElement;
+        const drawF = () => { fb.innerHTML = isFollowing(code) ? h(`已关注 · ${ls.followers}`, `Following · ${ls.followers}`) : h(`关注 · ${ls.followers}`, `Follow · ${ls.followers}`); fb.classList.toggle('btn--primary', !isFollowing(code)); };
+        if (!ls.mine) { fb.hidden = false; drawF(); }
+        window.addEventListener('tovcore:follows', drawF, { signal });
+        // 关注 = 看帖子；跟随电台 = TA 的收藏进我的推荐（D-445）。人数算有任一关系的
+        const anyRel = () => isFollowing(code) || isRadioFollowing(code);
+        const toggle = async (b: HTMLButtonElement, go: () => Promise<boolean | null>) => {
+          b.disabled = true;
+          const was = anyRel();
+          const r = await go();
+          b.disabled = false;
+          if (r != null && anyRel() !== was) ls.followers += anyRel() ? 1 : -1;
+          drawF(); drawR();
+        };
+        fb.addEventListener('click', () => toggle(fb, () => setFollow(code, !isFollowing(code))), { signal });
+        const tr = $('u-tr'), trPlay = $('u-tr-play') as HTMLButtonElement, trFollow = $('u-tr-follow') as HTMLButtonElement;
+        const drawR = () => {
+          $('u-tr-h').textContent = t(`${ls.name} 的电台`, `${ls.name}'s radio`);
+          trPlay.innerHTML = P.guestCode() === code ? h('正在听', 'Playing') : h('▶ 听 TA 的电台', '▶ Play their radio');
+          trFollow.innerHTML = isRadioFollowing(code) ? h('已跟随电台', 'Following radio') : h('跟随电台', 'Follow radio');
+        };
+        if (!ls.mine && ls.has_radio) { tr.hidden = false; drawR(); }
+        window.addEventListener('tovcore:guest', drawR, { signal });
+        trPlay.addEventListener('click', async () => { if (P.guestCode() === code) return; if (await P.playGuestRadio(code)) navigate('/radio'); }, { signal });
+        $('u-tr-use').addEventListener('click', async () => { if (await P.applyStyleOf(code)) navigate('/radio'); }, { signal });
+        trFollow.addEventListener('click', () => toggle(trFollow, () => setRadioFollow(code, !isRadioFollowing(code))), { signal });
+        const more = ls.more.filter(P.playable);
+        const radio = $('u-radio');
+        radio.hidden = !ls.mine || !more.length;   // 别人的收藏在下面「TA 的收藏」一栏（D-450）
+        radio.dataset.playIds = more.join(',');
+        radio.setAttribute('data-shuffle', '');
+        if (ls.mine || ls.more.length || ls.skip.length) {
+          $('u-prefs').hidden = false;
+          $('u-pn').innerHTML = ls.public || ls.mine ? h(`收听偏好 · ${ls.more.length} 首收藏 · ${ls.skip.length} 首不再推荐`, `Listening · ${ls.more.length} saved · ${ls.skip.length} skipped`) : '';
+          $('u-more').innerHTML = !ls.public && !ls.mine ? h('TA 没有公开收听偏好。', 'Not shared.')
+            : !ls.mine ? ''
+            : ls.more.length ? `${h('收藏：', 'Saved: ')}${ls.more.slice(0, 30).map((id) => `<a href="/song/${id}">${esc(idx.get(id)?.[1] ?? id)}</a>`).join(' / ')}${ls.more.length > 30 ? ' …' : ''}`
+            : h('还没有收藏的歌。', 'No saved songs yet.');
+        }
+        const favs = ls.more.filter((id) => idx.has(id));
+        if (!ls.mine && ls.public && favs.length) {
+          const box = $('u-favs'), all = $('u-fall') as HTMLButtonElement;
+          box.hidden = false;
+          box.dataset.ids = favs.join(',');
+          $('u-fh').textContent = t(`${ls.name} 的收藏 · ${favs.length} 首`, `${ls.name}'s picks · ${favs.length}`);
+          const row = (id: string) => { const r = idx.get(id)!; return `<li><a class="t title-font" href="/song/${id}">${esc(r[1])}</a><span class="small muted">${esc(r[3])}</span>${P.playable(id) ? `<button type="button" class="rp" data-play-ids="" data-start="${id}" aria-label="${t('播放', 'Play')}"><i class="i-play" aria-hidden="true"></i></button>` : ''}</li>`; };
+          const draw = (n: number) => { $('u-flist').innerHTML = favs.slice(0, n).map(row).join(''); all.hidden = favs.length <= n; };
+          all.innerHTML = h(`展开全部 ${favs.length} 首`, `Show all ${favs.length}`);
+          all.addEventListener('click', () => draw(favs.length), { signal });
+          draw(20);
+          $('u-fcopy').addEventListener('click', () => {
+            const p = createPlaylist(t(`${ls.name} 的收藏`, `${ls.name}'s picks`), favs);
+            toast(t(`已复制成歌单「${p.name}」`, `Saved as playlist "${p.name}"`));
+            navigate(`/playlists#${p.id}`);
+          }, { signal });
+        }
+      }
+
+      if (!n) return;
+      $('u-lists').innerHTML = `<ul class="cards">${pf.playlists.map((p) => {
+        const ext = cleanExtMap(p.plan?.ext);
+        const preview = p.songs.slice(0, 6).map((id) => esc(idx.get(id)?.[1] ?? ext?.[id]?.t ?? '')).filter(Boolean).join(' / ');
+        return `<li class="card pl has-cv">${mosaic(p.songs, idx)}<div class="cv-body"><a class="t title-font" href="/p/${p.code}">${esc(p.name)}</a>
+        <p class="small muted">${[fmt(p.published), h(`${p.songs.length} 首`, `${p.songs.length} songs`), p.plan?.theme ? `${h('主题', 'Theme')}：${esc(p.plan.theme)}` : '', p.forks ? h(`${p.forks} 人另存`, `Saved by ${p.forks}`) : ''].filter(Boolean).join(' · ')}</p>
+        <p class="small songs">${preview}${p.songs.length > 6 ? ' …' : ''}</p></div></li>`;
+      }).join('')}</ul>`;
+    })();
+  });
+</script>
+
+<style>
+  .kicker { margin: 0; }
+  h1 { margin-bottom: 2px; }
+  .prefs { padding: 14px 18px; margin: 0 0 16px; }
+  .prefs h2 { font-size: 1.05rem; margin: 0 0 6px; }
+  .prefs p { margin: 6px 0 0; }
+  .favs { padding: 14px 18px; margin: 0 0 16px; }
+  .favs h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  .favs ol { list-style: decimal; padding-left: 24px; margin: 10px 0 0; }
+  .favs li { display: list-item; padding: 8px 0; border-top: 1px solid var(--divider); }
+  .favs li:first-child { border-top: 0; }
+  .favs .t { font-weight: 700; color: var(--text-primary); margin-right: 10px; }
+  .favs .rp { float: right; border: 0; background: none; color: var(--link); cursor: pointer; padding: 2px 6px; }
+  #u-fall { margin-top: 8px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px; }
+  #u-lists :global(.cards) { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  #u-lists :global(.pl) { padding: 14px 18px; }
+  #u-lists :global(.pl p) { margin: 4px 0 0; }
+  #u-lists :global(.t) { font-weight: 700; color: var(--text-primary); }
+  #u-lists :global(.songs) { color: var(--text-secondary); }
+</style>

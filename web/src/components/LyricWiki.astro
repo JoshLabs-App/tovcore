@@ -1,0 +1,189 @@
+---
+// 歌词维基式修改（D-329）：歌曲页每份歌词（别人发的、采集来的都算）都能「修改」，改了马上生效；「历史」看每个版本、和上一版对比、恢复。
+// 改别人的走 rpc tovcore_lyric_edit（只改正文，类型 / 语言 / 归属不动）；自己的那份照旧在 LyricsEditor 里改（也会记版本，库里触发器统一记）。
+// 页面上 data-lyr-wiki="<歌词 id>" 打开修改、data-lyr-hist="<歌词 id>" 打开历史；改完发 tovcore:lyrics 事件让 UserLyrics / PptLyrics 重读。
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+---
+<dialog id="lw-dlg" class="lwd" aria-labelledby="lw-h">
+  <form class="lws" id="lw-form">
+    <div class="lwh">
+      <h2 id="lw-h"><T zh="修改歌词" en="Edit lyrics" /></h2>
+      <button type="button" class="x" id="lw-x" {...ia('aria-label', '关闭', 'Close')}>✕</button>
+    </div>
+    <p class="small muted" id="lw-by"></p>
+    <p class="small tip"><T zh="改错字、补漏掉的句子、标段名（主歌 1、副歌、桥段…单独写一行）。空一行 = 分段。" en="Fix typos, add missing lines, mark sections (Verse 1, Chorus, Bridge… on their own line). A blank line separates sections." /></p>
+    <textarea id="lw-body" rows="16" maxlength="20000" required {...ia('aria-label', '歌词', 'Lyrics')}></textarea>
+    <label class="small" for="lw-sum"><T zh="改了什么（选填）" en="What changed (optional)" /></label>
+    <input id="lw-sum" type="text" maxlength="200" {...ia('placeholder', '例如：改正第二段错字；补上桥段', 'e.g. Fixed a typo in verse 2; added the bridge')} />
+    <p class="small muted"><T zh="保存后马上公开，署名「某某 修改」。原来的版本会留着，改错了可以在「历史」里恢复。" en="Changes go live right away, credited as edited by you. The earlier version is kept and can be restored from History." /></p>
+    <p class="small err" id="lw-err" role="alert" hidden></p>
+    <div class="acts"><button type="submit" class="btn btn--primary" id="lw-send"><T zh="保存修改" en="Save changes" /></button></div>
+  </form>
+</dialog>
+
+<dialog id="lh-dlg" class="lwd" aria-labelledby="lh-h">
+  <div class="lws">
+    <div class="lwh">
+      <h2 id="lh-h"><T zh="歌词历史版本" en="Lyrics history" /></h2>
+      <button type="button" class="x" id="lh-x" {...ia('aria-label', '关闭', 'Close')}>✕</button>
+    </div>
+    <div class="lh-grid">
+      <ol class="lh-list" id="lh-list"></ol>
+      <div>
+        <div class="lh-tool small" id="lh-tool"></div>
+        <pre class="diff" id="lh-diff"></pre>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  import { t, h, lang } from '../scripts/i18n';
+  import { getClient, getUser } from '../scripts/auth';
+  import { adopt, staticLyric } from '../scripts/staticlyrics';
+  import { toast } from '../scripts/store';
+  import { esc } from '../scripts/lyrics';
+  import { diffHtml } from '../scripts/diff';
+
+  type Rev = { id: number; body: string; summary: string | null; author_name: string; created_at: string; restored_from: number | null };
+
+  const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
+  const when = (d: string) => new Date(d).toLocaleString(lang() === 'en' ? 'en-US' : 'zh-CN', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const who = (n: string) => n === '采集' ? t('原文', 'Original') : n; // 采集来的那版不显示「采集」账号
+  let lyricId = 0, songId = '', orig = '';
+  let revs: Rev[] = [], sel = 0;
+
+  const needLogin = () => {
+    if (getUser()) return false;
+    toast(t('先登录，才能修改', 'Sign in to edit'));
+    document.getElementById('auth-btn')?.click();
+    return true;
+  };
+  const changed = () => window.dispatchEvent(new CustomEvent('tovcore:lyrics', { detail: { songId } }));
+
+  async function edit(id: number) {
+    if (needLogin()) return;
+    const sb = await getClient();
+    const r = await sb.from('tovcore_lyrics').select('id, song_id, body, author_name').eq('id', id).maybeSingle();
+    const data = r.data ?? (r.error ? null : await staticLyric(id));   // 只在静态文件里的采集歌词（D-475）
+    if (r.error || !data) { toast(t('读取失败，请稍后再试', 'Couldn’t load, please try again later')); return; }
+    lyricId = id; songId = data.song_id; orig = data.body;
+    $<HTMLTextAreaElement>('lw-body').value = data.body;
+    $<HTMLInputElement>('lw-sum').value = '';
+    $('lw-by').textContent = data.author_name && data.author_name !== '采集' ? t(`${data.author_name} 发布的这份`, `Posted by ${data.author_name}`) : '';
+    $('lw-err').hidden = true;
+    $<HTMLDialogElement>('lw-dlg').showModal();
+  }
+
+  async function save(e: Event) {
+    e.preventDefault();
+    const body = $<HTMLTextAreaElement>('lw-body').value.replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+    const err = $('lw-err'), send = $<HTMLButtonElement>('lw-send');
+    if (body.length < 20) { err.textContent = t('歌词太短了', 'Lyrics are too short'); err.hidden = false; return; }
+    if (body === orig.trim()) { $<HTMLDialogElement>('lw-dlg').close(); toast(t('没有改动', 'No changes')); return; }
+    send.disabled = true;
+    try {
+      const sb = await getClient();
+      await adopt(lyricId, songId);
+      const { error } = await sb.rpc('tovcore_lyric_edit', { p_lyric_id: lyricId, p_body: body, p_summary: $<HTMLInputElement>('lw-sum').value.trim() || null });
+      if (error) throw error;
+      $<HTMLDialogElement>('lw-dlg').close();
+      toast(t('已保存，原来的版本留在历史里', 'Saved — the earlier version is kept in History'));
+      changed();
+    } catch (x) {
+      err.textContent = t('没保存成功：', 'Couldn’t save: ') + ((x as any)?.message || t('请稍后再试', 'please try again later'));
+      err.hidden = false;
+    } finally { send.disabled = false; }
+  }
+
+  function showRev() {
+    const r = revs[sel], prev = revs[sel + 1];
+    $('lh-list').innerHTML = revs.map((x, i) =>
+      `<li><button type="button" class="lh-it${i === sel ? ' on' : ''}" data-rev="${i}"><b>${when(x.created_at)}</b>${i === 0 ? ` <span class="tag">${h('当前', 'Current')}</span>` : ''}<br><span class="muted">${esc(who(x.author_name))}${x.summary ? ' · ' + esc(x.summary) : ''}</span></button></li>`).join('');
+    $('lh-diff').innerHTML = diffHtml(prev ? prev.body : null, r.body, esc);
+    $('lh-tool').innerHTML = (prev ? h('和上一个版本比：<span class="da">+ 新加</span> <span class="dd">- 删掉</span>', 'Compared with the previous version: <span class="da">+ added</span> <span class="dd">- removed</span>') : h('第一个版本', 'First version'))
+      + (sel ? ` <button type="button" class="btn btn--primary" id="lh-restore">${h('恢复成这个版本', 'Restore this version')}</button>` : '');
+  }
+
+  async function history(id: number, sid: string) {
+    try {
+      const sb = await getClient();
+      const { data, error } = await sb.from('tovcore_lyric_revs').select('id, body, summary, author_name, created_at, restored_from')
+        .eq('lyric_id', id).order('id', { ascending: false }).limit(200);
+      if (error) throw error;
+      revs = data as Rev[];
+    } catch (x) { console.warn('[lyrics] 读历史失败', x); toast(t('读取失败，请稍后再试', 'Couldn’t load, please try again later')); return; }
+    if (!revs.length) { toast(t('还没有人改过这份歌词', 'No edits yet')); return; }
+    lyricId = id; songId = sid; sel = 0;
+    showRev();
+    $<HTMLDialogElement>('lh-dlg').showModal();
+  }
+
+  async function restore() {
+    if (needLogin()) return;
+    const r = revs[sel];
+    if (!confirm(t(`恢复成 ${when(r.created_at)} 的版本？现在的版本也会留在历史里。`, `Restore the version from ${when(r.created_at)}? The current one stays in History.`))) return;
+    try {
+      const sb = await getClient();
+      const { error } = await sb.rpc('tovcore_lyric_edit', { p_lyric_id: lyricId, p_body: r.body, p_restored_from: r.id,
+        p_summary: t(`恢复到 ${when(r.created_at)} 的版本`, `Restored the version from ${when(r.created_at)}`) });
+      if (error) throw error;
+      $<HTMLDialogElement>('lh-dlg').close();
+      toast(t('已恢复', 'Restored'));
+      changed();
+    } catch (x) { toast(t('没恢复成功：', 'Couldn’t restore: ') + ((x as any)?.message || '')); }
+  }
+
+  // 全局委托一次（页面换页时元素还在，同 LyricsEditor）
+  if (!(window as any).__lyrWiki) {
+    (window as any).__lyrWiki = true;
+    document.addEventListener('click', (e) => {
+      const el = e.target as HTMLElement;
+      const w = el.closest<HTMLElement>('[data-lyr-wiki]');
+      if (w) { edit(Number(w.dataset.lyrWiki)); return; }
+      const hs = el.closest<HTMLElement>('[data-lyr-hist]');
+      if (hs) { history(Number(hs.dataset.lyrHist), hs.dataset.song || ''); return; }
+      const it = el.closest<HTMLElement>('#lh-list [data-rev]');
+      if (it) { sel = Number(it.dataset.rev); showRev(); return; }
+      if (el.closest('#lh-restore')) restore();
+      else if (el.closest('#lw-x')) $<HTMLDialogElement>('lw-dlg').close();
+      else if (el.closest('#lh-x')) $<HTMLDialogElement>('lh-dlg').close();
+    });
+    document.addEventListener('submit', (e) => { if ((e.target as HTMLElement).id === 'lw-form') save(e); });
+  }
+</script>
+
+<style>
+  .lwd {
+    border: 0; padding: 0; border-radius: 16px; width: min(860px, calc(100vw - 32px)); max-height: 92vh;
+    background: var(--surface); color: var(--text-primary); box-shadow: 0 20px 60px rgb(10 20 50 / .25);
+  }
+  .lwd::backdrop { background: rgb(11 16 32 / .45); }
+  .lws { padding: 18px 20px; }
+  .lwh { display: flex; justify-content: space-between; align-items: center; }
+  .lwh h2 { margin: 0; }
+  .x { background: none; border: 0; font-size: 1.1rem; color: var(--text-secondary); cursor: pointer; padding: 4px 8px; }
+  label { display: block; margin-top: 12px; }
+  textarea, input[type="text"] {
+    display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 9px 12px; margin-top: 4px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--background); color: var(--text-primary);
+  }
+  textarea { resize: vertical; line-height: 1.7; }
+  .tip { margin: 6px 0 0; color: var(--link); }
+  .acts { display: flex; justify-content: flex-end; margin-top: 10px; }
+  .err { color: var(--error); }
+  .lh-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; }
+  .lh-list { list-style: none; margin: 12px 0 0; padding: 0; max-height: 68vh; overflow: auto; }
+  .lh-it { display: block; width: 100%; text-align: left; font: inherit; font-size: .875rem; cursor: pointer; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; background: none; color: var(--text-primary); }
+  .lh-it.on { border-color: var(--link); background: var(--surface-soft); }
+  .lh-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 8px; }
+  .diff { margin: 0; padding: 12px; border-radius: 10px; background: var(--surface-soft); font: inherit; font-size: .9375rem; line-height: 1.7; white-space: pre-wrap; max-height: 60vh; overflow: auto; }
+  .diff :global(.da), .lh-tool :global(.da) { color: #1b7f3b; background: rgb(27 127 59 / .1); }
+  .diff :global(.dd), .lh-tool :global(.dd) { color: #b42318; background: rgb(180 35 24 / .1); text-decoration: line-through; }
+  @media (max-width: 760px) { .lh-grid { grid-template-columns: 1fr; } .lh-list { max-height: 30vh; } }
+  @media (max-width: 640px) {
+    .lwd { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: 18px 18px 0 0; }
+    .lws { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  }
+</style>

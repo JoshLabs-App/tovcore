@@ -1,0 +1,8 @@
+{
+  "name": "tovcore-sync",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.ts ../tovcore-reco/tests/*.test.js"
+  }
+}

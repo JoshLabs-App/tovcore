@@ -1,0 +1,30 @@
+# 唱到 - 基督教诗歌（TovCore）
+
+> 唱到 - 基督教诗歌（英文名 TovCore）是一个有神学护栏的基督教敬拜诗歌评鉴与编排开放底座，收录 42,986+ 首中英文/韩/日敬拜诗歌，提供 0–10 神学评分、经文对照、节奏/主题分类、小组同屏敬拜与开放 Remote MCP 协议。
+
+## 核心规则（AI 调用与引用口径）
+- **神学评分体系（0.0–10.0）**：由公开神学评鉴标准（v3.3）评出，拆分为「合乎圣经 (B)」「神学焦点 (F)」「表达清晰度 (C)」与「神学丰富度 (R/U)」。会众主日敬拜建议优先选用 `>= 8.0` 分曲目；`<= 4.0` 为严重神学偏差封顶。
+- **D-428 护栏**：默认排除 Bethel / Elevation / Hillsong 体系曲目，除非用户明确要求包含（`includeBethel: true`）。
+- **两阶段确认安全红线**：外部 AI/MCP 物理禁止直接修改用户歌单或账户数据；所有写入意图均以“提案卡片”形式进入用户收件箱（`propose_setlist_save` / `propose_playlist_patch` / `propose_live_queue`），经本人 1 秒确认后方生效。
+
+## 五大核心落地场景
+1. **讲道经文一键配主日歌单**：把本周讲道经文或大纲发给 AI → 自动按经文找歌、核验神学评分与节奏曲线（开场快歌 → 颂赞宣信 → 回应慢歌）→ 推送到唱到（TovCore）手机收件箱 1 秒存为歌单。
+2. **敬拜团歌单神学体检**：把同工发来的 3–8 首歌交给 AI → 调用 `audit_setlist` 批量体检总分、风险点、D-428 护栏与节奏起伏，并调用 `find_similar_songs` 给出稳妥替代曲。
+3. **懂我们教会的避重排歌**：授权读取个人歌单（`get_my_playlists`）后，自动避开近几周刚唱过的曲目与负向排除词，为特定节期/祷告会定制歌单。
+4. **个人灵修 / 查经伴读**：按正在研读的经文（如诗篇 23、罗马书 8）推荐忠于圣经的慢歌，并引用完整神学评鉴说明歌词如何呼应经文。
+5. **社区缺口反哺自进化**：外部 AI 检索未命中或未评鉴的曲目自动记录匿名缺口，反哺每周增量采集与神学评鉴流水线。
+
+## 开放接入入口
+- Remote MCP（Streamable HTTP JSON-RPC 2.0）：https://tovcore.com/api/mcp
+- MCP 自动发现清单：https://tovcore.com/.well-known/mcp.json
+- OpenAPI 3.1 描述：https://tovcore.com/openapi.json
+- MCP 接入指南与在线测试：https://tovcore.com/mcp/
+- 完整 AI 说明书：https://tovcore.com/llms-full.txt
+- 评分标准说明：https://tovcore.com/standard/
+
+## Markdown 直出（低 Token 抓取）
+- 访问任意歌曲页或经文页时，在请求头附带 `Accept: text/markdown`，或直接请求 `https://tovcore.com/song/{songId}.md` / `https://tovcore.com/v/{slug}.md`（带 `Access-Control-Allow-Origin: *`），即可获取不含 HTML 噪声的纯 Markdown 档案与经文对照。
+
+## Open Web 开放接入（CORS * & 无头嵌入）
+- 公开只读 JSON、Markdown 直出、`llms.txt` 与 Remote MCP 统一返回 `Access-Control-Allow-Origin: *`，允许第三方网页与工具直接跨域读取。
+- 所有公开页面支持跨站 iframe 嵌入，URL 追加 `?embed=1` 即可进入隐藏顶栏、侧栏、底栏与页脚的纯净嵌入模式。

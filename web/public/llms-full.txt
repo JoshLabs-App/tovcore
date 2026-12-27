@@ -1,0 +1,60 @@
+# TovCore · Full AI & MCP Specification (llms-full.txt)
+
+TovCore (Chinese brand: 唱到 - 基督教诗歌, `https://tovcore.com`) is an open, theologically reviewed Christian worship song catalog (42,986+ songs across zh/en/ko/ja) designed for both human worship leaders and external AI agents (Claude, ChatGPT, Cursor, Codex, and custom workflows).
+
+## 1. Endpoints & Discovery
+- **Remote MCP Endpoint (Streamable HTTP JSON-RPC 2.0)**: `POST https://tovcore.com/api/mcp`
+- **MCP Discovery Manifest**: `https://tovcore.com/.well-known/mcp.json`
+- **OpenAPI Spec**: `https://tovcore.com/openapi.json`
+- **Human Docs & Live Probe**: `https://tovcore.com/mcp/`
+- **Markdown Negotiation for Song & Scripture Pages**: Send `Accept: text/markdown` to `/song/{id}/` or `/v/{slug}/` (or fetch `/song/{id}.md` or `/v/{slug}.md`) for clean, low-token Markdown with CORS `Access-Control-Allow-Origin: *`.
+- **Open Web & Headless Embed**: Public JSON, Markdown endpoints, `llms.txt`, and Remote MCP all emit `Access-Control-Allow-Origin: *`; public pages permit cross-origin `<iframe>` embedding and offer a chromeless `?embed=1` mode.
+- **Local Stdio Bridge**: `npx tovcore-mcp` (proxies local stdio MCP clients to `https://tovcore.com/api/mcp`).
+
+## 2. Theological Scoring & Safety Guardrails
+- **Scale**: `0.0` – `10.0` (Standard v3.3: Base `7.0` + Richness up to `+2.6` − Deductions from Biblical Accuracy `B`, Theological Focus `F`, Clarity `C`; capped at `4.0` if `B <= 4.0`). Recommended congregational floor: `>= 8.0`.
+- **D-428 Bethel Guard**: Bethel / Elevation / Hillsong streams are excluded by default across search, planning, and audit recommendations unless `includeBethel: true` is explicitly passed.
+- **Two-Phase Write Lock (`MCP_CALLER_FORBIDDEN`)**: External MCP callers can NEVER mutate user playlists or live rooms directly. Write tools stage a proposal card in the owner's inbox (`tovcore_mcp_proposals`) or return a 1-tap `confirmUrl` for explicit owner approval inside TovCore.
+
+## 3. Five Core Real-World Scenarios
+1. **Sermon / Scripture → Sunday Worship Setlist**: Paste sermon passage or outline → call `search_by_scripture` + `plan_worship_setlist` + `get_song_detail` → call `propose_setlist_save` to push a 1-tap confirmation card into the leader's TovCore inbox.
+2. **Worship Team Setlist Theology Audit**: Paste 3–8 candidate songs → call `audit_setlist` to inspect average score, low-score flags, D-428 alerts, and tempo arc → call `find_similar_songs` for safer replacements.
+3. **Church-Aware Non-Repeating Planning**: With a personal TovCore AI Token, call `get_my_playlists` to read recent worship setlists, pass their IDs into `excludeSongIds` / `negativeConstraints`, and plan fresh setlists that match the congregation.
+4. **Personal Devotion & Bible Study Companion**: Match contemplative slow songs to the passage being studied (e.g. Psalm 23, Romans 8) with grounded theological commentary and direct listen links.
+5. **Community Catalog Gap Loop**: Unmatched searches and unreviewed song requests are logged anonymously (zero PII) to feed TovCore's weekly incremental harvest & theological review pipeline.
+
+## 4. MCP Tools (13 Tools)
+### Tier 0 · Read-Only (No Auth Required)
+- `get_system_manifest`: Compact capability index, theological scale, D-428 policy, and tool catalog.
+- `search_songs`: Search by `query`, `lang`, `minScore`, `tempo`, `includeBethel`, `excludeIds`, `excludeKeywords`, `limit`.
+- `search_by_scripture`: Find songs anchored to a Bible book/reference (Chinese or English).
+- `get_song_detail`: Fetch full song profile including R2 detail shard theological review (summary, B/F/C/R scores, reasons, hits, focus Q&A, scripture refs, lyrics excerpt).
+- `list_popular_songs`: Most-played worship songs and community tempo votes.
+- `plan_worship_setlist`: Deterministic worship flow planner (Call to Worship → Praise & Proclamation → Response & Prayer) with hard `negativeConstraints`.
+- `audit_setlist`: Batch theological & tempo audit for 1–20 songs (accepts song IDs or titles) with automated high-score replacement suggestions.
+- `find_similar_songs`: Find theologically solid alternatives sharing theme, scripture, language, or tempo (backed by `tovcore-reco` + catalog graph).
+
+### Tier 0 · Personal Read (Requires Bearer JWT or Personal AI Token `tvc_...`)
+- `get_my_playlists`: Read the authenticated user's playlists to avoid repeating recent songs or inspect existing setlists.
+- `list_my_proposals`: List pending/confirmed/rejected proposals in the owner's inbox.
+
+### Tier 1 · Two-Phase Confirmation Write Proposals
+- `propose_setlist_save`: Stage a new worship setlist proposal card (`confirmUrl` + inbox persistence when authenticated).
+- `propose_playlist_patch`: Stage an edit proposal to replace/add/remove songs in an existing user playlist (never mutates directly).
+- `propose_live_queue`: Stage a Group Live / TV Cast worship queue proposal so the leader can tap once to launch projection/live sync.
+
+## 5. MCP Resources & Prompts
+### Resources
+- `tovcore://rubric`: TovCore v3.3 theological evaluation rubric & D-428 policy.
+- `tovcore://scenarios`: The 5 canonical worship & devotion AI scenarios.
+- `tovcore://themes`: Controlled worship theme & Bible book index.
+- `tovcore://song/{songId}` (Resource Template): Full Markdown theological dossier for any song ID.
+
+### Prompts
+- `sunday-worship-planner`: Plan a 4-song Sunday worship flow from a theme or scripture passage.
+- `sermon-to-songs`: Match worship songs to a sermon outline/passage with theological commentary.
+- `setlist-theology-audit`: Audit a candidate worship setlist for theological soundness, D-428 flags, and tempo flow.
+
+## 6. Authentication for Personal Inbox & Playlists
+- Read-only tools work with zero authentication.
+- For personal playlists & inbox sync, users can generate a revocable **Personal AI Token (`tvc_...`)** inside TovCore (`我的 / Account → TovCore Remote MCP`) and pass `Authorization: Bearer tvc_...` in their MCP client config.

@@ -1,0 +1,54 @@
+{
+  "_note": "D-117 新用户自动起名词表。每项「中文|English」；mods 末尾带 * 的是自嘲词，不配人名。网站和安卓共用这一份。",
+  "mods": [
+    "哼歌的|Humming", "拍手的|Clapping", "跳舞的|Dancing", "弹琴的|Piano-playing", "弹竖琴的|Harp-playing",
+    "吹号角的|Trumpeting", "打鼓的|Drumming", "早起的|Early-rising", "晒太阳的|Sunbathing", "数星星的|Stargazing",
+    "跟着唱的|Singalong", "摇铃鼓的|Tambourine-shaking", "点头的|Nodding", "踮脚的|Tiptoeing", "偷偷跟唱的|Quietly-singing",
+    "单曲循环的|On-repeat", "戴耳机的|Headphoned", "会和声的|Harmonizing", "奔跑的|Running", "蹦跶的|Bouncing",
+    "散步的|Strolling", "爬树的|Tree-climbing", "吹口哨的|Whistling", "看书的|Bookish", "写诗的|Poem-writing",
+    "跑调的|Off-key*", "抢拍的|Offbeat*", "打滚的|Rolling*", "发呆的|Daydreaming*", "眯眼的|Sleepy-eyed*",
+    "喜乐的|Joyful", "温柔的|Gentle", "恩慈的|Kind", "良善的|Good-hearted", "忍耐的|Enduring",
+    "信实的|Faithful", "平安的|Peaceful", "刚强的|Strong", "有盼望的|Hopeful", "满心感恩的|Grateful",
+    "常常喜乐的|Ever-joyful", "开心的|Happy", "勇敢的|Brave", "闪闪发光的|Sparkling", "元气满满的|Energetic",
+    "笑眯眯的|Smiling", "暖洋洋的|Cozy", "乐呵呵的|Cheerful", "不慌不忙的|Unhurried", "好奇的|Curious",
+    "热心的|Eager", "知足的|Content", "亮晶晶的|Shiny", "软乎乎的|Fluffy",
+    "安静的|Quiet", "努力的|Hardworking", "认真的|Earnest", "谦卑的|Humble", "单纯的|Simple-hearted",
+    "专注的|Focused", "坚定的|Steadfast", "诚实的|Honest", "耐心的|Patient", "细心的|Careful",
+    "踏实的|Grounded", "真诚的|Sincere", "爱笑的|Giggly", "坚持的|Persistent", "热情的|Warm",
+    "清澈的|Clear-eyed", "柔和的|Mellow", "慢慢来的|Slow-and-steady", "有礼貌的|Polite", "心里明亮的|Bright-hearted"
+  ],
+  "places": [
+    "加利利的|Galilee", "伯利恒的|Bethlehem", "拿撒勒的|Nazareth", "约旦河边的|Jordan", "迦拿的|Cana",
+    "耶利哥的|Jericho", "西奈山上的|Sinai", "旷野里的|Wilderness", "伊甸园的|Eden", "橄榄山上的|Olivet",
+    "撒玛利亚的|Samaria", "尼尼微的|Nineveh", "清晨的|Morning", "黄昏的|Twilight", "星空下的|Starlit",
+    "溪水边的|Brookside", "山坡上的|Hillside", "雨天的|Rainy-day", "海边的|Seaside", "森林里的|Forest",
+    "草原上的|Prairie", "屋顶上的|Rooftop", "厨房里的|Kitchen", "图书馆的|Library", "唱诗班的|Choir",
+    "成都的|Chengdu", "北极的|Arctic", "多伦多的|Toronto", "温哥华的|Vancouver", "东京的|Tokyo",
+    "巴黎的|Paris", "伦敦的|London", "纽约的|New York", "悉尼的|Sydney", "首尔的|Seoul",
+    "台北的|Taipei", "香港的|Hong Kong", "新加坡的|Singapore", "冰岛的|Iceland"
+  ],
+  "nouns": [
+    "麻雀|Sparrow", "小羊|Lamb", "鸽子|Dove", "小鹿|Fawn", "小毛驴|Donkey", "骆驼|Camel", "狮子宝宝|Lion Cub",
+    "小鱼|Little Fish", "小鹰|Eaglet", "乌鸦|Raven", "鲸鱼|Whale",
+    "百合花|Lily", "芥菜种|Mustard Seed", "无花果|Fig", "葡萄枝|Vine", "橄榄|Olive", "香柏树|Cedar", "嫩芽|Sprout", "麦穗|Wheat",
+    "小饼|Loaf", "油灯|Lamp", "竖琴|Harp", "铃鼓|Tambourine", "号角|Trumpet", "石子|Pebble", "星星|Star",
+    "小船|Boat", "陶罐|Clay Jar", "手杖|Staff",
+    "彩虹|Rainbow", "晨光|Dawn", "露珠|Dewdrop", "云朵|Cloud", "溪水|Brook", "清风|Breeze", "小雨点|Raindrop",
+    "音符|Note", "副歌|Chorus", "和弦|Chord", "前奏|Intro", "八分音符|Eighth Note",
+    "蜂蜜|Honey", "吗哪|Manna", "葡萄干|Raisin", "无酵饼|Matzah",
+    "土豆|Potato", "汤圆|Tangyuan", "饺子|Dumpling", "包子|Bun", "年糕|Rice Cake", "橘子|Tangerine", "柿子|Persimmon",
+    "豆腐|Tofu", "玉米|Corn", "红薯|Sweet Potato", "布丁|Pudding", "饭团|Rice Ball", "芝麻球|Sesame Ball",
+    "企鹅|Penguin", "仓鼠|Hamster", "刺猬|Hedgehog", "松鼠|Squirrel", "海豹|Seal", "熊猫|Panda", "柯基|Corgi",
+    "小猫|Kitten", "小鸭|Duckling", "乌龟|Turtle", "水獭|Otter", "考拉|Koala",
+    "毛线团|Yarn Ball", "小板凳|Stool", "雨伞|Umbrella", "风筝|Kite", "蜡笔|Crayon", "小闹钟|Alarm Clock",
+    "热水壶|Kettle", "拖鞋|Slipper", "枕头|Pillow",
+    "蒲公英|Dandelion", "向日葵|Sunflower", "小蘑菇|Mushroom", "松果|Pinecone", "橡果|Acorn"
+  ],
+  "people": [
+    "大卫|David", "挪亚|Noah", "约拿|Jonah", "撒该|Zacchaeus", "以利亚|Elijah", "路得|Ruth", "摩西|Moses",
+    "但以理|Daniel", "以斯帖|Esther", "约瑟|Joseph", "亚伯拉罕|Abraham", "撒拉|Sarah", "以撒|Isaac", "雅各|Jacob",
+    "撒母耳|Samuel", "哈拿|Hannah", "约书亚|Joshua", "迦勒|Caleb", "基甸|Gideon", "拿俄米|Naomi", "所罗门|Solomon",
+    "以利沙|Elisha", "彼得|Peter", "约翰|John", "马大|Martha", "保罗|Paul", "提摩太|Timothy", "巴拿巴|Barnabas",
+    "多加|Dorcas", "吕底亚|Lydia", "安得烈|Andrew", "拿单|Nathan"
+  ]
+}

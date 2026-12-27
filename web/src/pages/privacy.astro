@@ -1,0 +1,63 @@
+---
+// 隐私政策（O-133 第 2 步 / D-235，App Store 上架硬性要求）：收集什么、怎么用、给谁、怎么删。
+// 改内容时更新「生效日期」；新增收集的数据（新表、统计、崩溃上报）要同步改这页和 App Store 隐私标签。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+const MAIL = 'hello@tovcore.com';
+---
+<Base title="隐私政策" titleEn="Privacy Policy" description="唱到 - 基督教诗歌隐私政策：收集哪些信息、怎么使用、怎么删除账号和数据。">
+  <div class="wrap narrow prose">
+    <h1><T zh="隐私政策" en="Privacy Policy" /></h1>
+    <p class="muted small"><T zh="生效日期：2026 年 10 月 10 日" en="Effective: October 10, 2026" /></p>
+
+    <T block zh="本政策适用于唱到 - 基督教诗歌网站（TovCore，tovcore.com）和唱到的 iPhone / iPad、安卓 App。简单说：我们只收集让功能能用的最少信息，不放广告、不做跟踪、不卖数据。" en="This policy covers the TovCore Christian Song Reviews website (tovcore.com) and the TovCore apps for iPhone / iPad and Android. In short: we collect only what the features need. No ads, no tracking, and we never sell data." />
+
+    <h2><T zh="1. 不登录时" en="1. Without signing in" /></h2>
+    <T block zh="浏览歌曲、评鉴、歌词不需要账号。不登录时的收藏、歌单、语言设置只存在你自己的浏览器或手机里，不传给我们。我们不用统计或广告类的跟踪工具。" en="You can browse songs, reviews and lyrics without an account. When signed out, your saved songs, playlists and language setting stay in your own browser or phone and are not sent to us. We use no analytics or advertising trackers." />
+
+    <h2><T zh="2. 登录后我们保存的信息" en="2. What we store when you sign in" /></h2>
+    <ul>
+      <li><T zh="登录信息：用 Apple、Google 或邮箱验证码登录时，我们收到你的邮箱地址和账号编号（用 Apple「隐藏邮件地址」时只收到转发地址）。邮箱不会公开显示。" en="Sign-in: when you sign in with Apple, Google or an email code we receive your email address and an account ID (with Apple’s Hide My Email we only get the relay address). Your email is never shown publicly." /></li>
+      <li><T zh="公开署名：你自己设的显示名字，会显示在你公开的歌单、发布的歌词和个人页上。" en="Display name: the name you choose, shown on your public playlists, posted lyrics and profile page." /></li>
+      <li><T zh="你的操作：收藏、点赞、「多听 / 不再听」、屏蔽的音乐人、歌单、投票、跟随。" en="Your activity: saved and liked songs, “play more / don’t play”, blocked artists, playlists, votes and follows." /></li>
+      <li><T zh="听歌记录：登录后放过哪些歌、听完还是跳过、你在电台里的调整和学到的口味，用来给你个性化电台、在你的设备之间同步，并按天汇总成全站的播放统计（汇总后不含个人身份）。" en="Listening history: when signed in, which songs you played, whether you finished or skipped them, your radio adjustments and learned taste — used to personalise your radio, sync it across your devices, and roll up into daily site-wide play counts (aggregates carry no personal identity)." /></li>
+      <li><T zh="你发布的内容：歌词、异议、举报、提交的诗歌，以及上传的原创诗歌录音和歌谱。" en="What you post: lyrics, objections, reports, song submissions, and original-song recordings and sheet music you upload." /></li>
+      <li><T zh="正在听的歌：登录后放歌时，会记下你当前在听哪一首，在歌曲页「大家在听」里和你的公开署名一起显示；停止播放即清除。" en="Now playing: while signed in and playing, we record the song you are listening to and show it with your display name under “Others are listening”; it is cleared when you stop." /></li>
+    </ul>
+    <T block zh="我们不收集你的位置、通讯录、照片或设备上的其它数据。" en="We do not collect your location, contacts, photos or other data on your device." />
+
+    <h2><T zh="3. 怎么使用" en="3. How we use it" /></h2>
+    <T block zh="只用来提供本站和 App 的功能：同步你的收藏和歌单、显示你公开发布的内容、处理举报和版权投诉。不用于广告，不做用户画像，不出售、不出租给任何人。" en="Only to run the site and apps: syncing your saves and playlists, showing what you publish, and handling reports and copyright complaints. Not for advertising or profiling, and never sold or rented to anyone." />
+
+    <h2><T zh="4. 谁会接触到这些数据" en="4. Who handles the data" /></h2>
+    <ul>
+      <li><T zh="Cloudflare（D1 / R2 / Workers）：托管网站、账号与同步数据及上传文件；和所有网站一样，会处理你的 IP 地址来传送网页。" en="Cloudflare (D1 / R2 / Workers): hosts the website, account/sync data and uploaded files; like any website host, it processes your IP address to deliver pages." /></li>
+      <li><T zh="Apple、Google：你选择用它们登录时，按它们的隐私政策处理。" en="Apple and Google: when you choose to sign in with them, under their own privacy policies." /></li>
+      <li><T zh="YouTube：站内和 App 里的歌曲视频由 YouTube 播放器播放，播放时 YouTube（Google）会按它的隐私政策收集信息。" en="YouTube: song videos are played by the YouTube player, and YouTube (Google) collects information under its own privacy policy while you watch." /></li>
+    </ul>
+
+    <h2 id="delete"><T zh="5. 删除账号和数据" en="5. Deleting your account and data" /></h2>
+    <T block zh="在 App 里打开「我的」页，选择「删除账号」，会删除你在唱到的全部数据：收藏、点赞、不再听、歌单（含已公开的）、歌词、异议、投票、跟随、原创诗歌和公开主页，不能恢复。你提交收录的诗歌已进入公共目录，会保留，但不再关联到你。上传的原创录音和歌谱文件在 30 天内从存储中清除。" en="In the app, open Me and choose Delete account. This deletes all your TovCore data — saves, likes, don’t-play marks, playlists (including public ones), lyrics, objections, votes, follows, original songs and your public profile — and cannot be undone. Songs you submitted have joined the public catalog and stay, but are no longer linked to you. Uploaded recordings and sheet music are purged from storage within 30 days." />
+    <T block zh="没装 App 也想删除账号的，请写信到下面的邮箱，我们会在 30 天内处理。" en="If you don’t have the app and want your account deleted, email us below and we will handle it within 30 days." />
+    <T block zh="你发布的歌词等内容，也可以随时自己修改或删除。" en="You can also edit or delete lyrics and other content you posted at any time." />
+
+    <h2><T zh="6. 儿童" en="6. Children" /></h2>
+    <T block zh="本站和 App 不是专门给 13 岁以下儿童设计的，我们不会有意收集他们的个人信息。如果你发现孩子在没有家长同意的情况下注册了，请来信，我们会删除。" en="The site and apps are not directed at children under 13, and we do not knowingly collect their personal information. If you believe a child has signed up without parental consent, contact us and we will delete it." />
+
+    <h2><T zh="7. 安全与保存期限" en="7. Security and retention" /></h2>
+    <T block zh="数据通过加密连接传输，数据库按用户权限隔离，只有你自己能改你的数据。账号存在期间我们保存这些数据；删除账号后按第 5 条处理。" en="Data travels over encrypted connections, and the database enforces per-user access so only you can change your data. We keep it while your account exists and handle it as in section 5 when you delete it." />
+
+    <h2><T zh="8. 政策修改与联系" en="8. Changes and contact" /></h2>
+    <T block>
+      <Fragment slot="zh">政策修改后会更新本页的生效日期，重大修改会在网站和 App 里提示。隐私方面的问题或请求，请写信到 <a href={`mailto:${MAIL}`}>{MAIL}</a>。另见<a href="/terms">用户条款</a>。</Fragment>
+      <Fragment slot="en">When this policy changes we update the effective date above and flag major changes on the site and in the apps. Privacy questions or requests: <a href={`mailto:${MAIL}`}>{MAIL}</a>. See also the <a href="/terms">Terms of Use</a>.</Fragment>
+    </T>
+  </div>
+</Base>
+
+<style>
+  .narrow { max-width: 760px; }
+  .prose h2 { margin: 1.6em 0 .4em; font-size: 1.1rem; }
+  .prose ul, .prose ol { padding-left: 1.4em; line-height: 1.8; }
+  .prose :global(p) { line-height: 1.8; }
+</style>

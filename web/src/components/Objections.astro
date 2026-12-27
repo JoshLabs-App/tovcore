@@ -1,0 +1,211 @@
+---
+// 公开异议（D-29 / D-40 / D-45）：歌曲页评鉴下面的「异议（N）」列表 + 写异议的弹窗。
+// 页面上任何 data-object="overall|biblical|focus|clarity" 的按钮点了都打开弹窗、预选那一项。
+// D-45：不由管理员逐条裁决，大家点「支持 / 不支持」，支持多的排前面；举报够 5 次折叠显示。
+// 要改是改整体评分标准、所有歌重评，不单独改某一首；旧异议标出它针对的是哪一版标准。
+// 版面（列表区 + 弹窗）在 lib/ssr/song-render.ts 的 objections()（D-132：歌曲页打开时才生成），这里只剩脚本和样式。
+// 没登录先弹登录。数据：tovcore_objections（写）、rpc tovcore_song_objections（读）、
+// tovcore_objection_agrees（stance 1 支持 / -1 不支持）、tovcore_objection_reports（举报）。
+---
+
+<script>
+  import { t, h, lang } from '../scripts/i18n';
+  import { getClient, getUser, onAuthChange } from '../scripts/auth';
+  import { toast } from '../scripts/store';
+  import { blockUser } from '../scripts/blocks';
+  import { onPage, nearView } from '../scripts/page';
+
+  onPage('#objs', (_el, signal) => {
+    const box = document.getElementById('objs') as HTMLElement;
+    const lazy = nearView(box, signal); // O-257：滚到附近才向数据库要，爬虫不要
+    const songId = box.dataset.song!;
+    const rv = box.dataset.rv!;
+    const list = document.getElementById('objs-list')!;
+    const dlg = document.getElementById('obj-dlg') as HTMLDialogElement;
+    const form = document.getElementById('obj-form') as HTMLFormElement;
+    const err = document.getElementById('obj-err')!;
+    const TARGET: Record<string, string> = { overall: h('神学性总评', 'Overall'), biblical: h('合乎圣经', 'Biblical Accuracy'), focus: h('神学焦点', 'Theological Focus'), clarity: h('神学表达清晰度', 'Theological Clarity') };
+    const FOLD_AT = 5; // 举报够这么多次折叠显示（不删）
+
+    const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const day = (d: string) => new Date(d).toLocaleDateString(lang() === 'en' ? 'en-US' : 'zh-CN');
+
+    type Obj = { id: number; target: string; rubric_version: string; reason: string; scripture: string | null; author_name: string;
+      status: string; created_at: string; agrees: number; disagrees: number; reports: number;
+      mine: boolean; my_stance: 1 | -1 | null; reported: boolean };
+    let rows: Obj[] = [];
+
+    async function load() {
+      try {
+        const sb = await getClient();
+        const { data, error } = await sb.rpc('tovcore_song_objections', { p_song_id: songId });
+        if (error) throw error;
+        rows = data as Obj[];
+        render();
+      } catch (e) {
+        console.warn('[objections] 读取失败', e);
+      }
+    }
+
+    function item(o: Obj) {
+      const own = o.mine ? `disabled title="${esc(t('自己的异议不能投', 'You can’t vote on your own objection'))}"` : '';
+      const vote = (v: 1 | -1, zh: string, en: string, n: number) =>
+        `<button type="button" class="vote${o.my_stance === v ? ' on' : ''}" data-vote="${v}" data-id="${o.id}" aria-pressed="${o.my_stance === v}" ${own}>${h(zh, en)} · ${n}</button>`;
+      const body = `
+          <p class="o-reason">${esc(o.reason)}</p>
+          ${o.scripture ? `<p class="small muted">${h('经文：', 'Scripture: ')}${esc(o.scripture)}</p>` : ''}
+          <div class="o-acts small">
+            ${vote(1, '支持', 'Support', o.agrees)}
+            ${vote(-1, '不支持', 'Don’t support', o.disagrees)}
+            ${o.mine ? '' : `<button type="button" class="linkbtn rep" data-report="${o.id}" aria-pressed="${o.reported}">${o.reported ? h('已举报（点一下撤回）', 'Reported (tap to undo)') : h('举报', 'Report')}</button><button type="button" class="linkbtn rep" data-block-author="${o.id}">${h('屏蔽', 'Block')}</button>`}
+          </div>`;
+      const head = `
+          <div class="o-head small">
+            <span class="tag tag--theology">${TARGET[o.target] || esc(o.target)}</span>
+            ${o.rubric_version !== rv ? `<span class="st">${h(`针对 v${o.rubric_version} 标准`, `On standard v${o.rubric_version}`)}</span>` : ''}
+            ${o.status === 'hidden' ? `<span class="st">${h('已隐藏（只有你看得到）', 'Hidden (only you can see it)')}</span>` : ''}
+            <span class="muted">${esc(o.author_name)} · ${day(o.created_at)}</span>
+          </div>`;
+      if (o.reports >= FOLD_AT && !o.mine)
+        return `<li class="o"><details><summary class="small muted">${h(`这条被 ${o.reports} 人举报，已折叠（点开看）`, `Reported by ${o.reports} people — collapsed (tap to view)`)}</summary>${head}${body}</details></li>`;
+      return `<li class="o">${head}${body}</li>`;
+    }
+
+    function render() {
+      document.getElementById('objs-n')!.textContent = rows.length ? `（${rows.length}）` : '';
+      document.getElementById('objs-empty')!.hidden = rows.length > 0;
+      document.getElementById('objs-rule')!.hidden = rows.length === 0;
+      list.innerHTML = rows.map(item).join('');
+    }
+
+    const needLogin = () => {
+      toast(t('先登录，才能提出异议、投支持或举报', 'Sign in to object, vote or report'));
+      document.getElementById('auth-btn')?.click();
+    };
+
+    document.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-object]');
+      if (!b) return;
+      if (!getUser()) return needLogin();
+      (document.getElementById('obj-target') as HTMLSelectElement).value = b.dataset.object || 'overall';
+      err.hidden = true;
+      dlg.showModal();
+    }, { signal });
+    document.getElementById('obj-x')!.addEventListener('click', () => dlg.close());
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const reason = (document.getElementById('obj-reason') as HTMLTextAreaElement).value.trim();
+      const scripture = (document.getElementById('obj-scripture') as HTMLInputElement).value.trim();
+      const target = (document.getElementById('obj-target') as HTMLSelectElement).value;
+      if (reason.length < 10) { err.textContent = t('理由至少写 10 个字', 'Please write at least 10 characters'); err.hidden = false; return; }
+      const send = document.getElementById('obj-send') as HTMLButtonElement;
+      send.disabled = true;
+      try {
+        const sb = await getClient();
+        const { error } = await sb.from('tovcore_objections').insert({ song_id: songId, target, rubric_version: rv, reason, scripture: scripture || null });
+        if (error) throw error;
+        form.reset();
+        dlg.close();
+        toast(t('已公开提交，谢谢你', 'Submitted publicly. Thank you'));
+        await load();
+        box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (x) {
+        err.textContent = t('没提交成功：', 'Couldn’t submit: ') + ((x as any)?.message || t('请稍后再试', 'please try again later'));
+        err.hidden = false;
+      } finally {
+        send.disabled = false;
+      }
+    });
+
+    // 屏蔽作者（O-133）：之后服务器不再给 TA 的异议
+    list.addEventListener('click', async (e) => {
+      const bb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-block-author]');
+      const x = bb && rows.find((y) => y.id === Number(bb.dataset.blockAuthor));
+      if (x && await blockUser('objection', x.id, x.author_name)) await load();
+    }, { signal });
+    list.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-vote], [data-report]');
+      if (!b) return;
+      const u = getUser();
+      if (!u) return needLogin();
+      const id = Number(b.dataset.id || b.dataset.report);
+      const o = rows.find((x) => x.id === id);
+      if (!o) return;
+      if (b.dataset.report && !o.reported &&
+          !confirm(t(`举报这条异议是垃圾、攻击或无关内容？被 ${FOLD_AT} 人举报会折叠显示。`, `Report this as spam, abuse or off-topic? It is collapsed after ${FOLD_AT} reports.`))) return;
+      b.disabled = true;
+      try {
+        const sb = await getClient();
+        const me = { objection_id: id, user_id: u.id };
+        let res;
+        if (b.dataset.report) {
+          res = o.reported
+            ? await sb.from('tovcore_objection_reports').delete().match(me)
+            : await sb.from('tovcore_objection_reports').insert({ objection_id: id });
+        } else {
+          const v = Number(b.dataset.vote) as 1 | -1;
+          res = o.my_stance === v
+            ? await sb.from('tovcore_objection_agrees').delete().match(me) // 再点一下 = 取消
+            : o.my_stance
+              ? await sb.from('tovcore_objection_agrees').update({ stance: v }).match(me) // 换立场
+              : await sb.from('tovcore_objection_agrees').insert({ objection_id: id, stance: v });
+        }
+        if (res.error) throw res.error;
+        await load();
+      } catch (x) {
+        console.warn('[objections] 投票 / 举报失败', x);
+        toast(t('没成功，请稍后再试', 'That didn’t work, please try again later'));
+        b.disabled = false;
+      }
+    });
+
+    // 登录状态一变就重读（自己的立场、举报过没有、「自己的」都跟账号走）
+    onAuthChange(() => lazy(load), signal);
+  });
+</script>
+
+<style is:global>
+  /* 正文由 lib/ssr/song-render.ts 拼出、不带 Astro 作用域属性（D-132），样式改成全局 + 前缀 */
+  .objs { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--divider); }
+  .objs h3 { margin: 0 0 6px; font-size: 1rem; }
+  #objs-list { list-style: none; margin: 0; padding: 0; }
+  #objs .rule { margin: 10px 0 0; }
+  /* 列表是脚本 innerHTML 画的 */
+  #objs-list .o { padding: 12px 0; border-top: 1px solid var(--divider); }
+  #objs-list .o:first-child { border-top: 0; }
+  #objs-list .o-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  #objs-list .o-reason { margin: 8px 0 4px; white-space: pre-wrap; }
+  #objs-list .st { padding: 1px 8px; border-radius: 999px; background: var(--surface-soft); color: var(--text-secondary); }
+  #objs-list .o-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 6px; }
+  #objs-list .vote {
+    font: inherit; cursor: pointer; padding: 3px 12px; border-radius: 999px;
+    border: 1px solid var(--button-secondary-border); background: var(--button-secondary-bg); color: var(--button-secondary-text);
+  }
+  #objs-list .vote.on { background: var(--button-primary); border-color: var(--button-primary); color: var(--button-primary-text); }
+  #objs-list .vote:disabled { opacity: .55; cursor: default; }
+  #objs-list .rep { font: inherit; font-size: .8125rem; background: none; border: 0; padding: 0; color: var(--text-secondary); cursor: pointer; }
+  #objs-list .rep:hover { text-decoration: underline; }
+  #objs-list summary { cursor: pointer; }
+  #obj-dlg {
+    border: 0; padding: 0; border-radius: 16px; width: min(480px, calc(100vw - 32px));
+    background: var(--surface); color: var(--text-primary); box-shadow: 0 20px 60px rgb(10 20 50 / .25);
+  }
+  #obj-dlg::backdrop { background: rgb(11 16 32 / .45); }
+  #obj-dlg .sheet { padding: 18px 20px; }
+  #obj-dlg .ph { display: flex; justify-content: space-between; align-items: center; }
+  #obj-dlg .ph h2 { margin: 0; }
+  #obj-dlg .x { background: none; border: 0; font-size: 1.1rem; color: var(--text-secondary); cursor: pointer; padding: 4px 8px; }
+  #obj-dlg label { display: block; margin-top: 12px; }
+  #obj-dlg select, #obj-dlg textarea, #obj-dlg input {
+    display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 9px 12px; margin-top: 4px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--background); color: var(--text-primary);
+  }
+  #obj-dlg textarea { resize: vertical; }
+  #obj-dlg .wide { display: flex; width: 100%; justify-content: center; margin-top: 10px; }
+  #obj-dlg .err { color: var(--error); }
+  @media (max-width: 640px) {
+    #obj-dlg { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: 18px 18px 0 0; }
+    #obj-dlg .sheet { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  }
+</style>

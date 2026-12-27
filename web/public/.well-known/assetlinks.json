@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.tovcore.app",
+      "sha256_cert_fingerprints": [
+        "00:31:01:AF:64:7A:7D:33:E7:F4:DF:2E:1D:DC:93:EC:DC:C0:4A:F8:F7:55:F4:6E:56:E7:69:EC:6C:83:D7:9C"
+      ]
+    }
+  }
+]

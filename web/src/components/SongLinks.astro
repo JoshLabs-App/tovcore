@@ -1,0 +1,224 @@
+---
+// 歌曲页「用户添加的链接」（D-172）。外框（#ul，含「＋ 添加链接」按钮）在 lib/ssr/song-render.ts，
+// 这里读 rpc tovcore_song_links_of 画进 #ul-list，弹窗提交（要登录）：YouTube 链接显示封面、能在站内播放（没别的音源的歌），
+// 别的网址点出去看。直接公开、标「用户添加」；别人可「举报」：1 人举报就默认收起、要点开才看，满 3 人举报不再显示（数据库 rpc 直接不返回，D-175）；编辑可在库里改 status = verified / hidden。
+// 迁移：Cloudflare D1/migrations/20261008040000_tovcore_song_links.sql。
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+---
+<dialog id="ul-dlg" aria-labelledby="ul-dh">
+  <form class="sheet" id="ul-form">
+    <div class="ph">
+      <h2 id="ul-dh"><T zh="添加链接" en="Add a link" /></h2>
+      <button type="button" class="x" id="ul-x" {...ia('aria-label', '关闭', 'Close')}>✕</button>
+    </div>
+    <p class="small muted" id="ul-for"></p>
+    <label class="small" for="ul-url"><T zh="链接（YouTube 或别的网站）" en="Link (YouTube or another site)" /></label>
+    <input id="ul-url" type="url" maxlength="500" required placeholder="https://www.youtube.com/watch?v=…" />
+    <label class="small" for="ul-note"><T zh="说明（选填）：谁唱的、什么版本" en="Note (optional): who sings it, which version" /></label>
+    <input id="ul-note" type="text" maxlength="80" {...ia('placeholder', '例如：赞美之泉 现场版', 'e.g. Live version by Stream of Praise')} />
+    <p class="small muted"><T zh="请只加这首歌公开的演唱 / 音频 / 歌谱页面。YouTube 链接能直接在本站播放。提交后马上公开，署名用你账号的名字。" en="Only add public pages for this song (performance, audio or sheet music). YouTube links play right here. It appears right away under your account name." /> <a href="/terms" target="_blank"><T zh="用户条款" en="Terms" /></a></p>
+    <p class="small err" id="ul-err" role="alert" hidden></p>
+    <div class="acts"><button type="submit" class="btn btn--primary" id="ul-send"><T zh="提交" en="Submit" /></button></div>
+  </form>
+</dialog>
+
+<script>
+  import { onPage, nearView } from '../scripts/page';
+  import { t, h, onLang } from '../scripts/i18n';
+  import { getClient, getUser, onAuthChange } from '../scripts/auth';
+  import { toast } from '../scripts/store';
+  import { esc } from '../scripts/lyrics';
+  import { addUserYoutube, isBethel } from '../scripts/audio-client';
+
+  type L = { id: number; song_id: string; url: string; kind: string; yt_id: string | null; note: string | null; author_name: string;
+    status: string; created_at: string; reports: number; mine: boolean; reported: boolean };
+  const FOLD_AT = 1, HIDE_AT = 3; // D-175
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\d?\./, ''); } catch { return u; } };
+  const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : '#');
+  const PENDING = 'tovcore:ul-pending'; // 没登录点了「添加链接」：登录完回来接着打开
+
+  function init(box: HTMLElement, signal: AbortSignal) {
+    const lazy = nearView(box, signal); // O-257：滚到附近才向数据库要，爬虫不要
+    const songId = box.dataset.song!, ids = (box.dataset.ids || songId).split(',');
+    if (ids.some(isBethel)) { box.hidden = true; return; } // 伯特利体系且开关关着（D-428）：不收、不显示音频 / 视频链接
+    const title = box.dataset.title || '', artist = box.dataset.artist || '';
+    const has = box.dataset.has === '1';
+    const list = document.getElementById('ul-list')!;
+    const dlg = document.getElementById('ul-dlg') as HTMLDialogElement;
+    const form = document.getElementById('ul-form') as HTMLFormElement;
+    const err = document.getElementById('ul-err')!;
+    const $i = (id: string) => document.getElementById(id) as HTMLInputElement;
+    const track = JSON.stringify({ id: songId, t: title, a: artist });
+    let rows: L[] = [];
+
+    function item(l: L) {
+      const tag = l.status === 'verified' ? `<span class="ul-ok small">${h('已核实', 'Verified')}</span>` : '';
+      const acts = l.mine
+        ? `<button type="button" class="linkbtn danger" data-ul-del="${l.id}">${h('删除', 'Delete')}</button>`
+        : `<button type="button" class="linkbtn rep" data-ul-rep="${l.id}" aria-pressed="${l.reported}">${l.reported ? h('已举报（点一下撤回）', 'Reported (tap to undo)') : h('举报', 'Report')}</button>`;
+      const by = `<span class="small muted">${h(`${l.author_name} 添加`, `added by ${l.author_name}`)} · ${acts}</span>`;
+      const note = l.note ? `<b>${esc(l.note)}</b>` : '';
+      const url = esc(safeUrl(l.url));
+      const inner = l.kind === 'youtube' && l.yt_id
+        ? `<div class="ul-yt">${has
+            ? `<a class="yt" href="${url}" target="_blank" rel="noopener nofollow ugc"><img src="https://i.ytimg.com/vi/${esc(l.yt_id)}/mqdefault.jpg" alt="" width="320" height="180" loading="lazy" decoding="async"><span class="yt-play"><i class="i-play" aria-hidden="true"></i></span></a>`
+            : `<button type="button" class="yt" data-ul-play="${esc(l.yt_id)}" data-by="${esc(l.author_name)}" data-play data-track="${esc(track)}"${` aria-label="${esc(t(`播放「${title}」`, `Play “${title}”`))}"`}><img src="https://i.ytimg.com/vi/${esc(l.yt_id)}/mqdefault.jpg" alt="" width="320" height="180" loading="lazy" decoding="async"><span class="yt-play"><i class="i-play" aria-hidden="true"></i></span></button>`
+          }<div class="ul-meta">${note}${tag}<a class="small" href="${url}" target="_blank" rel="noopener nofollow ugc">YouTube ↗</a>${by}</div></div>`
+        : `<div class="ul-meta"><a href="${url}" target="_blank" rel="noopener nofollow ugc">${esc(host(l.url))} ↗</a>${note}${tag}${by}</div>`;
+      if (l.reports >= FOLD_AT && !l.mine && l.status !== 'verified')
+        return `<li class="ul-i ul-rep"><details><summary class="small">${h(`⚠ 有 ${l.reports} 人举报这个链接（打不开 / 不是这首歌 / 内容不当），默认收起，点开看`, `⚠ ${l.reports} ${l.reports > 1 ? 'people' : 'person'} reported this link (broken / wrong song / inappropriate) — hidden by default, tap to view`)}</summary>${inner}</details></li>`;
+      const warn = l.mine && l.reports > 0 ? `<p class="small ul-warn">${h(`⚠ 你加的这个链接被 ${l.reports} 人举报，别人默认看不到；满 ${HIDE_AT} 人就不再显示`, `⚠ ${l.reports} report(s) on your link — hidden from others by default; removed at ${HIDE_AT}`)}</p>` : '';
+      return `<li class="ul-i">${inner}${warn}</li>`;
+    }
+    function render() {
+      list.innerHTML = rows.map(item).join('');
+      box.querySelector<HTMLElement>('.ul-none')?.toggleAttribute('hidden', rows.length > 0);
+      // 没别的音源：第一条没被折叠的 YouTube 登记成这首歌的音源，播放器、队列都能放
+      const first = !has && rows.find((l) => l.kind === 'youtube' && l.yt_id && (l.reports < FOLD_AT || l.status === 'verified'));
+      if (first) addUserYoutube(songId, first.yt_id!, first.author_name);
+    }
+    async function load() {
+      try {
+        const sb = await getClient();
+        const { data, error } = await sb.rpc('tovcore_song_links_of', { p_song_ids: ids });
+        if (error) throw error;
+        rows = data as L[];
+        render();
+      } catch (e) {
+        console.warn('[song-links] 读取失败', e);
+      }
+    }
+
+    function open() {
+      if (!getUser()) {
+        try { sessionStorage.setItem(PENDING, songId); } catch { /* 隐私模式 */ }
+        toast(t('先登录，登录后接着填', 'Sign in first — we’ll pick up right where you left off'));
+        document.getElementById('auth-btn')?.click();
+        return;
+      }
+      try { sessionStorage.removeItem(PENDING); } catch { /* 隐私模式 */ }
+      form.reset();
+      err.hidden = true;
+      document.getElementById('ul-for')!.textContent = title + (artist ? ` · ${artist}` : '');
+      dlg.showModal();
+    }
+
+    // 点哪条 YouTube 就放哪条（先换音源，再交给播放器的 [data-play]，所以用捕获阶段）
+    box.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ul-play]');
+      if (b) addUserYoutube(songId, b.dataset.ulPlay!, b.dataset.by || '', true);
+    }, { capture: true, signal });
+
+    box.addEventListener('click', async (e) => {
+      const el = e.target as HTMLElement;
+      if (el.closest('[data-ul-add]')) { open(); return; }
+      const b = el.closest<HTMLButtonElement>('[data-ul-rep], [data-ul-del]');
+      if (!b) return;
+      const u = getUser();
+      if (!u) { toast(t('先登录，才能举报', 'Sign in to report')); return; }
+      const sb = await getClient();
+      b.disabled = true;
+      try {
+        let res;
+        if (b.dataset.ulDel) {
+          if (!confirm(t('删除你添加的这个链接？', 'Delete the link you added?'))) { b.disabled = false; return; }
+          res = await sb.from('tovcore_song_links').delete().eq('id', Number(b.dataset.ulDel));
+        } else {
+          const id = Number(b.dataset.ulRep), l = rows.find((r) => r.id === id)!;
+          if (!l.reported && !confirm(t(`举报这个链接（打不开 / 不是这首歌 / 内容不当）？有人举报后别人默认看不到，满 ${HIDE_AT} 人就不再显示。`, `Report this link (broken / wrong song / inappropriate)? Once reported it is hidden by default; at ${HIDE_AT} reports it is removed.`))) { b.disabled = false; return; }
+          res = l.reported
+            ? await sb.from('tovcore_song_link_reports').delete().match({ link_id: id, user_id: u.id })
+            : await sb.from('tovcore_song_link_reports').insert({ link_id: id });
+        }
+        if (res.error) throw res.error;
+        await load();
+      } catch (x) {
+        console.warn('[song-links] 操作失败', x);
+        toast(t('没成功，请稍后再试', 'That didn’t work, please try again later'));
+        b.disabled = false;
+      }
+    }, { signal });
+
+    document.getElementById('ul-x')!.addEventListener('click', () => dlg.close(), { signal });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      let url = $i('ul-url').value.trim();
+      if (!/^https?:\/\//i.test(url) && /^[\w-]+(\.[\w-]+)+\//.test(url)) url = 'https://' + url; // 贴了没带 https:// 的
+      if (!/^https?:\/\/\S+$/i.test(url)) { err.textContent = t('请贴 http(s) 开头的完整链接', 'Please paste a full http(s) link'); err.hidden = false; return; }
+      const send = $i('ul-send');
+      send.disabled = true;
+      try {
+        const sb = await getClient();
+        const { error } = await sb.from('tovcore_song_links').insert({ song_id: songId, url, note: $i('ul-note').value.trim() || null });
+        if (error) throw error;
+        dlg.close();
+        toast(t('已添加，大家都能看到', 'Added — everyone can see it now'));
+        await load();
+      } catch (x) {
+        console.warn('[song-links] 提交失败', x);
+        err.textContent = (x as { code?: string })?.code === '23505'
+          ? t('这个链接已经有人加过了', 'This link has already been added')
+          : t('没提交成功，请稍后再试', 'Couldn’t submit, please try again later');
+        err.hidden = false;
+      } finally { send.disabled = false; }
+    }, { signal });
+
+    onLang(render, signal);
+    onAuthChange((u) => {
+      lazy(load);
+      let p: string | null = null;
+      try { p = sessionStorage.getItem(PENDING); } catch { /* 隐私模式 */ }
+      if (u && p === songId) open();
+    }, signal); // 登录状态一定会回来一次（AuthButton 每页都 startAuth），那次就是首拉，不另拉
+  }
+
+  onPage('#ul', (el, signal) => init(el, signal)); // 换页后重新挂（D-63）
+</script>
+
+<style is:global>
+  /* 正文由 lib/ssr/song-render.ts 拼出、不带 Astro 作用域属性（D-132），样式改成全局 + 前缀 */
+  [data-page="song"] .ulinks { margin-top: 16px; }
+  [data-page="song"] .ulinks.has { padding-top: 10px; padding-bottom: 10px; }
+  [data-page="song"] .ulinks h2 { margin-top: 0; }
+  [data-page="song"] .ul-none[hidden] { display: none; }
+  [data-page="song"] .ul-list { list-style: none; margin: 0; padding: 0; }
+  [data-page="song"] .ul-list:empty { display: none; }
+  [data-page="song"] .ul-i { padding: 10px 0; border-bottom: 1px solid var(--divider); }
+  [data-page="song"] .ul-yt { display: flex; gap: 12px; align-items: center; }
+  [data-page="song"] .ul-yt .yt { position: relative; flex: none; width: 160px; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: #000; cursor: pointer; display: block; }
+  [data-page="song"] .ul-yt .yt img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  [data-page="song"] .ul-yt .yt-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 1.4rem; text-shadow: 0 1px 6px rgb(0 0 0 / .6); }
+  [data-page="song"] .ul-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+  [data-page="song"] .ul-ok { color: #2E7D5B; font-weight: 600; }
+  [data-page="song"] .ul-foot { margin: 10px 0 0; }
+  [data-page="song"] .ulinks.has .ul-foot { margin: 4px 0 0; }
+  [data-page="song"] .ulinks .linkbtn { font: inherit; font-size: .875rem; background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; }
+  [data-page="song"] .ulinks .rep { color: var(--text-secondary); }
+  [data-page="song"] .ulinks .danger { color: var(--error); }
+  [data-page="song"] .ulinks summary { cursor: pointer; }
+  [data-page="song"] .ul-rep summary { color: #8A6D1F; }
+  [data-page="song"] .ul-warn { color: #8A6D1F; margin: 6px 0 0; }
+  @media (max-width: 640px) { [data-page="song"] .ul-yt .yt { width: 128px; } }
+
+  #ul-dlg {
+    border: 0; padding: 0; border-radius: 16px; width: min(520px, calc(100vw - 32px));
+    background: var(--surface); color: var(--text-primary); box-shadow: 0 20px 60px rgb(10 20 50 / .25);
+  }
+  #ul-dlg::backdrop { background: rgb(11 16 32 / .45); }
+  #ul-dlg .sheet { padding: 18px 20px; }
+  #ul-dlg .ph { display: flex; justify-content: space-between; align-items: center; }
+  #ul-dlg .ph h2 { margin: 0; }
+  #ul-dlg .x { background: none; border: 0; font-size: 1.1rem; color: var(--text-secondary); cursor: pointer; padding: 4px 8px; }
+  #ul-dlg label { display: block; margin-top: 12px; }
+  #ul-dlg input[type="text"], #ul-dlg input[type="url"] {
+    display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 9px 12px; margin-top: 4px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--background); color: var(--text-primary);
+  }
+  #ul-dlg .acts { margin-top: 10px; }
+  #ul-dlg .err { color: var(--error); }
+  @media (max-width: 640px) {
+    #ul-dlg { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: 18px 18px 0 0; }
+    #ul-dlg .sheet { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  }
+</style>

@@ -1,0 +1,7 @@
+---
+// 歌曲语言过滤的说明（D-120）：放在 .slw 里、.slf 列表前面，显示规则在 global.css。
+// .slf-only：这张列表只有另一种语言的歌（照常显示）；.slf-hid：另一种语言的歌藏起来了，点一下打开双语
+import T from './T.astro';
+---
+<p class="slf-only small muted"><T zh="这里只有英文歌。" en="Only English songs here." /></p>
+<p class="slf-hid small muted"><T zh="英文歌没有显示 · " en="English songs are hidden ·" /><button type="button" class="slbtn" data-both-btn><T zh="也显示英文歌" en="Show English songs too" /></button></p>

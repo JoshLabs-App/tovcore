@@ -1,0 +1,12 @@
+---
+// 歌曲封面（D-91）：代码现画，颜色按神学评分分级（lib/tier.ts + global.css 的 .tcv / .tc-*）。sm = 小图只放第一个字；lg = 左上分数 + 歌名。
+import { tierOf, coverTitle } from '../lib/tier';
+import T from './T.astro';
+interface Props { title: string; score?: number | null; size?: 'sm' | 'lg'; class?: string; style?: string }
+const { title, score, size = 'lg', class: cls = '', style } = Astro.props;
+const t = coverTitle(title);
+---
+<span class={`tcv tcv-${size} tc-${tierOf(score)} ${cls}`} aria-hidden="true" style={style}>
+  {size === 'lg' && <span class="tcv-score">{score ? score.toFixed(1) : <T zh="未评" en="Not rated" />}</span>}
+  <span class="tcv-t">{size === 'sm' ? [...t][0] : t}</span>
+</span>

@@ -1,0 +1,21 @@
+# Cloudflare Pages 项目 tovcore（纯 Cloudflare D1 + R2 + Workers，零外部数据库依赖）
+name = "tovcore"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-20"
+
+[vars]
+JWT_ISSUER = "https://tovcore.com"
+JWT_AUDIENCE = "tovcore"
+SYNC_UPSTREAM = "https://tovcore-sync.joshlabs.app"
+RECO_BASE_URL = "https://tovcore-reco.joshlabs.app"
+PASSPORT_ORIGIN = "https://sync.askbible.me"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tovcore-db"
+database_id = "YOUR_D1_DATABASE_ID"
+
+# 原创诗歌录音 / 歌谱上传 & 社区音频：originals/<uid>/、user-audio/<uid>/、community-audio/<uid>/
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "tovcore-media"

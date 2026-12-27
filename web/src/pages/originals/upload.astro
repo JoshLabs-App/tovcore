@@ -1,0 +1,217 @@
+---
+// D-86：上传 / 编辑自己的原创诗歌（/originals/upload，编辑带 ?c=<短码>）。要登录；勾选「我是词曲作者或版权方」后马上公开。
+// 文件先传 /api/originals-file 拿路径，再写库；换掉 / 删掉的旧文件在保存成功后清。
+import Base from '../../layouts/Base.astro';
+import T from '../../components/T.astro';
+import { ia } from '../../lib/i18n';
+import { LANGS } from '../../scripts/lyrics';
+---
+<Base noindex title="上传原创诗歌" titleEn="Upload an Original Song" description="词曲作者上传自己的原创敬拜诗歌，授权教会敬拜免费使用。">
+  <div data-page="orig-upload" class="wrap narrow">
+    <p class="small muted kicker"><a href="/originals"><T zh="原创诗歌" en="Original songs" /></a></p>
+    <h1 id="h"><T zh="上传我的原创" en="Upload my song" /></h1>
+    <p class="muted intro"><T zh="上传后马上公开，教会可以免费使用。" en="Your song goes public right away, free for churches to use." /></p>
+    <p class="small intro"><T zh="如果是翻唱、专辑录音或仅本小组自用，无需在这里公开发布，直接" en="For covers, album tracks, or private small-group playback, don’t publish here — " /><a href="/pick#add"><T zh="去选歌单贴链接或传自用音频 ›" en="add links or private audio to a setlist ›" /></a></p>
+
+    <div class="card gate" id="gate" hidden>
+      <p><T zh="上传原创要先登录，这样以后可以改、可以删。" en="Sign in first so you can edit or delete your song later." /></p>
+      <button type="button" class="btn btn--primary" id="signin"><T zh="登录" en="Sign in" /></button>
+    </div>
+
+    <form class="card" id="f" novalidate hidden>
+      <label class="f"><span><T zh="歌名" en="Title" /> <em>*</em></span>
+        <input name="title" maxlength="120" required autocomplete="off" />
+      </label>
+      <label class="f"><span><T zh="作者" en="Writer" /> <em>*</em></span>
+        <input name="credits" maxlength="200" required {...ia('placeholder', '例如：王某某 / 某某教会', 'e.g. Jane Doe / Grace Church')} />
+      </label>
+      <label class="f"><span><T zh="语言" en="Language" /></span>
+        <select name="lang">{LANGS.map(([c, zh, en]) => <option value={c}>{c === 'other' ? `${zh} / ${en}` : zh}</option>)}</select>
+      </label>
+      <label class="f"><span><T zh="歌词" en="Lyrics" /> <em>*</em></span>
+        <textarea name="lyrics" rows="12" maxlength="20000" required {...ia('placeholder', '空一行分段；段名单独一行，如「副歌」「Verse 1」', 'Blank line between sections; put section names like “Chorus” on their own line')}></textarea>
+      </label>
+      <label class="f"><span><T zh="和弦谱（选填）" en="Chord chart (optional)" /></span>
+        <textarea name="chords" rows="8" maxlength="20000" class="mono" {...ia('placeholder', '和弦写在歌词上面一行，用等宽对齐', 'Chords on the line above the lyrics')}></textarea>
+      </label>
+      <label class="f"><span><T zh="创作背景 / 相关经文（选填）" en="Story / scripture (optional)" /></span>
+        <textarea name="note" rows="3" maxlength="1000"></textarea>
+      </label>
+
+      <div class="f"><span><T zh="录音（选填，mp3 / m4a，20MB 以内）" en="Recording (optional, mp3 / m4a, up to 20 MB)" /></span>
+        <div id="audio-cur" class="files"></div>
+        <input type="file" id="audio" accept=".mp3,.m4a,audio/mpeg,audio/mp4" />
+      </div>
+      <div class="f"><span><T zh="歌谱（选填，PDF / 图片，最多 5 份，每份 10MB 以内）" en="Sheet music (optional, PDF / images, up to 5, 10 MB each)" /></span>
+        <div id="score-cur" class="files"></div>
+        <input type="file" id="scores" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" multiple />
+      </div>
+
+      <label class="chk small"><input type="checkbox" name="declared" id="declared" />
+        <span><T zh="我是作者，同意教会免费使用（" en="I wrote this song and let churches use it free (" /><a href="/originals/license" target="_blank"><T zh="条款" en="terms" /></a><T zh="）" en=")" /></span></label>
+
+      <div class="acts">
+        <button class="btn btn--primary" type="submit" id="send"><T zh="发布" en="Publish" /></button>
+        <button class="btn danger" type="button" id="del" hidden><T zh="删除这首歌" en="Delete this song" /></button>
+      </div>
+      <p class="small msg" id="msg" role="status"></p>
+      <a id="review-result" hidden></a>
+    </form>
+  </div>
+</Base>
+
+<script>
+  import { t, h } from '../../scripts/i18n';
+  import { onPage } from '../../scripts/page';
+  import { accountWriteOwner, onAuthChange, type AccountWriteOwner } from '../../scripts/auth';
+  import { esc } from '../../scripts/lyrics';
+  import { getOriginal, saveOriginal, deleteOriginal, uploadOriginalFile, UnconfirmedOriginalSave, mediaUrl, AUDIO_MAX, SCORE_MAX, isCode, type Original } from '../../scripts/originals';
+  import { navigate } from 'astro:transitions/client';
+
+  onPage('[data-page="orig-upload"]', (_el, signal) => {
+    const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
+    const f = $<HTMLFormElement>('f'), msg = $('msg'), send = $<HTMLButtonElement>('send');
+    const review = $<HTMLAnchorElement>('review-result'), del = $<HTMLButtonElement>('del');
+    const code = new URLSearchParams(location.search).get('c')?.toLowerCase() || '';
+    let orig: Original | null = null;
+    let formOwner: string | null | undefined, formGeneration = 0;
+    let submitting = false;
+    let audioPath: string | null = null;     // 保存时写库的
+    let scorePaths: string[] = [];
+    const dropped: string[] = [];             // 编辑时去掉的旧文件，保存成功后再删
+
+    const fname = (p: string) => p.split('/').pop()!;
+    function drawFiles() {
+      $('audio-cur').innerHTML = audioPath ? `<span><a href="${mediaUrl(audioPath)}" target="_blank">${h('现有录音', 'Current recording')}</a> <button type="button" class="x" data-rm-audio>${h('移除', 'Remove')}</button></span>` : '';
+      $('score-cur').innerHTML = scorePaths.map((p, i) => `<span><a href="${mediaUrl(p)}" target="_blank">${h('歌谱', 'Sheet')} ${i + 1} · ${esc(fname(p))}</a> <button type="button" class="x" data-rm-score="${i}">${h('移除', 'Remove')}</button></span>`).join('');
+    }
+    f.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rm-audio],[data-rm-score]');
+      if (!b || submitting || !review.hidden) return;
+      if (b.hasAttribute('data-rm-audio')) { dropped.push(audioPath!); audioPath = null; }
+      else { const [p] = scorePaths.splice(+b.dataset.rmScore!, 1); dropped.push(p); }
+      drawFiles();
+    }, { signal });
+
+    onAuthChange(async (u) => {
+      const id = u?.id ?? null, generation = ++formGeneration;
+      if (formOwner !== undefined && formOwner !== id) {
+        orig = null; audioPath = null; scorePaths = []; dropped.length = 0;
+        submitting = false; review.hidden = true; del.disabled = false;
+        f.reset(); drawFiles(); msg.textContent = ''; del.hidden = true;
+      }
+      formOwner = id;
+      $('gate').hidden = !!u;
+      f.hidden = !u;
+      send.disabled = submitting || !review.hidden || (!!code && !orig?.mine);
+      if (!u || !code || orig) return;
+      if (!isCode(code)) return;
+      const loaded = await getOriginal(code).catch(() => null);
+      if (signal.aborted || generation !== formGeneration) return;
+      orig = loaded;
+      if (!orig?.mine) { msg.textContent = t('找不到这首歌，或者不是你上传的。', 'Song not found, or it isn’t yours.'); send.disabled = true; return; }
+      send.disabled = false;
+      $('h').innerHTML = h('编辑原创', 'Edit my song');
+      for (const k of ['title', 'credits', 'lang', 'lyrics', 'chords', 'note'] as const)
+        (f.elements.namedItem(k) as HTMLInputElement).value = (orig as any)[k] ?? '';
+      ($('declared') as HTMLInputElement).checked = true;
+      audioPath = orig.audio_path;
+      scorePaths = [...orig.score_paths];
+      drawFiles();
+      send.innerHTML = h('保存', 'Save');
+      del.hidden = false;
+    }, signal);
+    $('signin').addEventListener('click', () => document.getElementById('auth-btn')?.click(), { signal });
+
+    del.addEventListener('click', async () => {
+      if (submitting || !review.hidden || !orig || !confirm(t('确定删除这首歌？录音和歌谱会一起删掉，不能恢复。', 'Delete this song? The recording and sheet music go too. This can’t be undone.'))) return;
+      const generation = formGeneration;
+      try { await deleteOriginal(orig); if (!signal.aborted && generation === formGeneration) navigate('/originals'); }
+      catch { if (generation === formGeneration) msg.textContent = t('删除失败，请稍后再试。', 'Could not delete. Please try again.'); }
+    }, { signal });
+
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (submitting || !review.hidden || send.disabled) return;
+      const v = Object.fromEntries([...new FormData(f).entries()].map(([k, x]) => [k, typeof x === 'string' ? x.trim() : x])) as Record<string, string>;
+      const audio = $<HTMLInputElement>('audio').files?.[0];
+      const scores = [...($<HTMLInputElement>('scores').files ?? [])];
+      const bad = (zh: string, en: string) => { msg.textContent = t(zh, en); };
+      if (!v.title) return bad('请填歌名。', 'Please enter a title.');
+      if (v.credits.length < 2) return bad('请填作者。', 'Please enter the writer.');
+      if (v.lyrics.length < 20) return bad('歌词太短（至少 20 个字）。', 'Lyrics are too short (20 characters minimum).');
+      if (audio && audio.size > AUDIO_MAX) return bad('录音超过 20MB。', 'Recording is over 20 MB.');
+      if (scores.some((s) => s.size > SCORE_MAX)) return bad('有歌谱超过 10MB。', 'A sheet music file is over 10 MB.');
+      if (scorePaths.length + scores.length > 5) return bad('歌谱最多 5 份。', 'Up to 5 sheet music files.');
+      if (!$<HTMLInputElement>('declared').checked) return bad('请勾选「我是作者」。', 'Please tick “I wrote this song”.');
+
+      submitting = true; send.disabled = true; del.disabled = true;
+      const generation = formGeneration, editingCode = orig?.code;
+      const replacedPaths = [...dropped, ...(audio && audioPath ? [audioPath] : [])];
+      let owner: AccountWriteOwner | undefined, savedCode: string | undefined;
+      const fresh: (() => Promise<void>)[] = []; // 每张回执只可撤销本次成功上传的那一个文件。
+      try {
+        owner = accountWriteOwner();
+        let newAudio = audioPath;
+        const newScores = [...scorePaths];
+        if (audio) {
+          msg.textContent = t('正在上传录音…', 'Uploading recording…');
+          const file = await uploadOriginalFile('audio', audio, owner);
+          newAudio = file.path;
+          fresh.push(file.discard);
+        }
+        for (const [i, s] of scores.entries()) {
+          msg.textContent = t(`正在上传歌谱 ${i + 1}/${scores.length}…`, `Uploading sheet ${i + 1}/${scores.length}…`);
+          const file = await uploadOriginalFile('score', s, owner);
+          fresh.push(file.discard);
+          newScores.push(file.path);
+        }
+        msg.textContent = t('正在保存…', 'Saving…');
+        savedCode = await saveOriginal({
+          title: v.title, credits: v.credits, lang: v.lang, lyrics: v.lyrics,
+          chords: v.chords || null, note: v.note || null, audio_path: newAudio, score_paths: newScores, declared: true,
+        }, editingCode, owner, replacedPaths);
+        if (!signal.aborted && generation === formGeneration) await navigate(`/o/${savedCode}`);
+      } catch (err) {
+        const uncertain = err instanceof UnconfirmedOriginalSave;
+        if (!savedCode && !uncertain) await Promise.all(fresh.map(discard => discard().catch(() => {})));
+        if (signal.aborted || generation !== formGeneration) return;
+        if (savedCode || uncertain) {
+          const target = savedCode ?? editingCode;
+          review.href = target ? `/o/${target}` : '/originals#mine';
+          review.textContent = target ? t('查看这首作品', 'View this song') : t('查看我上传的', 'View my uploads');
+          review.hidden = false;
+          msg.textContent = savedCode ? t('已保存。', 'Your song was saved.') : (err as Error).message;
+        } else {
+          msg.textContent = t(`没有发布成功：${(err as Error).message}`, `Couldn’t publish: ${(err as Error).message}`);
+          send.disabled = false; del.disabled = false;
+        }
+      } finally {
+        if (generation === formGeneration) submitting = false;
+      }
+    }, { signal });
+  });
+</script>
+
+<style>
+  .narrow { max-width: 680px; }
+  .kicker { margin: 0; }
+  h1 { margin-bottom: 4px; }
+  .intro { margin: 0 0 16px; }
+  .gate p { margin-top: 0; }
+  .f { display: grid; gap: 4px; margin-bottom: 14px; }
+  .f > span { font-weight: 600; font-size: .9375rem; }
+  .f em { color: var(--link); font-style: normal; }
+  .f input:not([type=file]), .f textarea, .f select {
+    font: inherit; padding: 9px 12px; border-radius: 10px; width: 100%;
+    border: 1px solid var(--border); background: var(--background); color: var(--text-primary);
+  }
+  .f textarea.mono { font-family: ui-monospace, Menlo, monospace; font-size: .875rem; }
+  .files { display: grid; gap: 4px; }
+  .files :global(.x) { border: 0; background: none; color: var(--link); cursor: pointer; font: inherit; font-size: .875rem; }
+  .chk { margin: 6px 0 16px; color: var(--text-secondary); display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+  .chk input { margin-top: 4px; accent-color: var(--brand-secondary-700); }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .danger { color: #b42318; }
+  .msg { margin: 10px 0 0; min-height: 1.5em; color: var(--text-secondary); }
+</style>

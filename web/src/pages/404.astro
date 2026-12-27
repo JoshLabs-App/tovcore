@@ -1,0 +1,13 @@
+---
+// 页面不存在（O-243）：没有这页时 Cloudflare Pages 会把任何不存在的路径（含 /_astro/xxx.js）回成首页 HTML、状态 200、缓存 4 小时，
+// 部署切换那一下脚本请求落空就会把 HTML 当脚本缓存，整站交互坏几个小时。有了 404.html，不存在的路径回 404，不会被当脚本缓存。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+<Base title="页面不存在" titleEn="Page not found" description="这个网址没有对应的页面。">
+  <div class="wrap narrow prose">
+    <h1><T zh="页面不存在" en="Page not found" /></h1>
+    <T block zh="这个网址没有对应的页面，可能是打错了，或者这页已经改了地址。" en="There’s no page at this address. It may be mistyped, or the page has moved." />
+    <p><a class="btn btn--primary" href="/"><T zh="回首页" en="Go to the home page" /></a> <a class="btn" href="/radio/"><T zh="听电台" en="Open the radio" /></a></p>
+  </div>
+</Base>

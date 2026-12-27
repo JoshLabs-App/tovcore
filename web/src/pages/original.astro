@@ -1,0 +1,200 @@
+---
+// 原创诗歌详情 /o/<短码>（D-86）：public/_redirects 把 /o/* 改写到这页，前端取短码调 tovcore_original。
+// 本机 npm run dev 不读 _redirects，用 /original/?c=<短码> 测。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+<Base title="原创诗歌" titleEn="Original Song" description="词曲作者亲自上传的原创敬拜诗歌，授权教会敬拜免费使用。">
+  <div data-page="original" class="wrap narrow">
+    <p class="small muted kicker"><a href="/originals"><T zh="原创诗歌" en="Original songs" /></a></p>
+    <h1 class="title-font" id="o-title"><T zh="原创诗歌" en="Original song" /></h1>
+    <p class="muted" id="o-meta"><T zh="正在读取…" en="Loading…" /></p>
+
+    <div id="o-body" hidden>
+      <div class="badge"><a href="/originals/license">✓ <T zh="作者授权：教会敬拜免费使用" en="Writer’s license: free for church worship" /></a>
+        <span class="small muted"><T zh="可演唱、投影、打印、直播；须署名，不可商用、不可改编" en="Sing, project, print, stream — with credit; no commercial use or adaptations" /></span></div>
+      <p class="warn small" id="o-hidden" hidden><T zh="这首歌已被撤下，只有你自己看得到。有疑问请写信到 hello@tovcore.com。" en="This song was taken down and is only visible to you. Questions: hello@tovcore.com." /></p>
+
+      <div class="acts" data-tracks>
+        <button type="button" class="btn btn--primary" id="o-play" hidden><i class="i-play" aria-hidden="true"></i> <T zh="播放" en="Play" /></button>
+        <button type="button" class="btn" id="o-tv" hidden><T zh="电视播放" en="Play on TV" /></button>
+        <button type="button" class="btn" id="o-add" hidden><span class="add-lbl"><T zh="选入歌单" en="Add to playlist" /></span></button>
+        <a class="btn" id="o-dl" hidden download><T zh="下载录音" en="Download recording" /></a>
+        <button type="button" class="btn" id="o-credit"><T zh="复制署名" en="Copy credit line" /></button>
+        <button type="button" class="btn" id="o-share"><T zh="分享" en="Share" /></button>
+        <a class="btn" id="o-edit" hidden><T zh="编辑" en="Edit" /></a>
+      </div>
+
+      <section id="o-scores" hidden>
+        <h2><T zh="歌谱" en="Sheet music" /></h2>
+        <div class="scores" id="o-score-list"></div>
+      </section>
+
+      <section>
+        <div class="tabs" id="o-tabs" hidden>
+          <button type="button" class="on" data-tab="lyrics"><T zh="歌词" en="Lyrics" /></button>
+          <button type="button" class="on-off" data-tab="chords"><T zh="和弦谱" en="Chords" /></button>
+        </div>
+        <div class="card sheet" id="o-lyrics"></div>
+        <pre class="card chords" id="o-chords" hidden></pre>
+      </section>
+
+      <section id="o-note-box" hidden>
+        <h2><T zh="创作背景" en="About this song" /></h2>
+        <p id="o-note" class="note"></p>
+      </section>
+
+      <p class="small muted foot">
+        <button type="button" class="linkish" id="o-report"><T zh="举报（不是本人版权 / 冒名 / 不当内容）" en="Report (not the writer’s / impersonation / inappropriate)" /></button>
+      </p>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { t, h } from '../scripts/i18n';
+  import { onPage } from '../scripts/page';
+  import { getUser } from '../scripts/auth';
+  import { toast } from '../scripts/store';
+  import { share } from '../scripts/share';
+  import { sheetHtml, esc } from '../scripts/lyrics';
+  import { getOriginal, reportOriginal, isCode, mediaUrl, originalUrl, originalTrack, REPORT_FOLD } from '../scripts/originals';
+  import { openTvCast } from '../scripts/tv-cast';
+  import { authorHtml, scoreListHtml } from '../scripts/original-render';
+
+  onPage('[data-page="original"]', (_el, signal) => {
+    const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
+    const code = (location.pathname.startsWith('/o/') ? location.pathname.split('/')[2] : new URLSearchParams(location.search).get('c'))?.toLowerCase() ?? '';
+    const fail = (zh: string, en: string) => { $('o-meta').innerHTML = h(zh, en); };
+
+    (async () => {
+      if (!isCode(code)) return fail('链接不对：找不到这首歌。', 'Bad link: song not found.');
+      let o;
+      try { o = await getOriginal(code); } catch { return fail('读取失败，请检查网络后刷新。', 'Could not load. Check your connection and refresh.'); }
+      if (!o) return fail('这首歌不存在，或者作者已经删除。', 'This song doesn’t exist, or its writer deleted it.');
+
+      const url = originalUrl(code);
+      $('o-title').textContent = o.title;
+      document.title = `${o.title} · ${t('唱到原创诗歌', 'TovCore Original Songs')}`;
+      const date = new Date(o.created_at).toLocaleDateString(t('zh-CN', 'en-US'), { year: 'numeric', month: 'short', day: 'numeric' });
+      const by = authorHtml(o.author_name, o.author_code);
+      $('o-meta').innerHTML = `${esc(o.credits)}<br><span class="small">${h('上传：', 'Uploaded by ')}${by} · ${date}</span>`;
+      $('o-body').hidden = false;
+      $('o-hidden').hidden = o.status !== 'hidden';
+
+      // 举报够 5 次：先折叠，点了再看（同歌词 D-47）
+      if (o.reports >= REPORT_FOLD && !o.mine) {
+        $('o-lyrics').innerHTML = `<p class="muted">${h('这首歌被多人举报，已先折叠。', 'This song was reported by several people and is collapsed.')} <button type="button" class="linkish" id="o-unfold">${h('仍要查看', 'Show anyway')}</button></p>`;
+        $('o-unfold').addEventListener('click', () => { $('o-lyrics').innerHTML = sheetHtml(o.lyrics); }, { signal });
+      } else $('o-lyrics').innerHTML = sheetHtml(o.lyrics);
+
+      if (o.chords) {
+        $('o-tabs').hidden = false;
+        $('o-chords').textContent = o.chords;
+        $('o-tabs').addEventListener('click', (e) => {
+          const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]');
+          if (!b) return;
+          $('o-tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+          $('o-lyrics').hidden = b.dataset.tab !== 'lyrics';
+          $('o-chords').hidden = b.dataset.tab !== 'chords';
+        }, { signal });
+      }
+      if (o.note) { $('o-note').textContent = o.note; $('o-note-box').hidden = false; }
+
+      const tr = originalTrack(o);
+      const add = $('o-add');
+      add.hidden = false;
+      add.dataset.add = `o-${code}`;
+      add.dataset.ext = JSON.stringify({
+        t: o.title,
+        ...(o.credits ? { a: o.credits } : {}),
+        ...(tr?.u ? { u: tr.u } : {}),
+        ...(o.lyrics?.trim() ? { lyr: o.lyrics.trim().slice(0, 4000) } : {}),
+        k: 'orig',
+      });
+      window.dispatchEvent(new CustomEvent('tovcore:sync-add'));
+
+      if (tr) {
+        const play = $('o-play');
+        play.hidden = false;
+        play.setAttribute('data-play', '');
+        play.dataset.track = JSON.stringify({ ...tr, ...(o.lyrics?.trim() ? { lyr: o.lyrics.trim().slice(0, 3000) } : {}) });
+        const tvBtn = $('o-tv');
+        tvBtn.hidden = false;
+        tvBtn.addEventListener('click', () => {
+          openTvCast({
+            name: o.title,
+            songs: [`o-${code}`],
+            plan: {
+              theme: '',
+              text: '',
+              slots: {},
+              ext: {
+                [`o-${code}`]: {
+                  t: o.title,
+                  ...(o.credits ? { a: o.credits } : {}),
+                  ...(tr.u ? { u: tr.u } : {}),
+                  ...(o.lyrics?.trim() ? { lyr: o.lyrics.trim().slice(0, 3000) } : {}),
+                  k: 'orig',
+                },
+              },
+            },
+          });
+        }, { signal });
+        const dl = $<HTMLAnchorElement>('o-dl');
+        dl.hidden = false;
+        dl.href = tr.u!;
+      }
+      if (o.score_paths.length) {
+        $('o-scores').hidden = false;
+        $('o-score-list').innerHTML = scoreListHtml(o.score_paths, o.title, mediaUrl, (n) => `${h('歌谱', 'Sheet')} ${n}`);
+      }
+      if (o.mine) { const ed = $<HTMLAnchorElement>('o-edit'); ed.hidden = false; ed.href = `/originals/upload?c=${code}`; $('o-report').hidden = true; }
+
+      $('o-share').addEventListener('click', () => share(url, o.title), { signal });
+      $('o-credit').addEventListener('click', async () => {
+        const line = `${o.title} — ${o.credits}\n${t('授权：唱到教会敬拜免费使用', 'Used under the TovCore Free for Church Worship license')} · ${url}`;
+        try { await navigator.clipboard.writeText(line); toast(t('署名已复制，可贴到投影最后一页', 'Credit line copied — paste it on your last slide')); }
+        catch { prompt(t('复制下面的内容：', 'Copy this:'), line); }
+      }, { signal });
+
+      let reported = o.reported;
+      const drawReport = () => { $('o-report').innerHTML = reported ? h('已举报（点一下撤回）', 'Reported (tap to undo)') : h('举报（不是本人版权 / 冒名 / 不当内容）', 'Report (not the writer’s / impersonation / inappropriate)'); };
+      drawReport();
+      $('o-report').addEventListener('click', async () => {
+        if (!getUser()) { toast(t('先登录，才能举报', 'Sign in to report')); document.getElementById('auth-btn')?.click(); return; }
+        let reason: string | null = null;
+        if (!reported) {
+          reason = prompt(t('简单说一下原因（选填）。如果你是这首歌真正的版权方，也可以写信到 hello@tovcore.com。', 'Briefly, why? (optional) If you are the real copyright holder, you can also email hello@tovcore.com.'), '');
+          if (reason === null) return;
+        }
+        try { await reportOriginal(code, !reported, reason || undefined); reported = !reported; drawReport(); toast(reported ? t('已举报，谢谢', 'Reported. Thank you') : t('已撤回举报', 'Report withdrawn')); }
+        catch { toast(t('没有成功，请稍后再试', 'Didn’t work. Please try again')); }
+      }, { signal });
+    })();
+  });
+</script>
+
+<style>
+  .narrow { max-width: 720px; }
+  .kicker { margin: 0; }
+  h1 { margin-bottom: 4px; }
+  .badge { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin: 12px 0; display: grid; gap: 2px; }
+  .badge a { font-weight: 700; }
+  .warn { background: #fde8e8; color: #9b1c1c; padding: 8px 12px; border-radius: 10px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
+  h2 { font-size: 1.1rem; margin: 18px 0 8px; }
+  .scores { display: flex; flex-wrap: wrap; gap: 10px; }
+  .scores :global(img) { max-width: 220px; max-height: 300px; border-radius: 8px; border: 1px solid var(--border); display: block; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+  .tabs button { font: inherit; padding: 5px 14px; border-radius: 999px; border: 1px solid var(--border); background: none; color: var(--text-secondary); cursor: pointer; }
+  .tabs button.on { background: var(--button-primary); border-color: var(--button-primary); color: var(--button-primary-text); }
+  .sheet { padding: 16px 20px; line-height: 1.8; }
+  .sheet :global(.sz) { margin-bottom: 14px; }
+  .sheet :global(.sz-l) { font-size: .8125rem; font-weight: 700; color: var(--text-tertiary); }
+  .sheet :global(p) { margin: 0; }
+  .chords { padding: 16px 20px; font-family: ui-monospace, Menlo, monospace; font-size: .875rem; white-space: pre; overflow-x: auto; }
+  .note { white-space: pre-wrap; }
+  .foot { margin-top: 24px; }
+  .linkish { border: 0; background: none; padding: 0; font: inherit; color: var(--text-tertiary); text-decoration: underline; cursor: pointer; }
+</style>

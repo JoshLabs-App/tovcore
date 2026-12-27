@@ -1,0 +1,119 @@
+---
+// 安装与下载指引内容（供 /download 与 /install 共同复用）
+import T from './T.astro';
+---
+<div class="wrap narrow">
+  <!-- 电视统一使用网页版 https://tovcore.com/tv（不再维护独立电视 APK） -->
+  <section class="tvdl">
+    <h1><T zh="在电视上使用唱到" en="Use TovCore on your TV" /></h1>
+    <p><T zh="电视端统一使用网页版：无需安装 App，打开就整屏放「我的电台」，支持遥控器操作和手机一键投屏。" en="TV uses the web version directly — no app install needed. Open full-screen radio, navigate with your remote, or cast from your phone." /></p>
+    <p class="tvdl-acts">
+      <a class="btn btn--primary tvdl-go" href="/radio?tv=1" data-tvweb autofocus><T zh="进入电视网页版" en="Open TV web version" /></a>
+    </p>
+    <p class="muted"><T zh="网址：sg.askbible.me/tv · 手机投屏 / 遥控：打开 sg.askbible.me/r 或在手机端点击「电视播放」" en="URL: sg.askbible.me/tv · Phone cast / remote: open sg.askbible.me/r or tap “Play on TV” on your phone" /></p>
+  </section>
+  <h1 class="phone"><T zh="下载与安装唱到" en="Download & Install TovCore" /></h1>
+  <p class="muted phone"><T zh="唱到可以像 App 一样装到手机桌面：一点就开、全屏显示，登录、收藏、歌单和网页同步。不用去应用商店，也几乎不占空间。" en="TovCore installs on your home screen like an app: one tap to open, full screen, with sign-in, saved songs and playlists in sync. No app store, almost no storage." /></p>
+  <p class="phone inst-top-acts">
+    <a class="btn btn--primary" href="/web/"><T zh="打开网页版 App" en="Open Web App" /></a>
+    <button type="button" class="btn" data-install><T zh="安装到手机桌面" en="Add to Home Screen" /></button>
+    <a class="btn" href="https://askbible.me/"><T zh="AskBible 平台" en="AskBible Platform" /></a>
+  </p>
+
+  <section class="card phone">
+    <h2><T zh="iPhone / iPad" en="iPhone / iPad" /></h2>
+    <p><T zh="由于苹果 App Store 审核限制，本官网不提供苹果商店版下载入口。建议苹果用户直接把网页 App 版添加到桌面使用（与安卓版 1:1 界面，包含完整音视频播放、电台、双语歌词与云同步）：" en="Due to Apple App Store review restrictions, we do not link to the App Store edition here. Add the web app to your Home Screen for the full 1:1 experience (audio/video playback, radio, bilingual lyrics, and sync):" /></p>
+    <p><a class="btn btn--primary" href="/web/?install=1"><T zh="打开网页 App 版（/web）" en="Open Web App (/web)" /></a></p>
+    <ol>
+      <li><T zh="用 Safari 打开 sg.askbible.me/web 或 tovcore.com/web（在微信里打开的，先点右上角「···」，再点「在 Safari 中打开」）" en="Open sg.askbible.me/web or tovcore.com/web in Safari (in WeChat, tap “···” then “Open in Safari” first)" /></li>
+      <li><T zh="点屏幕下方的「分享」按钮（方框加向上箭头；iPad 在右上方）" en="Tap the Share button at the bottom (a square with an up arrow; top right on iPad)" /></li>
+      <li><T zh="往下滑，点「添加到主屏幕」" en="Scroll down and tap “Add to Home Screen”" /></li>
+      <li><T zh="右上角点「添加」" en="Tap “Add” in the top right" /></li>
+    </ol>
+  </section>
+
+  <section class="card phone">
+    <h2><T zh="安卓手机 / 平板" en="Android phone / tablet" /></h2>
+    <p><T zh="推荐装安卓 App：能直接听歌，有新版会在 App 里提示更新。" en="We recommend the Android app: listen to songs right in the app, with update prompts when a new version is out." /></p>
+    <p>
+      <a class="btn btn--primary" href="/apk" download><T zh="下载安卓 App" en="Download the Android app" /></a>
+      <span class="muted apk-meta" data-apk-meta>Android 8.0+</span>
+    </p>
+    <p class="muted"><T zh="平板也装这个安装包：屏幕宽时自动换成平板布局，左侧导航、歌曲内容居中显示。" en="Tablets use the same download: on a wide screen it switches to a tablet layout, with navigation on the left and song pages centered." /></p>
+    <p class="muted"><T zh="下载后点开安装包；第一次装，手机会问「允许安装未知应用」，在弹出的设置里打开就行。" en="Open the downloaded file to install. The first time, Android asks to allow installing unknown apps — turn it on in the screen that pops up." /></p>
+    <p class="muted"><T zh="不想装 App，也可以把网页装到桌面：" en="Prefer not to install the app? Add the website to your home screen instead:" /></p>
+    <ol>
+      <li><T zh="用 Chrome 打开 sg.askbible.me/web，通常会直接弹出「安装」提示，点它就好" en="Open sg.askbible.me/web in Chrome — an “Install” prompt usually appears; just tap it" /></li>
+      <li><T zh="没弹出来：点右上角扩展菜单，选择「安装应用」或「添加到主屏幕」，再点「安装」" en="If not: open the browser menu, choose “Install app” or “Add to Home screen”, then tap “Install”" /></li>
+      <li><T zh="三星浏览器：打开底部菜单，依次选择「添加页面至」「主屏幕」" en="Samsung Internet: open the bottom menu, then tap “Add page to” and “Home screen”" /></li>
+    </ol>
+  </section>
+
+  <section class="card phone">
+    <h2><T zh="电视与苹果盒子（Apple TV）" en="Smart TV & Apple TV" /></h2>
+    <div class="atv-box">
+      <p class="atv-h"><strong><T zh="Apple TV（苹果盒子）" en="Apple TV" /></strong></p>
+      <p class="muted atv-d"><T zh="苹果盒子系统无内置浏览器：在 iPhone / iPad / Mac 打开下方「电视大屏模式」（整屏大字双语歌词 + 圣经经文自动连播），再从控制中心开启「屏幕镜像」或 AirPlay 连接苹果盒子即可。" en="Apple TV has no built-in browser: open the Big-Screen Stage below on your iPhone, iPad, or Mac (full-screen bilingual lyrics + Scripture), then connect via Screen Mirroring or AirPlay." /></p>
+      <p class="atv-acts"><a class="btn btn--primary" href="/radio?tv=stage"><T zh="进入电视大屏歌词+经文模式" en="Enter Big-Screen Lyrics & Scripture" /></a></p>
+    </div>
+    <p><T zh="自带浏览器的智能电视（Android TV / Google TV / LG / 三星 / 海信 / 小米盒子 / Fire TV）直接打开网页版，无需装 App：" en="Smart TVs with a built-in browser (Android TV, Google TV, LG, Samsung, Hisense, Xiaomi Box, Fire TV) open the web version directly:" /></p>
+    <ol>
+      <li><T zh="在电视浏览器打开：" en="Open in your TV browser:" /> <button type="button" class="btn cp" data-copy="https://sg.askbible.me/tv"><span class="cp-t">sg.askbible.me/tv</span> <span class="cp-s"><T zh="复制" en="Copy" /></span></button></li>
+      <li><T zh="点「进入网页版」即可整屏播放电台，遥控器方向键 / 数字键直接操控" en="Select “Enter web version” for full-screen radio controlled with your remote" /></li>
+      <li><T zh="手机选歌一键投电视：在手机端歌单点击「电视播放」，或打开 sg.askbible.me/r 输入电视上的数字码" en="Cast from phone: tap “Play on TV” on any setlist or open sg.askbible.me/r and enter the numeric code on the TV" /></li>
+    </ol>
+  </section>
+</div>
+
+<style>
+  .narrow { max-width: 720px; }
+  .card { margin-top: 16px; }
+  .card h2 { margin-top: 0; }
+  .inst-top-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+  ol { padding-left: 1.4em; line-height: 1.8; margin: 0; }
+  .apk-meta { margin-left: 10px; font-size: .9em; }
+  .tvdl { display: none; }
+  :global(html.tv-dl) .tvdl { display: block; font-size: 1.35rem; padding: 4vh 0; }
+  :global(html.tv-dl) .phone { display: none; }
+  .tvdl h1 { font-size: 2.4rem; }
+  .tvdl-acts { display: flex; gap: 20px; flex-wrap: wrap; margin: 28px 0; }
+  .tvdl-acts .btn { font-size: 1.5rem; padding: 16px 32px; }
+  .tvdl-acts .btn:focus { outline: 4px solid var(--text-primary); outline-offset: 4px; }
+  .cp { display: inline-flex; gap: 8px; align-items: center; padding: 4px 12px; margin: 4px 0; font: inherit; }
+  .cp-t { font-family: ui-monospace, monospace; font-weight: 600; }
+  .cp-s { color: var(--link); }
+  .cp:focus { outline: 4px solid var(--text-primary); outline-offset: 3px; }
+  .atv-box { background: var(--surface-soft); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; }
+  .atv-h { margin: 0 0 4px; }
+  .atv-d { margin: 0 0 10px; font-size: .92rem; line-height: 1.55; }
+  .atv-acts { margin: 0; }
+</style>
+
+<script>
+  import { t } from '../scripts/i18n';
+  fetch('https://dl.tovcore.com/version.json', { cache: 'no-store' })
+    .then((r) => r.json())
+    .then((v) => {
+      const el = document.querySelector('[data-apk-meta]');
+      if (el && v.version) el.textContent = `v${v.version} · Android 8.0+`;
+    })
+    .catch(() => {});
+  document.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-copy]');
+    if (!b) return;
+    const v = b.dataset.copy!;
+    let ok = false;
+    try { await navigator.clipboard.writeText(v); ok = true; } catch {
+      const i = document.createElement('input'); i.value = v; document.body.appendChild(i); i.select();
+      try { ok = document.execCommand('copy'); } catch {}
+      i.remove();
+    }
+    const st = b.querySelector<HTMLElement>('.cp-s')!, was = st.innerHTML;
+    st.textContent = ok ? t('已复制', 'Copied') : t('复制不了，请照着输入', 'Couldn’t copy — please type it');
+    setTimeout(() => { st.innerHTML = was; }, 2500);
+  });
+  document.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[data-tvweb]')) try { localStorage.setItem('tovcore:tvweb', '1'); } catch {}
+  });
+  document.addEventListener('astro:page-load', () => setTimeout(() => { if (document.documentElement.classList.contains('tv-dl')) document.querySelector<HTMLElement>('.tvdl-go')?.focus(); }, 0));
+</script>

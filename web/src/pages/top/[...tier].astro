@@ -1,0 +1,55 @@
+---
+// 评分排行（D-56 / D-215）：按神学等级分四页——/top/ 典范、/top/b/ 优良、/top/c/ 简明、/top/d/ 斟酌，页内从高到低，「全部播放」就是按分数顺序放。
+// 原来一页放全部已评（9.6M），分档后每页最多三千来首。以后加「最受欢迎」切换：按收藏人数 + 被加进歌单次数（D-89），不做旋律 / 传唱性 / 喜爱度。
+import Base from '../../layouts/Base.astro';
+import SongList from '../../components/SongList.astro';
+import { songs } from '../../lib/songs';
+import { byRating } from '../../lib/verses';
+import { tierOf, TIERS, tierUrl } from '../../lib/tier';
+import T from '../../components/T.astro';
+
+export const getStaticPaths = () => TIERS.map((t) => ({ params: { tier: t.k === 'a' ? undefined : t.k }, props: { k: t.k } }));
+const { k } = Astro.props as { k: (typeof TIERS)[number]['k'] };
+const rated = byRating(songs.filter((s) => s.evaluation && s.evaluation.rubricVersion !== 'lite-3'));
+const count = Object.fromEntries(TIERS.map((t) => [t.k, rated.filter((s) => tierOf(s.evaluation!.theology) === t.k).length]));
+const tier = TIERS.find((t) => t.k === k)!;
+const list = rated.filter((s) => tierOf(s.evaluation!.theology) === k);
+---
+<Base title={`评分排行 · ${tier.zh}`} titleEn={`Top rated · ${tier.en}`} description={`神学性评分 ${tier.range} 分的 ${list.length} 首敬拜诗歌，从高到低，可按分数顺序连续播放。`}>
+  <div class="wrap" data-page="top">
+    <p class="crumb small"><a href="/"><T zh="首页" en="Home" /></a> / <T zh="评分排行" en="Top rated" /></p>
+    <h1><T zh="评分排行" en="Top rated" /></h1>
+    <p class="muted"><T zh={`完整评鉴按神学性评分分四档，档内从高到低 · 已评鉴 ${rated.length} 首`} en={`Full reviews in four theology tiers, highest first · ${rated.length} reviewed`} /> · <a href="/standard"><T zh="评分标准" en="How we rate" /></a></p>
+    <nav class="tabs" aria-label="神学等级">
+      {TIERS.map((t) => (
+        <a href={tierUrl(t.k)} class={`tab${t.k === k ? ' on' : ''}`} aria-current={t.k === k ? 'page' : undefined}>
+          <i class={`dot tc-${t.k}`}></i><T zh={t.zh} en={t.en} /> <span class="n">{count[t.k]}</span>
+        </a>
+      ))}
+    </nav>
+    <p class="small muted range"><T zh={`${tier.range} 分 · ${list.length} 首。点「全部播放」按分数从高到低连着放（只放有音源的歌）。`} en={`${tier.range} · ${list.length} songs. “Play all” plays them highest score first (songs with audio only).`} /></p>
+    <SongList songs={list} />
+  </div>
+</Base>
+
+<script>
+  import { isBlocked } from '../../scripts/store';
+  import { onPage } from '../../scripts/page';
+  // 排行算推荐：屏蔽的音乐人（D-161）的歌不显示（全部播放本来就跳过 TA）
+  // .slw .li 是 display:flex，hidden 盖不住，所以直接设 display
+  onPage('[data-page="top"]', (el) => {
+    el.querySelectorAll<HTMLElement>('li[data-ar]').forEach((li) => { if (isBlocked(li.dataset.ar)) li.style.display = 'none'; });
+  });
+</script>
+
+<style>
+  .crumb { margin: 0 0 12px; color: var(--text-secondary); }
+  h1 { margin-bottom: 4px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; }
+  .tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; color: inherit; background: var(--surface); }
+  .tab:hover { text-decoration: none; border-color: var(--brand-secondary-300); }
+  .tab.on { border-color: var(--brand-secondary-700); font-weight: 600; box-shadow: inset 0 0 0 1px var(--brand-secondary-700); }
+  .tab .n { opacity: .6; font-weight: 400; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  .range { margin: 0 0 12px; }
+</style>

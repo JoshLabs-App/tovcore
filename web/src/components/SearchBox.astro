@@ -1,0 +1,258 @@
+---
+interface Props { placeholder?: string; placeholderEn?: string }
+const { placeholder = '搜歌名、音乐人、歌词，或粘贴 YouTube 链接', placeholderEn = 'Search titles, artists, lyrics, or paste YouTube URLs' } = Astro.props;
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+---
+<div class="sbox">
+  <div class="search-control">
+    <span class="search-icon" aria-hidden="true">⌕</span>
+    <input type="search" class="sq" {...ia('placeholder', placeholder, placeholderEn)} aria-label="搜索诗歌 / Search songs" aria-expanded="false" autocomplete="off" />
+  </div>
+  <ul class="sres" aria-label="搜索结果 / Search results" hidden></ul>
+  <div class="shistory" hidden>
+    <div class="history-head"><span><T zh="最近搜索" en="Recent searches" /></span><button type="button" class="history-clear"><T zh="清除" en="Clear" /></button></div>
+    <ul class="history-list"></ul>
+  </div>
+  <p class="sstatus small muted" role="status" aria-live="polite" hidden></p>
+  <p class="sempty small muted" hidden><span class="sempty-message"><T zh="没找到。" en="Nothing found." /></span> <a href="/pick#add"><T zh="自己加进选歌单（贴链接 / 传音频）" en="Add to my setlist (link / audio)" /></a> · <a class="sreq" href="/submit"><T zh="推荐给唱到收录 →" en="Suggest for TovCore catalog →" /></a></p>
+</div>
+
+<script>
+  import { theoPill } from '../lib/icons';
+  import { h, t, lang } from '../scripts/i18n';
+  import { onPage } from '../scripts/page';
+  import { words, score, folded } from '../scripts/fuzzy';
+  import { fetchCachedJson } from '../scripts/idbcache';
+  import { playable, playNow, addToQueue, tracksFromIds } from '../scripts/player';
+  import { SEARCH_HISTORY_KEY, normalizeSearchHistory, recordSearch, removeSearch } from '../lib/search-history';
+  import { scheduleCloudRecoSync, markSearchHistoryCleared, queueRecoSignal } from '../scripts/cloud-reco';
+  import { listCommunitySongs, type CommunitySong } from '../scripts/community-songs';
+  import { isCommunitySongId, parseImportInput } from '../lib/ext-tracks';
+  import { navigate } from 'astro:transitions/client';
+  import { canSearchLyrics, searchLyrics } from '../scripts/lyric-search-web';
+
+  onPage('.sbox', (_el, signal) => {
+    type Row = [string, string, string, string, string, number, 'zh' | 'en'];
+    let index: Row[] | null = null;
+    let loading: Promise<Row[]> | null = null;
+    let communityRows: CommunitySong[] = [];
+    let communityLoaded = false;
+    const load = () => (loading ??= fetchCachedJson<Row[]>('/search-index.json').then((d) => (index = d)).catch((e) => { loading = null; throw e; }));
+    const loadCommunity = (force = false) => {
+      if (communityLoaded && !force) return Promise.resolve(communityRows);
+      return listCommunitySongs(force, 200).then((d) => { communityRows = d; communityLoaded = true; return d; }).catch(() => communityRows);
+    };
+    const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+    const readHistory = () => { try { return normalizeSearchHistory(JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY) || '[]')); } catch { return []; } };
+    const writeHistory = (items: string[]) => { try { localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(items)); } catch { /* private browsing or storage disabled */ } };
+
+    for (const [boxIndex, box] of [...document.querySelectorAll<HTMLDivElement>('.sbox')].entries()) {
+      const q = box.querySelector<HTMLInputElement>('.sq')!;
+      const res = box.querySelector<HTMLUListElement>('.sres')!;
+      res.id = `search-results-${boxIndex + 1}`;
+      q.setAttribute('aria-controls', res.id);
+      const empty = box.querySelector<HTMLParagraphElement>('.sempty')!;
+      const status = box.querySelector<HTMLParagraphElement>('.sstatus')!;
+      const history = box.querySelector<HTMLDivElement>('.shistory')!;
+      const historyList = box.querySelector<HTMLUListElement>('.history-list')!;
+      let runId = 0, timer = 0, active = -1;
+      const setOpen = (open: boolean) => q.setAttribute('aria-expanded', String(open));
+      const closeMenus = () => { history.hidden = true; res.hidden = true; setOpen(false); active = -1; };
+      const renderHistory = () => {
+        const items = readHistory();
+        historyList.innerHTML = items.map((item, i) => `<li><button type="button" class="history-query" data-history="${i}">◷ <span>${esc(item)}</span></button><button type="button" class="history-remove" data-remove="${i}" aria-label="${esc(t(`移除最近搜索：${item}`, `Remove recent search: ${item}`))}">×</button></li>`).join('');
+        history.hidden = items.length === 0;
+        setOpen(items.length > 0);
+      };
+      const remember = (value = q.value) => { const items = recordSearch(readHistory(), value); writeHistory(items); renderHistory(); scheduleCloudRecoSync(600); };
+      const showFailure = () => {
+        res.hidden = true; history.hidden = true; empty.hidden = true;
+        status.innerHTML = `${h('暂时无法读取搜索目录。', 'Could not load search right now.')} <button type="button" class="retry">${h('重试', 'Retry')}</button>`;
+        status.hidden = false; setOpen(true);
+      };
+
+      // 歌词里找（歌名搜不到时自动找；歌名有结果时放一个按钮，点了才下载索引）
+      let lyricRun = 0;
+      const runLyric = async (value: string) => {
+        const id = ++lyricRun;
+        const rows = index ?? (await load().catch(() => null));
+        if (!rows || id !== lyricRun || signal.aborted) return;
+        const byId = new Map(rows.map((r) => [r[0], r] as const));
+        status.textContent = t('正在歌词里找…', 'Searching lyrics…'); status.hidden = false; empty.hidden = true;
+        const out = await searchLyrics(value, (sid) => { const r = byId.get(sid); return r ? Number(r[5]) || 0 : null; });
+        if (signal.aborted || id !== lyricRun || q.value !== value) return;
+        status.hidden = true;
+        if (out.status === 'error') {
+          status.innerHTML = `${h('歌词检索没连上（可能是网络），不影响按歌名找歌。', 'Lyric search could not connect (network?). Title search still works.')} <button type="button" class="lyric-go">${h('重试', 'Retry')}</button>`;
+          status.hidden = false; return;
+        }
+        const hits = out.status === 'ok' ? out.hits.filter((x) => byId.has(x.id)) : [];
+        if (!hits.length) {
+          empty.querySelector('.sempty-message')!.textContent = t('歌名和歌词里都没找到。', 'Not found in titles or lyrics.');
+          empty.hidden = false; res.hidden = true; return;
+        }
+        res.innerHTML = `<li class="more">${h('歌词里有这句：', 'Found in lyrics:')}</li>` + hits.map((x, i) => {
+          const r = byId.get(x.id)!;
+          return `<li class="result-row"><a class="song-link" href="/song/${encodeURIComponent(x.id)}" data-result="${i}"><span class="rt">${esc(r[1])}</span><span class="ra">${esc(r[3])}</span></a></li>${x.snippet ? `<li class="more lyric-snip">${esc(x.snippet)}</li>` : ''}`;
+        }).join('');
+        res.hidden = false; empty.hidden = true; active = -1;
+      };
+
+      const routePastedLinksToImport = (rawText: string): boolean => {
+        const trimmed = rawText.trim();
+        if (!trimmed || parseImportInput(trimmed).items.length === 0) return false;
+        q.value = '';
+        closeMenus();
+        status.hidden = true;
+        empty.hidden = true;
+        if (document.querySelector('[data-import-panel]')) {
+          window.dispatchEvent(new CustomEvent('tovcore:open-import', { detail: { text: trimmed, tab: 'paste' } }));
+        } else {
+          try { sessionStorage.setItem('tovcore:pending-import-text', trimmed); } catch {}
+          void navigate('/pick?import=1');
+        }
+        return true;
+      };
+      q.addEventListener('paste', (e) => {
+        const pasted = e.clipboardData?.getData('text') || '';
+        if (pasted && parseImportInput(pasted).items.length > 0) {
+          e.preventDefault();
+          routePastedLinksToImport(pasted);
+        }
+      }, { signal });
+      q.addEventListener('focus', () => { void load().catch(() => {}); if (!q.value.trim()) renderHistory(); });
+      const run = async (immediate = false) => {
+        const id = ++runId;
+        window.clearTimeout(timer);
+        const value = q.value;
+        if (routePastedLinksToImport(value)) return;
+        const ws = words(value);
+        status.hidden = true; empty.hidden = true;
+        if (!ws.length) { res.hidden = true; active = -1; renderHistory(); return; }
+        history.hidden = true; setOpen(true);
+        if (!index) { status.textContent = t('正在搜索…', 'Searching…'); status.hidden = false; }
+        const search = async () => {
+          let rows: Row[];
+          const [staticRes, csList] = await Promise.allSettled([index ? Promise.resolve(index) : load(), loadCommunity(false)]);
+          if (staticRes.status === 'rejected') { if (!signal.aborted && id === runId) showFailure(); return; }
+          rows = staticRes.value;
+          const community = csList.status === 'fulfilled' ? csList.value : communityRows;
+          if (signal.aborted || id !== runId) return;
+          status.hidden = true;
+          const scored: [number, Row][] = [];
+          const seenIds = new Set<string>();
+          for (const r of rows) {
+            seenIds.add(r[0]);
+            const f = folded(r, r[1], r[2], r[3], r[4]);
+            const sc = score(f.titles, f.rest, ws);
+            if (sc) scored.push([sc, r]);
+          }
+          for (const c of community) {
+            if (c.canonical_song_id && seenIds.has(c.canonical_song_id)) continue;
+            const cr: Row = [c.song_id, c.title, '', c.artist || '', '', 0, c.lang === 'en' ? 'en' : 'zh'];
+            const f = folded(cr, cr[1], cr[2], cr[3], cr[4]);
+            const sc = score(f.titles, f.rest, ws);
+            if (sc) scored.push([sc, cr]);
+          }
+          scored.sort((x, y) => y[0] - x[0]);
+          const both = !!document.documentElement.dataset.both, cur = lang();
+          const mine = both ? scored : scored.filter(([, r]) => (r[6] || 'zh') === cur);
+          const other = !both && mine.length === 0 && scored.length > 0;
+          const shown = other ? scored : mine;
+          const top = shown.slice(0, 30);
+          res.innerHTML = (other ? `<li class="more">${h('没有中文歌，下面是英文歌', 'No Chinese songs — showing English ones')}</li>` : '') + top.map(([, row], i) => {
+            const [id, title, , artist, , tier] = row;
+            const isCs = isCommunitySongId(id);
+            const canPlay = isCs || playable(id);
+            const badge = isCs ? `<span class="cs-pill">${h('待评鉴', 'Unreviewed')}</span>` : theoPill(tier);
+            return `<li class="result-row"><a class="song-link" href="/song/${encodeURIComponent(id)}" data-result="${i}"><span class="rt">${esc(title)}</span><span class="ra">${esc(artist)}</span><span class="rs">${badge}</span></a>${canPlay ? `<span class="result-actions"><button type="button" data-play="${esc(id)}" aria-label="${esc(t(`立即播放：${title}`, `Play now: ${title}`))}">▶</button><button type="button" data-queue="${esc(id)}" aria-label="${esc(t(`加入队列：${title}`, `Add to queue: ${title}`))}">＋</button></span>` : ''}</li>`;
+          }).join('') + (shown.length > 30 ? `<li class="more">${h(`还有 ${shown.length - 30} 首，请输入更多字`, `${shown.length - 30} more — keep typing`)}</li>` : '') + `<li class="more"><a class="req" href="/submit?q=${encodeURIComponent(value.trim())}">${h('没有你要的那首？告诉我们 →', 'Not here? Tell us →')}</a></li>`;
+          res.hidden = top.length === 0;
+          empty.hidden = top.length > 0;
+          empty.querySelector<HTMLAnchorElement>('.sreq')!.href = '/submit?q=' + encodeURIComponent(value.trim());
+          if (!top.length) { empty.querySelector('.sempty-message')!.textContent = t('没找到。', 'Nothing found.'); empty.hidden = false; }
+          active = -1;
+          if (canSearchLyrics(value)) {
+            if (!top.length) void runLyric(value);
+            else res.insertAdjacentHTML('beforeend', `<li class="more"><button type="button" class="lyric-go">${h(`在歌词里找「${esc(value.trim())}」`, `Search lyrics for “${esc(value.trim())}”`)}</button></li>`);
+          }
+        };
+        if (immediate) await search(); else timer = window.setTimeout(() => { void search(); }, 150);
+      };
+      q.addEventListener('input', () => { void run(); });
+      box.addEventListener('keydown', (ev) => {
+        const options = [...res.querySelectorAll<HTMLElement>('.result-row')];
+        if (ev.key === 'Escape') {
+          if (timer || !history.hidden || !res.hidden || !status.hidden) {
+            ev.preventDefault(); window.clearTimeout(timer); timer = 0; runId++;
+            closeMenus(); status.hidden = true; empty.hidden = true; q.focus();
+          }
+          return;
+        }
+        if (ev.key === 'Enter' && ev.target === q) { ev.preventDefault(); if (active >= 0 && options[active]) options[active].querySelector<HTMLAnchorElement>('.song-link')?.click(); else { remember(); void run(true); } return; }
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+          const hist = [...historyList.querySelectorAll<HTMLButtonElement>('.history-query')];
+          if (!history.hidden && hist.length) { ev.preventDefault(); const pos = hist.indexOf(document.activeElement as HTMLButtonElement); const next = pos < 0 ? (ev.key === 'ArrowDown' ? 0 : hist.length - 1) : (pos + (ev.key === 'ArrowDown' ? 1 : -1) + hist.length) % hist.length; hist[next]?.focus(); return; }
+          if (options.length) { ev.preventDefault(); active = (active + (ev.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length; options.forEach((el, i) => { el.setAttribute('data-active', String(i === active)); }); options[active]?.scrollIntoView({ block: 'nearest' }); }
+        }
+      });
+      historyList.addEventListener('click', (ev) => {
+        const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-history], [data-remove]'); if (!b) return;
+        const items = readHistory(), i = Number(b.dataset.history ?? b.dataset.remove);
+        if (b.hasAttribute('data-remove')) { if (items[i]) { writeHistory(removeSearch(items, items[i])); renderHistory(); } return; }
+        if (items[i]) { q.value = items[i]; remember(items[i]); void run(true); q.focus(); }
+      });
+      box.querySelector<HTMLButtonElement>('.history-clear')!.addEventListener('click', () => { writeHistory([]); renderHistory(); markSearchHistoryCleared(); });
+      box.addEventListener('click', (ev) => {
+        const target = ev.target as HTMLElement;
+        if (target.closest('.retry')) { void run(true); return; }
+        if (target.closest('.lyric-go')) { void runLyric(q.value); return; }
+        const play = target.closest<HTMLButtonElement>('[data-play]');
+        const queue = target.closest<HTMLButtonElement>('[data-queue]');
+        if (play || queue) { const id = (play ?? queue)!.dataset.play ?? (play ?? queue)!.dataset.queue!;
+          remember();
+          if (play) queueRecoSignal('SEARCH_PLAY', { songId: id }, 500);
+          void tracksFromIds([id]).then((tracks) => { if (signal.aborted || !tracks.length) return; if (play) playNow(tracks, 0, { shuffle: false }); else addToQueue(tracks); });
+        }
+      });
+      res.addEventListener('click', (ev) => { if ((ev.target as HTMLElement).closest('.song-link')) remember(); });
+      for (const ev of ['tovcore:lang', 'tovcore:both']) window.addEventListener(ev, () => { if (q.value.trim()) void run(true); }, { signal });
+      window.addEventListener('tovcore:community-songs-changed', () => { void loadCommunity(true).then(() => { if (!signal.aborted && q.value.trim()) void run(true); }); }, { signal });
+      signal.addEventListener('abort', () => { window.clearTimeout(timer); runId++; }, { once: true });
+    }
+  });
+</script>
+
+<style>
+  .sbox { position: relative; max-width: 560px; }
+  .search-control { position: relative; }
+  .search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-53%); font-size: 1.45rem; line-height: 1; color: var(--text-secondary); pointer-events: none; }
+  .sq { width: 100%; font: inherit; padding: 12px 16px 12px 44px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-soft); color: var(--text-primary); }
+  .sq::placeholder { color: var(--text-tertiary); }
+  .sq:focus { outline: 2px solid var(--brand-secondary-400); outline-offset: 1px; border-color: transparent; background: var(--background); }
+  .sres, .shistory { list-style: none; margin: 6px 0 0; padding: 4px 0; max-height: 420px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 8px 24px rgb(15 30 60 / .10); }
+  .sres :global(.result-row) { display: flex; align-items: center; gap: 8px; padding: 2px 8px 2px 0; }
+  .sres :global(.result-row[data-active="true"]), .sres :global(.result-row:hover) { background: var(--surface-soft); }
+  .sres :global(.song-link) { display: flex; min-width: 0; flex: 1; gap: 10px; align-items: baseline; padding: 8px 6px 8px 14px; color: var(--text-primary); }
+  .sres :global(.song-link:hover) { text-decoration: none; }
+  .sres :global(.rt) { font-weight: 600; }
+  .sres :global(.ra) { color: var(--text-secondary); font-size: .875rem; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sres :global(.rs) { color: var(--text-secondary); font-size: .8125rem; flex-shrink: 0; }
+  .sres :global(.result-actions) { display: flex; gap: 3px; }
+  .sres :global(.result-actions button), .history-list :global(.history-remove), .history-clear { border: 0; border-radius: 999px; background: transparent; color: var(--text-secondary); min-width: 34px; min-height: 34px; cursor: pointer; font: inherit; }
+  .sres :global(.result-actions button:hover), .history-list :global(.history-remove:hover), .history-clear:hover { background: var(--surface-soft); color: var(--text-primary); }
+  .sres :global(.more) { padding: 6px 14px; color: var(--text-secondary); font-size: .8125rem; }
+  .sres :global(.lyric-go) { border: 0; background: none; padding: 0; color: var(--link); font: inherit; cursor: pointer; text-decoration: underline; }
+  .sres :global(.lyric-snip) { padding-top: 0; padding-left: 24px; font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sres :global(.more a.req) { display: inline; padding: 0; color: var(--link); }
+  .history-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 12px 6px 14px; color: var(--text-secondary); font-size: .8125rem; }
+  .history-list { margin: 0; padding: 0; list-style: none; }
+  .history-list :global(li) { display: flex; align-items: center; padding-left: 12px; }
+  .history-list :global(.history-query) { display: flex; gap: 10px; align-items: center; text-align: left; flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text-primary); padding: 8px 4px; cursor: pointer; font: inherit; }
+  .history-list :global(.history-query span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sempty, .sstatus { margin: 8px 0 0; }
+  .sstatus :global(button) { color: var(--link); border: 0; background: none; cursor: pointer; font: inherit; text-decoration: underline; }
+  @media (max-width: 520px) { .sres :global(.ra) { flex: 0 1 34%; } .sres :global(.rs) { display: none; } }
+  .sres :global(.cs-pill) { display: inline-block; font-size: .72rem; padding: 1px 6px; border-radius: 999px; background: var(--surface-soft); color: var(--text-secondary); border: 1px solid var(--border); }
+</style>

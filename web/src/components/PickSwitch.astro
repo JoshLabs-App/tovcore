@@ -1,0 +1,20 @@
+---
+// 选歌栏顶上的分段切换：分类 | 选歌 | 歌单（D-373 歌单并进选歌；D-380 分类也并进来，同 iOS PickTab / 安卓 PickTabScreen）
+import T from './T.astro';
+import AdminPicksRow from './AdminPicksRow.astro';
+interface Props { on: 'discover' | 'browse' | 'pick' | 'lists' }
+const { on } = Astro.props;
+---
+<nav class="pkswitch" aria-label="发现 / Discover">
+  <a href="/discover" aria-current={on === 'discover' ? 'page' : undefined}><T zh="推荐" en="Explore" /></a>
+  <a href="/browse" aria-current={on === 'browse' ? 'page' : undefined}><T zh="分类" en="Browse" /></a>
+  <a href="/pick" aria-current={on === 'pick' ? 'page' : undefined}><T zh="敬拜选歌" en="Setlist" /></a>
+  <a href="/week" aria-current={on === 'lists' ? 'page' : undefined}><T zh="歌单" en="Playlists" /></a>
+</nav>
+<AdminPicksRow />
+
+<style>
+  .pkswitch { display: flex; max-width: 400px; margin: 8px auto 12px; padding: 2px; border-radius: 9px; background: var(--border, #e5e5ea); }
+  .pkswitch a { flex: 1; text-align: center; padding: 6px 6px; border-radius: 7px; font-weight: 600; font-size: 15px; color: var(--text-secondary); text-decoration: none; }
+  .pkswitch a[aria-current='page'] { background: var(--surface, #fff); color: var(--text-primary); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+</style>

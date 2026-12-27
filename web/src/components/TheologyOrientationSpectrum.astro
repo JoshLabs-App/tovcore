@@ -1,0 +1,56 @@
+---
+// 神学倾向光谱（D-376 补 4 / 补 5）：数据 0 = 偏保守、100 = 偏灵恩；显示左右镜像——左边偏灵恩（焦橙）→ 右边偏保守（深青）。五色渐变轨道 + 位置标记。只描述背景，不是神学好坏；
+// 颜色独立于神学评分色（--spectrum-* 只在这里定义）。score 为 null 的不画标记、也不当 50（显示「暂无可核实出处」）。
+// size="full"：图谱页顶上那条，markers 是所有团体的参考点；size="mini"：卡片里一条，一个标记。footer 插槽可换成页签。
+import T from './T.astro';
+import { spectrumColor } from '../lib/spectrum';
+
+interface Marker { score: number | null; label: string }
+interface Props { size?: 'full' | 'mini'; markers: Marker[]; title?: { zh: string; en: string }; desc?: { zh: string; en: string } }
+const { size = 'full', markers, title, desc } = Astro.props;
+const placed = markers.filter((m): m is { score: number; label: string } => m.score != null);
+const empty = size === 'mini' && placed.length === 0;
+---
+<div class:list={['theology-spectrum', `theology-spectrum--${size}`, { 'theology-spectrum--empty': empty }]}>
+  {size === 'full' && (title || desc) && (
+    <div class="theology-spectrum__header">
+      {title && <h2 class="theology-spectrum__title"><T zh={title.zh} en={title.en} /></h2>}
+      {desc && <p class="theology-spectrum__desc"><T zh={desc.zh} en={desc.en} /></p>}
+    </div>
+  )}
+  {size === 'full' && <div class="theology-spectrum__ends" aria-hidden="true"><span><T zh="偏灵恩" en="Charismatic" /></span><span><T zh="偏保守" en="Conservative" /></span></div>}
+  <div class="theology-spectrum__track" role="img" aria-label={empty ? '暂无可核实出处，未放上光谱' : placed.map((m) => `${m.label}：光谱 ${m.score}/100（0 偏保守，100 偏灵恩；左边是灵恩、右边是保守）`).join('；')}>
+    {placed.map((m) => <span class="theology-spectrum__marker" style={`left:${100 - m.score}%;color:${spectrumColor(m.score)}`} title={size === 'full' ? m.label : undefined} />)}
+  </div>
+  {size === 'full' && (
+    <div class="theology-spectrum__footer">
+      <slot name="footer"><span><T zh="偏灵恩" en="Charismatic" /></span><span><T zh="中间" en="Middle" /></span><span><T zh="偏保守" en="Conservative" /></span></slot>
+    </div>
+  )}
+</div>
+
+<style is:global>
+  .spectrum-scope, .theology-spectrum {
+    --spectrum-conservative: #0F4C5C; --spectrum-teal: #2E7D8A; --spectrum-center: #B7C99A; --spectrum-amber: #F4B266; --spectrum-charismatic: #E57633;
+    --spectrum-gradient: linear-gradient(90deg, #E57633 0%, #F4B266 25%, #B7C99A 50%, #2E7D8A 75%, #0F4C5C 100%); /* 左灵恩 → 右保守（补 5） */
+    --spectrum-surface: #FFFFFF; --spectrum-surface-subtle: #F8F7F3; --spectrum-border: #E8E7E1;
+    --spectrum-text-primary: #242321; --spectrum-text-secondary: #77766F;
+  }
+  /* 深色模式：轨道五色不变，只换底色和字色 */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) .spectrum-scope, :root:not([data-theme='light']) .theology-spectrum { --spectrum-surface: var(--surface); --spectrum-surface-subtle: var(--surface-soft); --spectrum-border: var(--border); --spectrum-text-primary: var(--text-primary); --spectrum-text-secondary: var(--text-secondary); }
+  }
+  :root[data-theme='dark'] .spectrum-scope, :root[data-theme='dark'] .theology-spectrum { --spectrum-surface: var(--surface); --spectrum-surface-subtle: var(--surface-soft); --spectrum-border: var(--border); --spectrum-text-primary: var(--text-primary); --spectrum-text-secondary: var(--text-secondary); }
+
+  .theology-spectrum { width: 100%; }
+  .theology-spectrum__title { font-size: 1rem; margin: 0; color: var(--spectrum-text-primary); }
+  .theology-spectrum__desc { font-size: 13px; line-height: 1.6; margin: 4px 0 0; color: var(--spectrum-text-secondary); }
+  .theology-spectrum__ends, .theology-spectrum__footer { display: flex; justify-content: space-between; font-size: 12px; font-weight: 500; color: var(--spectrum-text-secondary); }
+  .theology-spectrum__ends { margin: 12px 0 8px; }
+  .theology-spectrum__footer { margin-top: 12px; }
+  .theology-spectrum__track { position: relative; width: 100%; height: 8px; border-radius: 999px; background: var(--spectrum-gradient); }
+  .theology-spectrum__marker { position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; border: 3px solid currentColor; box-shadow: 0 1px 4px rgba(36, 35, 33, .16); transform: translate(-50%, -50%); z-index: 1; box-sizing: border-box; }
+  .theology-spectrum--full .theology-spectrum__marker { width: 12px; height: 12px; border-width: 2px; }
+  .theology-spectrum--mini .theology-spectrum__track { height: 6px; }
+  .theology-spectrum--empty .theology-spectrum__track { background: var(--spectrum-border); }
+</style>

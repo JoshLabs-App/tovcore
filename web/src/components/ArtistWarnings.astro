@@ -1,0 +1,297 @@
+---
+// 音乐人页「介绍 + 警示」（D-162）。版面（介绍、已核实警示、#aw 区块）在 lib/ssr/list-render.ts 的 artistInfo()，
+// 这里是用户提交的警示：读 rpc tovcore_artist_warnings_of，画进 #aw-user；「＋ 增加警示」弹窗提交（要登录，来源链接必填）；
+// 直接公开、标「用户提交 · 未核实」；别人可「举报不实」，满 FOLD_AT 次折叠（不删）；编辑可在库里改 status = verified / hidden。
+// 迁移：Cloudflare D1/migrations/20261008030000_tovcore_artist_warnings.sql。
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+---
+<dialog id="aw-dlg" aria-labelledby="aw-dh">
+  <form class="sheet" id="aw-form">
+    <div class="ph">
+      <h2 id="aw-dh"><T zh="增加警示" en="Add a warning" /></h2>
+      <button type="button" class="x" id="aw-x" {...ia('aria-label', '关闭', 'Close')}>✕</button>
+    </div>
+    <p class="small muted" id="aw-for"></p>
+    <div class="two">
+      <div>
+        <label class="small" for="aw-person"><T zh="涉事的人" en="Person" /></label>
+        <input id="aw-person" type="text" maxlength="80" required {...ia('placeholder', '主领人 / 成员名字', 'Leader or member name')} />
+      </div>
+      <div>
+        <label class="small" for="aw-level"><T zh="哪一档" en="Status" /></label>
+        <select id="aw-level">
+          <option value="alleged" data-i18n="text" data-zh="被指控 · 调查中" data-en="Alleged">被指控 · 调查中</option>
+          <option value="admitted" data-i18n="text" data-zh="已承认（本人 / 教会公开承认）" data-en="Admitted (by them or their church)">已承认（本人 / 教会公开承认）</option>
+          <option value="convicted" data-i18n="text" data-zh="已定罪（法院判决）" data-en="Convicted (court ruling)">已定罪（法院判决）</option>
+          <option value="restored" data-i18n="text" data-zh="已悔改 · 恢复（后续）" data-en="Restored (follow-up)">已悔改 · 恢复（后续）</option>
+        </select>
+      </div>
+    </div>
+    <p class="small muted hint"><T zh="只有报道、还没有判决或公开承认的，请选「被指控」，不要写成已定罪。" en="If there is only reporting and no ruling or public admission, choose “Alleged”." /></p>
+    <label class="small" for="aw-sum"><T zh="发生了什么（10–300 字，只写事实）" en="What happened (10–300 characters, facts only)" /></label>
+    <textarea id="aw-sum" rows="4" minlength="10" maxlength="300" required {...ia('placeholder', '例如：2015 年被某地法院判某罪成立，判刑几年。', 'e.g. Convicted of X by a court in Y in 2015, sentenced to Z.')}></textarea>
+    <div class="two">
+      <div>
+        <label class="small" for="aw-src"><T zh="来源链接（必填）" en="Source link (required)" /></label>
+        <input id="aw-src" type="url" maxlength="500" required placeholder="https://" />
+      </div>
+      <div>
+        <label class="small" for="aw-year"><T zh="年份（选填）" en="Year (optional)" /></label>
+        <input id="aw-year" type="number" min="1900" max="2100" inputmode="numeric" />
+      </div>
+    </div>
+    <label class="agree small"><input type="checkbox" id="aw-ok" required /> <span><T zh="内容属实、有公开来源，责任在我。不实或攻击性内容会被下架。" en="This is accurate and publicly sourced, and I take responsibility for it. False or abusive content will be removed." /> <a href="/terms" target="_blank"><T zh="用户条款" en="Terms" /></a></span></label>
+    <p class="small muted"><T zh="提交后马上公开，标「用户提交 · 未核实」，署名用你账号的名字；编辑核实后改标「已核实」。" en="It appears right away marked “User-submitted · unverified” under your account name; editors mark it verified after checking." /></p>
+    <p class="small err" id="aw-err" role="alert" hidden></p>
+    <div class="acts"><button type="submit" class="btn btn--primary" id="aw-send"><T zh="提交" en="Submit" /></button></div>
+  </form>
+</dialog>
+
+<script>
+  import { onPage } from '../scripts/page';
+  import { t, h, onLang } from '../scripts/i18n';
+  import { getClient, getUser, onAuthChange } from '../scripts/auth';
+  import { toast } from '../scripts/store';
+  import { esc } from '../scripts/lyrics';
+
+  type W = { id: number; person: string; level: string; summary: string; source_url: string; event_year: number | null;
+    author_name: string; status: string; created_at: string; reports: number; mine: boolean; reported: boolean };
+  const FOLD_AT = 3;
+  const LEVEL: Record<string, [string, string]> = {
+    convicted: ['已定罪', 'Convicted'], admitted: ['已承认', 'Admitted'], alleged: ['被指控 · 调查中', 'Alleged'], restored: ['已悔改 · 恢复', 'Restored'],
+  };
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\d?\./, ''); } catch { return u; } };
+  const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : '#');
+  const PENDING = 'tovcore:aw-pending'; // 没登录点了「增加警示」：登录完回来接着打开
+
+  function init(box: HTMLElement, signal: AbortSignal) {
+    const artist = box.dataset.artist!;
+    const list = document.getElementById('aw-user')!;
+    const det = box.querySelector<HTMLDetailsElement>('.aw-box')!;
+    const nEl = box.querySelector<HTMLElement>('.aw-n')!;
+    const nFixed = box.querySelectorAll('.aw-list:not(#aw-user) > li').length;
+    const dlg = document.getElementById('aw-dlg') as HTMLDialogElement;
+    const form = document.getElementById('aw-form') as HTMLFormElement;
+    const err = document.getElementById('aw-err')!;
+    const $i = (id: string) => document.getElementById(id) as HTMLInputElement;
+    let rows: W[] = [];
+
+    function item(w: W) {
+      const lv = LEVEL[w.level] ?? [w.level, w.level];
+      const tag = w.status === 'verified'
+        ? `<span class="aw-ok small">${h('已核实', 'Verified')}</span>`
+        : `<span class="aw-uv small">${h('用户提交 · 未核实', 'User-submitted · unverified')}</span>`;
+      const acts = w.mine
+        ? `<button type="button" class="linkbtn danger" data-aw-del="${w.id}">${h('删除我提交的这条', 'Delete my submission')}</button>`
+        : `<button type="button" class="linkbtn rep" data-aw-rep="${w.id}" aria-pressed="${w.reported}">${w.reported ? h('已举报（点一下撤回）', 'Reported (tap to undo)') : h('举报不实', 'Report as false')}</button>`;
+      const inner = `<div class="aw-h"><span class="aw-lv">${h(lv[0], lv[1])}</span><b>${esc(w.person)}</b>${w.event_year ? `<span class="small muted">${w.event_year}</span>` : ''}${tag}</div>`
+        + `<p>${esc(w.summary)}</p><p class="small muted">${h('来源：', 'Source: ')}<a href="${esc(safeUrl(w.source_url))}" target="_blank" rel="noopener nofollow ugc">${esc(host(w.source_url))}</a> · ${h(`${w.author_name} 提交`, `submitted by ${w.author_name}`)} · ${acts}</p>`;
+      if (w.reports >= FOLD_AT && !w.mine)
+        return `<li class="aw-i aw-${w.level} aw-user"><details><summary class="small muted">${h(`这条被 ${w.reports} 人举报不实，已折叠（点开看）`, `Reported as false by ${w.reports} people — collapsed (tap to view)`)}</summary>${inner}</details></li>`;
+      return `<li class="aw-i aw-${w.level} aw-user">${inner}</li>`;
+    }
+    function render() {
+      list.innerHTML = rows.map(item).join('');
+      const n = nFixed + rows.filter((w) => w.reports < FOLD_AT).length;
+      nEl.textContent = n ? `（${n}）` : '';
+      det.hidden = nFixed + rows.length === 0; // 没有任何记录就整块不出（默认收起，点开才看）
+    }
+    async function load() {
+      try {
+        const sb = await getClient();
+        const { data, error } = await sb.rpc('tovcore_artist_warnings_of', { p_artist: artist });
+        if (error) throw error;
+        rows = data as W[];
+        render();
+      } catch (e) {
+        console.warn('[artist-warnings] 读取失败', e);
+      }
+    }
+
+    function open() {
+      if (!getUser()) {
+        try { sessionStorage.setItem(PENDING, artist); } catch { /* 隐私模式 */ }
+        toast(t('先登录，登录后接着填', 'Sign in first — we’ll pick up right where you left off'));
+        document.getElementById('auth-btn')?.click();
+        return;
+      }
+      try { sessionStorage.removeItem(PENDING); } catch { /* 隐私模式 */ }
+      form.reset();
+      err.hidden = true;
+      document.getElementById('aw-for')!.textContent = artist;
+      dlg.showModal();
+    }
+
+    box.addEventListener('click', async (e) => {
+      const el = e.target as HTMLElement;
+      if (el.closest('[data-aw-add]')) { open(); return; }
+      const b = el.closest<HTMLButtonElement>('[data-aw-rep], [data-aw-del]');
+      if (!b) return;
+      const u = getUser();
+      if (!u) { toast(t('先登录，才能举报', 'Sign in to report')); return; }
+      const sb = await getClient();
+      b.disabled = true;
+      try {
+        let res;
+        if (b.dataset.awDel) {
+          if (!confirm(t('删除你提交的这条警示？', 'Delete your warning?'))) { b.disabled = false; return; }
+          res = await sb.from('tovcore_artist_warnings').delete().eq('id', Number(b.dataset.awDel));
+        } else {
+          const id = Number(b.dataset.awRep), w = rows.find((r) => r.id === id)!;
+          if (!w.reported && !confirm(t(`举报这条警示不实或带攻击性？被 ${FOLD_AT} 人举报会折叠显示，编辑会复查。`, `Report this warning as false or abusive? It is collapsed after ${FOLD_AT} reports and reviewed by editors.`))) { b.disabled = false; return; }
+          res = w.reported
+            ? await sb.from('tovcore_artist_warning_reports').delete().match({ warning_id: id, user_id: u.id })
+            : await sb.from('tovcore_artist_warning_reports').insert({ warning_id: id });
+        }
+        if (res.error) throw res.error;
+        await load();
+      } catch (x) {
+        console.warn('[artist-warnings] 操作失败', x);
+        toast(t('没成功，请稍后再试', 'That didn’t work, please try again later'));
+        b.disabled = false;
+      }
+    });
+
+    document.getElementById('aw-x')!.addEventListener('click', () => dlg.close(), { signal });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const summary = $i('aw-sum').value.trim(), person = $i('aw-person').value.trim(), src = $i('aw-src').value.trim();
+      const yr = $i('aw-year').value ? Number($i('aw-year').value) : null;
+      if (summary.length < 10) { err.textContent = t('请多写几个字（至少 10 字）', 'Please write at least 10 characters'); err.hidden = false; return; }
+      if (!/^https?:\/\/\S+$/i.test(src)) { err.textContent = t('来源要是 http(s) 开头的链接', 'The source must be an http(s) link'); err.hidden = false; return; }
+      const send = $i('aw-send');
+      send.disabled = true;
+      try {
+        const sb = await getClient();
+        const { error } = await sb.from('tovcore_artist_warnings').insert({
+          artist, person, level: (document.getElementById('aw-level') as HTMLSelectElement).value, summary, source_url: src, event_year: yr,
+        });
+        if (error) throw error;
+        dlg.close();
+        toast(t('已提交，已公开显示', 'Submitted and now visible'));
+        await load();
+        det.open = true;
+      } catch (x) {
+        console.warn('[artist-warnings] 提交失败', x);
+        err.textContent = t('没提交成功，请稍后再试', 'Couldn’t submit, please try again later');
+        err.hidden = false;
+      } finally { send.disabled = false; }
+    }, { signal });
+
+    onLang(render, signal);
+    onAuthChange((u) => {
+      load();
+      let p: string | null = null;
+      try { p = sessionStorage.getItem(PENDING); } catch { /* 隐私模式 */ }
+      if (u && p === artist) open();
+    }, signal);
+    load();
+  }
+
+  onPage('#aw', (el, signal) => init(el, signal)); // 换页后重新挂（D-63）
+</script>
+
+<style is:global>
+  /* 正文由 lib/ssr/list-render.ts 拼出、不带 Astro 作用域属性（D-132），样式改成全局 + 前缀 */
+  /* 音乐人页 2B 暗房渐隐头图：银盐黑白艺术照向下平滑融入页面底色，桌面宽屏居右羽化不裁头，手机整宽铺满 */
+  [data-page="list"] .a-hero { position: relative; overflow: hidden; border-radius: 18px; min-height: 228px; margin: 6px 0 10px; background: #0B0F19; display: flex; align-items: flex-end; }
+  [data-page="list"] .a-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 24%; filter: grayscale(100%) contrast(1.04); }
+  [data-page="list"] .a-hero-fade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11, 15, 25, .04) 0%, rgba(11, 15, 25, .44) 56%, var(--background) 100%); }
+  [data-page="list"] .a-hero-txt { position: relative; z-index: 2; padding: 18px 20px 12px; width: 100%; }
+  [data-page="list"] .a-hero-txt h1 { margin: 0 0 3px; color: var(--text-primary); text-shadow: 0 1px 14px var(--background), 0 0 6px var(--background); }
+  [data-page="list"] .a-hero-sub { margin: 0; font-size: .9rem; color: var(--text-secondary); text-shadow: 0 1px 10px var(--background); }
+  @media (min-width: 641px) {
+    [data-page="list"] .a-hero { min-height: 256px; }
+    [data-page="list"] .a-hero-img { left: auto; right: 0; width: min(56%, 430px); object-position: 50% 22%; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 28%, #000 100%); mask-image: linear-gradient(90deg, transparent 0%, #000 28%, #000 100%); }
+    [data-page="list"] .a-hero-fade { background: linear-gradient(180deg, rgba(11, 15, 25, .12) 0%, rgba(11, 15, 25, .52) 60%, var(--background) 100%); }
+    [data-page="list"] .a-hero-txt h1, [data-page="list"] .a-hero-sub { color: #F7F9FF; text-shadow: 0 2px 14px rgba(0, 0, 0, .72); }
+    :root:not([data-theme='dark']) [data-page="list"] .a-hero-txt { padding-bottom: 16px; }
+    :root:not([data-theme='dark']) [data-page="list"] .a-hero-fade { background: linear-gradient(180deg, rgba(11, 15, 25, .05) 0%, rgba(11, 15, 25, .38) 68%, var(--background) 100%); }
+    :root:not([data-theme='dark']) [data-page="list"] .a-hero-txt h1 { color: var(--text-primary); text-shadow: 0 1px 14px var(--background), 0 0 8px var(--background); }
+    :root:not([data-theme='dark']) [data-page="list"] .a-hero-sub { color: var(--text-secondary); text-shadow: 0 1px 10px var(--background); }
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) [data-page="list"] .a-hero-txt h1 { color: #F7F9FF; text-shadow: 0 2px 14px rgba(0, 0, 0, .82); }
+    :root:not([data-theme='light']) [data-page="list"] .a-hero-sub { color: #CBD5E1; text-shadow: 0 1px 10px rgba(0, 0, 0, .82); }
+  }
+  @media (max-width: 640px) {
+    [data-page="list"] .a-hero { margin: 4px -16px 8px; border-radius: 0; min-height: 224px; }
+  }
+  [data-page="list"] .a-trad { margin: 4px 0 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+  [data-page="list"] .a-trad > span { display: inline-block; font-size: .8125rem; padding: 2px 10px; border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--border); color: var(--text-secondary); }
+  [data-page="list"] .a-trad b { font-weight: 600; margin-right: 6px; color: var(--text-tertiary, var(--text-secondary)); opacity: .75; }
+  /* 光谱色 = 音乐人标签色（D-376 补 10）：几个小标签用这个颜色描边，第一个「光谱」标签带色点、点了去图谱 */
+  [data-page="list"] .a-trad[style] > span { border-color: color-mix(in srgb, var(--lean) 55%, var(--border)); }
+  [data-page="list"] .a-trad .a-lean { display: inline-flex; align-items: center; gap: 4px; font-size: .8125rem; padding: 2px 10px; border-radius: 999px; text-decoration: none; color: var(--text-primary); border: 1px solid var(--lean); background: color-mix(in srgb, var(--lean) 14%, transparent); }
+  [data-page="list"] .a-trad .a-lean i { width: 10px; height: 10px; border-radius: 50%; background: var(--lean); flex: none; }
+  [data-page="list"] .a-trad .a-lean small { font-size: .7rem; color: var(--text-secondary); margin-left: 4px; }
+  /* 简介卡片（JOSHUA 2026-10-10：正式一点、不写资料出处，同 iOS） */
+  [data-page="list"] .a-intro { margin: 14px 0 0; padding: 14px 16px; line-height: 1.85; background: var(--surface-soft); border: 1px solid var(--border); border-radius: 12px; }
+  [data-page="list"] .a-intro h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+  [data-page="list"] .a-intro p { margin: 0; }
+  /* D-280：成立 · 地区、自动概况、官网 / 频道、代表歌曲 */
+  [data-page="list"] .a-facts { margin: 2px 0 4px; }
+  [data-page="list"] .a-sum { margin: 10px 0 0; line-height: 1.7; }
+  [data-page="list"] .a-links { margin: 8px 0 0; display: flex; gap: 16px; flex-wrap: wrap; }
+  [data-page="list"] .a-top { margin: 14px 0 6px; padding: 8px 12px 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft); }
+  [data-page="list"] .a-top-h { font-size: .9375rem; font-weight: 600; margin: 0 0 4px; }
+  [data-page="list"] .a-top .songs { margin: 0; }
+  [data-page="list"] .aw { margin: 18px 0 20px; }
+  [data-page="list"] .aw-box { padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-soft); }
+  [data-page="list"] .aw-box[hidden] { display: none; }
+  [data-page="list"] .aw-box > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; color: var(--text-secondary); }
+  [data-page="list"] .aw-box > summary::-webkit-details-marker { display: none; }
+  [data-page="list"] .aw-box > summary::after { content: '▸'; color: var(--text-secondary); transition: transform .15s; }
+  [data-page="list"] .aw-box[open] > summary::after { transform: rotate(90deg); }
+  [data-page="list"] .aw-box[open] .aw-tip { display: none; }
+  [data-page="list"] .aw-sum { font-weight: 600; }
+  [data-page="list"] .aw-tip { margin-left: auto; }
+  [data-page="list"] .aw-foot { margin: 8px 0 0; }
+  [data-page="list"] .aw-foot .linkbtn { color: var(--text-secondary); font-size: .8125rem; }
+  [data-page="list"] .aw-what { margin: 6px 0 0; }
+  [data-page="list"] .aw-list { list-style: none; margin: 0; padding: 0; }
+  [data-page="list"] .aw-list:empty { display: none; }
+  [data-page="list"] .aw-i { padding: 12px 0 2px; border-top: 1px solid var(--divider); margin-top: 12px; }
+  [data-page="list"] .aw-i p { margin: 6px 0 0; line-height: 1.7; }
+  [data-page="list"] .aw-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  [data-page="list"] .aw-lv { font-size: .8125rem; font-weight: 600; padding: 2px 10px; border-radius: 999px; color: #fff; background: var(--text-secondary); }
+  [data-page="list"] .aw-convicted .aw-lv { background: #B3261E; }
+  [data-page="list"] .aw-admitted .aw-lv { background: #C2621A; }
+  [data-page="list"] .aw-alleged .aw-lv { background: #8A6D1F; }
+  [data-page="list"] .aw-restored .aw-lv { background: #2E7D5B; }
+  [data-page="list"] .aw-out { font-size: .8125rem; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); }
+  [data-page="list"] .aw-ok { color: #2E7D5B; font-weight: 600; }
+  [data-page="list"] .aw-uv { color: var(--text-secondary); border: 1px dashed var(--border); border-radius: 999px; padding: 1px 8px; }
+  [data-page="list"] .aw .linkbtn { font: inherit; font-size: .875rem; background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; }
+  [data-page="list"] .aw .rep { color: var(--text-secondary); }
+  [data-page="list"] .aw .danger { color: var(--error); }
+  [data-page="list"] .aw summary { cursor: pointer; }
+
+  #aw-dlg {
+    border: 0; padding: 0; border-radius: 16px; width: min(560px, calc(100vw - 32px));
+    background: var(--surface); color: var(--text-primary); box-shadow: 0 20px 60px rgb(10 20 50 / .25);
+  }
+  #aw-dlg::backdrop { background: rgb(11 16 32 / .45); }
+  #aw-dlg .sheet { padding: 18px 20px; }
+  #aw-dlg .ph { display: flex; justify-content: space-between; align-items: center; }
+  #aw-dlg .ph h2 { margin: 0; }
+  #aw-dlg .x { background: none; border: 0; font-size: 1.1rem; color: var(--text-secondary); cursor: pointer; padding: 4px 8px; }
+  #aw-dlg .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  #aw-dlg label { display: block; margin-top: 12px; }
+  #aw-dlg .hint { margin: 6px 0 0; }
+  #aw-dlg select, #aw-dlg textarea, #aw-dlg input[type="text"], #aw-dlg input[type="url"], #aw-dlg input[type="number"] {
+    display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 9px 12px; margin-top: 4px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--background); color: var(--text-primary);
+  }
+  #aw-dlg textarea { resize: vertical; line-height: 1.7; }
+  #aw-dlg .agree { display: flex; gap: 8px; align-items: flex-start; }
+  #aw-dlg .agree input { margin-top: 3px; flex: none; }
+  #aw-dlg .acts { margin-top: 10px; }
+  #aw-dlg .err { color: var(--error); }
+  @media (max-width: 640px) {
+    #aw-dlg { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: 18px 18px 0 0; max-height: 92vh; }
+    #aw-dlg .two { grid-template-columns: 1fr; }
+    #aw-dlg .sheet { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  }
+</style>

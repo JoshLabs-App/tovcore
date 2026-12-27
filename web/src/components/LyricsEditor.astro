@@ -1,0 +1,269 @@
+---
+// 发布 / 修改自己的歌词（D-47）。页面上任何 data-lyrics-edit="<歌曲编号>" 的按钮点了都打开这个弹窗
+// （data-title 是弹窗里显示的歌名）。不用先收藏（JOSHUA 2026-10-07）；没登录先弹登录，登录完自动接着打开这个弹窗。
+// 一人一首歌按「类型（原词 / 翻译 / 改编）+ 语言」一份（D-64），再发同一份 = 修改。保存后发 tovcore:lyrics 事件，歌曲页重读列表。
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+import { LANGS } from '../scripts/lyrics';
+---
+<dialog id="lyr-dlg" aria-labelledby="lyr-h">
+  <!-- 排版（D-204）：一页只为「把歌词贴进来」服务——①去搜 ②粘贴 ③发布；类型 / 语言默认带好，收成一行 -->
+  <form class="sheet" id="lyr-form">
+    <div class="ph">
+      <h2 id="lyr-h"><T zh="发布歌词" en="Post lyrics" /></h2>
+      <button type="button" class="x" id="lyr-x" {...ia('aria-label', '关闭', 'Close')}>✕</button>
+    </div>
+    <p class="song" id="lyr-song"></p>
+    <div class="step" id="lyr-srch">
+      <p class="sl"><T zh="① 在网上找到歌词，复制" en="① Find the lyrics online and copy them" /></p>
+      <div class="sbtns">
+        <a class="btn" id="lyr-g" target="_blank" rel="noopener"><T zh="Google 搜" en="Google" /></a>
+        <a class="btn" id="lyr-b" target="_blank" rel="noopener"><T zh="百度搜" en="Baidu" /></a>
+      </div>
+    </div>
+    <div class="lh">
+      <label class="sl" for="lyr-body"><T zh="② 贴到这里" en="② Paste here" /></label>
+      <button type="button" class="linkbtn" id="lyr-paste"><T zh="粘贴" en="Paste" /></button>
+    </div>
+    <textarea id="lyr-body" rows="10" maxlength="20000" required {...ia('placeholder', '一行一句，段落之间空一行。', 'One line per line; leave a blank line between verses.')}></textarea>
+    <p class="cnt small" id="lyr-cnt" aria-live="polite"></p>
+    <details class="meta" id="lyr-meta">
+      <summary><span id="lyr-meta-s"></span><span class="chg"><T zh="改" en="Change" /></span></summary>
+      <div class="two">
+        <div>
+          <label class="small" for="lyr-kind"><T zh="类型" en="Type" /></label>
+          <select id="lyr-kind">
+            <option value="original" data-i18n="text" data-zh="原词（这首歌的歌词）" data-en="Original lyrics">原词（这首歌的歌词）</option>
+            <option value="translation" data-i18n="text" data-zh="我的翻译" data-en="My translation">我的翻译</option>
+            <option value="adaptation" data-i18n="text" data-zh="我的改编" data-en="My adaptation">我的改编</option>
+          </select>
+        </div>
+        <div>
+          <label class="small" for="lyr-lang"><T zh="语言" en="Language" /></label>
+          <select id="lyr-lang">
+            {LANGS.map(([code, zh, en]) => code === 'other'
+              ? <option value={code} data-i18n="text" data-zh={zh} data-en={en}>{zh}</option>
+              : <option value={code} lang={code}>{zh}</option>)}
+          </select>
+        </div>
+      </div>
+    </details>
+    <input id="lyr-note" type="text" maxlength="300" {...ia('placeholder', '出处 / 说明（选填）', 'Source / note (optional)')} {...ia('aria-label', '出处 / 说明（选填）', 'Source / note (optional)')} />
+    <label class="agree small"><input type="checkbox" id="lyr-ok" required checked /> <span><T zh="内容责任在我，版权方要求时会撤下。发布后署名公开显示在歌曲页。" en="I take responsibility; it will be removed if the copyright holder asks. It appears on the song page under my name." /> <a href="/terms" target="_blank"><T zh="条款" en="Terms" /></a></span></label>
+    <p class="small err" id="lyr-err" role="alert" hidden></p>
+    <div class="acts">
+      <button type="button" class="linkbtn danger" id="lyr-del" hidden><T zh="删除" en="Delete" /></button>
+      <button type="submit" class="btn btn--primary" id="lyr-send"><T zh="③ 发布" en="③ Post" /></button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  import { onPage } from '../scripts/page';
+  import { t, lang } from '../scripts/i18n';
+  import { getClient, getUser, onAuthChange } from '../scripts/auth';
+  import { toast } from '../scripts/store';
+
+  // 没登录点了「发布」：记下是哪首，登录回来（Google 会整页跳回）自动接着打开
+  const PENDING = 'tovcore:lyr-pending';
+  const ss = {
+    get: () => { try { return sessionStorage.getItem(PENDING); } catch { return null; } },
+    set: (v: string) => { try { sessionStorage.setItem(PENDING, v); } catch {} },
+    clear: () => { try { sessionStorage.removeItem(PENDING); } catch {} },
+  };
+
+  type Mine = { id: number; kind: string; lang: string; body: string; note: string | null };
+
+  // 顶层只有 import + init，所有 DOM 引用和监听都在 init 里（以后套 onPage）
+  function init(signal: AbortSignal) {
+    const dlg = document.getElementById('lyr-dlg') as HTMLDialogElement | null;
+    if (!dlg) return;
+    const form = document.getElementById('lyr-form') as HTMLFormElement;
+    const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
+    const kind = $<HTMLSelectElement>('lyr-kind'), lng = $<HTMLSelectElement>('lyr-lang');
+    const body = $<HTMLTextAreaElement>('lyr-body'), note = $<HTMLInputElement>('lyr-note');
+    const err = $('lyr-err'), del = $<HTMLButtonElement>('lyr-del'), send = $<HTMLButtonElement>('lyr-send');
+    let songId = '';
+    let mine: Mine[] = [];
+
+    const fail = (msg: string) => { err.textContent = msg; err.hidden = false; };
+    // D-64：一人一首歌按「类型 + 语言」一份
+    const current = () => mine.find((m) => m.kind === kind.value && m.lang === lng.value);
+
+    // 换类型 / 语言时带出自己这一份已发过的
+    function fill() {
+      const m = current();
+      body.value = m?.body || '';
+      note.value = m?.note || '';
+      del.hidden = !m;
+      // 别人改过的不能删（D-338）：按钮换成说明
+      del.disabled = false; del.textContent = t('删除', 'Delete');
+      if (m) getClient().then((sb) => sb.rpc('tovcore_lyric_edited_by_others', { p_lyric_id: m.id })).then(({ data }) => {
+        if (data && current()?.id === m.id) { del.disabled = true; del.textContent = t('别人改过，不能删', 'Edited by others — can’t delete'); }
+      }).catch(() => {});
+      send.textContent = m ? t('保存修改', 'Save changes') : t('③ 发布', '③ Post');
+      meta();
+      count();
+    }
+    // 类型 / 语言收成一行「原词 · 简体中文」，点「改」展开（D-204）
+    const meta = () => { $('lyr-meta-s').textContent = `${kind.selectedOptions[0]?.textContent?.replace(/（.*）/, '') || ''} · ${lng.selectedOptions[0]?.textContent || ''}`; };
+    const count = () => {
+      const n = body.value.trim().length;
+      $('lyr-cnt').textContent = n < 20 ? t(`还差 ${20 - n} 字`, `${20 - n} more characters needed`) : t(`${n} 字`, `${n} characters`);
+    };
+    body.addEventListener('input', count);
+    $('lyr-paste').addEventListener('click', async () => {
+      try {
+        const p = (await navigator.clipboard.readText()).trim();
+        if (!p) return;
+        body.value = (body.value.trim() ? body.value.trimEnd() + '\n\n' + p : p).slice(0, 20000);
+        count();
+      } catch { body.focus(); toast(t('长按输入框选「粘贴」', 'Long-press the box and choose Paste')); }
+    });
+    kind.addEventListener('change', fill);
+    lng.addEventListener('change', fill);
+
+    onAuthChange((u) => {
+      const id = ss.get();
+      if (!u || !id) return;
+      const b = document.querySelector<HTMLElement>(`[data-lyrics-edit="${CSS.escape(id)}"]`);
+      if (b) setTimeout(() => b.click()); else ss.clear(); // 等下面的点击监听挂好
+    }, signal);
+
+    document.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-lyrics-edit]');
+      if (!b) return;
+      const id = b.dataset.lyricsEdit!;
+      if (!getUser()) {
+        ss.set(id);
+        toast(t('先登录，登录后接着发布', 'Sign in first — we’ll pick up right where you left off'));
+        document.getElementById('auth-btn')?.click();
+        return;
+      }
+      ss.clear();
+      songId = id;
+      const song = $('lyr-song'), ar = document.createElement('span');
+      song.textContent = b.dataset.title || '';
+      ar.className = 'ar'; ar.textContent = b.dataset.artist || '';
+      if (ar.textContent) song.append(ar);
+      // 去外网搜到再回来贴（D-203）：新标签页打开，弹窗和已填的内容都还在
+      const q = `${b.dataset.title || ''} ${b.dataset.artist || ''}`.replace(/\s+/g, ' ').trim();
+      $('lyr-srch').hidden = !q;
+      ($('lyr-g') as HTMLAnchorElement).href = 'https://www.google.com/search?q=' + encodeURIComponent(q + (/[\u3400-\u9fff]/.test(q) ? ' 歌词' : ' lyrics'));
+      ($('lyr-b') as HTMLAnchorElement).href = 'https://www.baidu.com/s?wd=' + encodeURIComponent(q + ' 歌词');
+      err.hidden = true;
+      (document.getElementById('lyr-ok') as HTMLInputElement).checked = true;
+      mine = [];
+      try {
+        const sb = await getClient();
+        const { data, error } = await sb.from('tovcore_lyrics').select('id, kind, lang, body, note')
+          .eq('song_id', id).eq('user_id', getUser()!.id);
+        if (error) throw error;
+        mine = data as Mine[];
+      } catch (x) { console.warn('[lyrics] 读自己的歌词失败', x); }
+      // 预选：按钮带的（歌词区当前语言 / 「修改」那一份）> 自己发过的第一份 > 原词 + 界面语言
+      kind.value = b.dataset.kind || (b.dataset.lang ? 'original' : mine[0]?.kind) || 'original';
+      lng.value = b.dataset.lang || mine[0]?.lang || (lang() === 'en' ? 'en' : 'zh-Hans');
+      if (b.dataset.lang && !b.dataset.kind && !current()) { // 这种语言自己没发过原词，但发过翻译 / 改编：带出那一份
+        const m = mine.find((x) => x.lang === b.dataset.lang);
+        if (m) kind.value = m.kind;
+      }
+      ($('lyr-meta') as HTMLDetailsElement).open = false;
+      fill();
+      dlg.showModal();
+    }, { signal });
+    $('lyr-x').addEventListener('click', () => dlg.close());
+
+    const done = (msg: string, l?: string) => {
+      dlg.close();
+      toast(msg);
+      window.dispatchEvent(new CustomEvent('tovcore:lyrics', { detail: { songId, lang: l } }));
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = body.value.replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '').trim();
+      if (text.length < 20) return fail(t('歌词至少 20 个字', 'Lyrics need at least 20 characters'));
+      send.disabled = true;
+      try {
+        const sb = await getClient();
+        const row = { kind: kind.value, lang: lng.value, body: text, note: note.value.trim() || null };
+        const m = current();
+        const { error } = m
+          ? await sb.from('tovcore_lyrics').update(row).eq('id', m.id)
+          : await sb.from('tovcore_lyrics').insert({ song_id: songId, ...row });
+        if (error) throw error;
+        done(m ? t('已保存修改', 'Changes saved') : t('已发布，歌曲页马上能看到', 'Posted — it’s on the song page now'), row.lang);
+      } catch (x) {
+        fail(t('没发布成功：', 'Couldn’t post: ') + ((x as any)?.message || t('请稍后再试', 'please try again later')));
+      } finally {
+        send.disabled = false;
+      }
+    });
+
+    del.addEventListener('click', async () => {
+      const m = current();
+      if (!m || !confirm(t('删除这一份歌词？支持 / 不支持也会一起删掉。', 'Delete this version? Its votes will be deleted too.'))) return;
+      try {
+        const sb = await getClient();
+        const { error } = await sb.from('tovcore_lyrics').delete().eq('id', m.id);
+        if (error) throw error;
+        done(t('已删除', 'Deleted'));
+      } catch (x) {
+        fail(t('没删成功：', 'Couldn’t delete: ') + ((x as any)?.message || t('请稍后再试', 'please try again later')));
+      }
+    });
+  }
+
+  onPage('#lyr-dlg', (_el, signal) => init(signal)); // 换页后重新挂（D-63）
+</script>
+
+<style>
+  dialog {
+    border: 0; padding: 0; border-radius: 16px; width: min(560px, calc(100vw - 32px));
+    background: var(--surface); color: var(--text-primary); box-shadow: 0 20px 60px rgb(10 20 50 / .25);
+  }
+  dialog::backdrop { background: rgb(11 16 32 / .45); }
+  .sheet { padding: 18px 20px 0; }
+  .ph { display: flex; justify-content: space-between; align-items: center; }
+  .ph h2 { margin: 0; font-size: 1.05rem; color: var(--text-secondary); font-weight: 500; }
+  .song { margin: 4px 0 0; font-size: 1.3rem; font-weight: 600; line-height: 1.35; }
+  .song :global(.ar) { display: block; font-size: .85rem; font-weight: 400; color: var(--text-secondary); }
+  .x { background: none; border: 0; font-size: 1.1rem; color: var(--text-secondary); cursor: pointer; padding: 4px 8px; }
+  .step { margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--surface-soft); }
+  .sl { margin: 0; font-size: .9rem; font-weight: 600; color: var(--text-primary); }
+  .sbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .sbtns .btn { justify-content: center; text-align: center; text-decoration: none; }
+  .lh { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+  .lh .linkbtn, .acts .linkbtn { background: none; border: 0; padding: 6px 0; font: inherit; font-weight: 600; color: var(--link); cursor: pointer; }
+  .acts .linkbtn.danger { color: var(--error); font-weight: 400; }
+  .acts .linkbtn.danger:disabled { color: var(--text-secondary); cursor: default; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-bottom: 4px; }
+  label { display: block; margin-top: 12px; }
+  .lh label { margin: 0; }
+  select, textarea, input[type="text"] {
+    display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 9px 12px; margin-top: 6px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--background); color: var(--text-primary);
+  }
+  textarea { resize: vertical; line-height: 1.7; min-height: 12em; }
+  .cnt { margin: 4px 0 0; text-align: right; color: var(--text-secondary); }
+  .meta { margin-top: 6px; }
+  .meta > summary { list-style: none; display: flex; justify-content: space-between; cursor: pointer; padding: 10px 0; }
+  .meta > summary::-webkit-details-marker { display: none; }
+  .meta .chg { color: var(--link); }
+  .meta[open] .chg { visibility: hidden; }
+  #lyr-note { margin-top: 4px; }
+  .agree { display: flex; gap: 8px; align-items: flex-start; color: var(--text-secondary); }
+  .agree input { margin-top: 3px; flex: none; }
+  .acts { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 16px; margin: 12px -20px 0; padding: 12px 20px; background: var(--surface); border-top: 1px solid var(--divider); }
+  .acts #lyr-send { flex: 1; max-width: 260px; justify-content: center; }
+  .acts #lyr-del { margin-right: auto; }
+  .danger { color: var(--error); }
+  .err { color: var(--error); }
+  dialog { overflow-y: auto; max-height: 92vh; }
+  @media (max-width: 640px) {
+    dialog { margin: auto auto 0; width: 100vw; max-width: 100vw; border-radius: 18px 18px 0 0; max-height: 92vh; }
+    .acts { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+    .acts #lyr-send { max-width: none; }
+  }
+</style>

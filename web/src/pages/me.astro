@@ -1,0 +1,226 @@
+---
+// 我的 /me（D-302，同安卓 ui/Me.kt / iOS MeView）：头卡（登录 / 名字 + 我的主页）→ 公开署名 → 语言（中文 / English + 双语）→ 入口 → 退出 / 删除账号。
+// 登录、退出、删除账号都借用页头的登录弹窗（components/AuthButton.astro），这里不重写一份。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+import FeedbackPrompt from '../components/FeedbackPrompt.astro';
+import SiblingApps from '../components/SiblingApps.astro';
+---
+<Base title="我的" titleEn="Me" description="唱到 - 基督教诗歌 我的：登录、公开署名、语言、手机里的歌、不再推荐和屏蔽的音乐人。">
+  <div data-page="me" class="wrap">
+    <h1><T zh="我的" en="Me" /></h1>
+    <FeedbackPrompt />
+    <p class="me-signed me-contribution" hidden><T zh="累计贡献分" en="Total contribution points" /> <strong data-contribution-points>…</strong></p>
+    <section class="me-head">
+      <div class="me-row"><span class="me-av" aria-hidden="true"><T zh="唱" en="T" /></span><div class="me-id"><b class="me-name title-font"><T zh="欢迎来到唱到" en="Welcome to TovCore" /></b><span class="small me-mail"><T zh="登录后网页和 App 同步" en="Sign in to sync with the app" /></span></div></div>
+      <button type="button" class="me-login" data-me-login><T zh="登录" en="Sign in" /></button>
+      <a class="me-page" href="#" hidden><T zh="我的主页" en="My page" /></a>
+    </section>
+
+    <section class="me-g me-signed" hidden>
+      <h2 class="small muted"><T zh="公开署名" en="Display name" /></h2>
+      <div class="card me-namebox"><span class="me-pname"></span><button type="button" class="linkbtn" data-me-rename><T zh="换个名字" en="Change" /></button></div>
+      <p class="small muted"><T zh="公开歌单时显示这个名字，留空显示「弟兄姊妹」。" en="Shown on your public playlists; blank shows “A fellow believer”." /></p>
+    </section>
+    <p class="small muted me-out-note"><T zh="登录后收藏、点赞、歌单进账号，网页和 App 同步；还能公开歌单、提出异议。" en="Sign in to sync saves, likes and playlists with the app, publish playlists and raise objections." /></p>
+
+    <section class="me-g">
+      <h2 class="small muted"><T zh="语言" en="Language" /></h2>
+      <div class="card me-settings">
+        <div class="me-seg" role="radiogroup"><button type="button" role="radio" data-lang-btn="zh" aria-checked="true" lang="zh-Hans" data-nohant>简体</button><button type="button" role="radio" data-lang-btn="hant" aria-checked="false" lang="zh-Hant" data-nohant>繁體</button><button type="button" role="radio" data-lang-btn="en" aria-checked="false" lang="en">English</button></div>
+        <button type="button" class="me-both" data-both-btn aria-pressed="false"><span><span class="me-t"><T zh="双语" en="Both languages" /></span><span class="small muted"><T zh="中文歌、英文歌和歌词都显示" en="Show Chinese and English songs and lyrics" /></span></span><span class="me-sw" aria-hidden="true"></span></button>
+      </div>
+    </section>
+
+    <section class="me-g">
+      <h2 class="small muted"><T zh="播放" en="Playback" /></h2>
+      <div class="card me-settings"><button type="button" class="me-both" data-me-auto-radio aria-pressed="false"><span><span class="me-t"><T zh="打开网页自动放电台" en="Play radio on open" /></span><span class="small muted"><T zh="3 秒后进入我的电台；浏览器限制自动播放时，点一下播放" en="Opens My radio after 3 seconds. If the browser blocks autoplay, tap Play." /></span></span><span class="me-sw" aria-hidden="true"></span></button></div>
+    </section>
+
+    <!-- 外观（D-424，JOSHUA 2026-10-13「需要有暗黑模式」，同安卓）：跟随系统 / 浅色 / 深色，存 localStorage tovcore-theme，Base 里先于渲染读出 -->
+    <section class="me-g">
+      <h2 class="small muted"><T zh="外观" en="Appearance" /></h2>
+      <div class="card me-settings">
+        <div class="me-seg me-theme" role="radiogroup"><button type="button" role="radio" data-theme-btn="system" aria-checked="true"><T zh="跟随系统" en="System" /></button><button type="button" role="radio" data-theme-btn="light" aria-checked="false"><T zh="浅色" en="Light" /></button><button type="button" role="radio" data-theme-btn="dark" aria-checked="false"><T zh="深色" en="Dark" /></button></div>
+      </div>
+    </section>
+
+    <nav class="me-g card me-menu">
+      <a href="/playlists#cached"><span class="me-t"><T zh="手机里的歌" en="On this device" /><span class="me-cached"></span></span><span aria-hidden="true">›</span></a>
+      <a href="/originals"><span class="me-t"><T zh="原创诗歌 · 公开发布我的原创" en="Original songs · publish my originals" /></span><span aria-hidden="true">›</span></a>
+      <a href="/admin/feedback" class="me-admin admin-only" hidden><span class="me-t"><T zh="用户反馈" en="User feedback" /></span><span aria-hidden="true">›</span></a>
+      <a href="/submit"><span class="me-t"><T zh="提交诗歌" en="Submit a song" /></span><span aria-hidden="true">›</span></a>
+      <a href="/join"><span class="me-t"><T zh="寻找有音乐恩赐的人" en="Looking for musically gifted people" /></span><span aria-hidden="true">›</span></a>
+      <a href="/help-tag"><span class="me-t"><T zh="帮忙标歌 · 快慢、风格、好不好唱" en="Help tag songs" /></span><span aria-hidden="true">›</span></a>
+      <a href="/about-data"><span class="me-t"><T zh="这份资料怎么来的" en="How this data is made" /></span><span aria-hidden="true">›</span></a>
+      <a href="/admin/edits" class="me-admin admin-only" hidden><span class="me-t"><T zh="管理员改动" en="Admin changes" /></span><span aria-hidden="true">›</span></a>
+      <a href="/admin/reports" class="me-admin admin-only" hidden><span class="me-t"><T zh="举报处理" en="Reports" /><span class="me-reports"></span></span><span aria-hidden="true">›</span></a>
+      <a href="/blocked" class="me-signed" hidden><span class="me-t"><T zh="屏蔽的用户" en="Blocked users" /><span class="me-blocked"></span></span><span aria-hidden="true">›</span></a>
+      <a href="/posts?scope=saved" class="me-signed" hidden><span class="me-t"><T zh="我收藏的帖子" en="Saved posts" /></span><span aria-hidden="true">›</span></a>
+      <a href="/admin/limits" class="me-admin admin-only" hidden><span class="me-t"><T zh="放宽申请" en="Requests to lift limits" /><span class="me-pending"></span></span><span aria-hidden="true">›</span></a>
+      <a href="/admin/recent" class="me-admin admin-only" hidden><span class="me-t"><T zh="最近修改" en="Recent edits" /><span class="me-held"></span></span><span aria-hidden="true">›</span></a>
+      <a href="/playlists#skipped"><span class="me-t"><T zh="不再推荐 / 屏蔽的音乐人" en="Don’t play / blocked artists" /><span class="me-skip"></span></span><span aria-hidden="true">›</span></a>
+      <a href="/standard"><span class="me-t"><T zh="神学评分标准" en="Theology standard" /></span><span aria-hidden="true">›</span></a>
+      <a href="/about"><span class="me-t"><T zh="关于唱到" en="About TovCore" /></span><span aria-hidden="true">›</span></a>
+      <a href="/terms"><span class="me-t"><T zh="用户条款" en="Terms" /></span><span aria-hidden="true">›</span></a>
+      <a href="/privacy"><span class="me-t"><T zh="隐私政策" en="Privacy policy" /></span><span aria-hidden="true">›</span></a>
+    </nav>
+    <!-- 网站独有（O-168【留】）：装到手机、免费投屏 -->
+    <nav class="me-g card me-menu">
+      <a href="/install"><span class="me-t"><T zh="安装到手机" en="Install on phone" /></span><span aria-hidden="true">›</span></a>
+      <a href="/projector"><span class="me-t"><T zh="免费投屏" en="Free projection" /></span><span aria-hidden="true">›</span></a>
+    </nav>
+    <SiblingApps in="me" />   <!-- 更多 App：同系列圣经软件（D-482，同 App「我的」页） -->
+
+    <section class="me-g card me-acct me-signed" hidden>
+      <button type="button" data-me-out><T zh="退出登录" en="Sign out" /></button>
+      <button type="button" data-me-delete><T zh="删除账号" en="Delete account" /></button>
+    </section>
+  </div>
+</Base>
+
+<script>
+  import { autoRadio, changeAutoRadio } from '../scripts/player';
+  import { t, h } from '../scripts/i18n';
+  import { onPage } from '../scripts/page';
+  import { getUser, onAuthChange, displayName } from '../scripts/auth';
+  import { myProfile, nameDialog, setDisplayName } from '../scripts/public';
+  import { marked, toast } from '../scripts/store';
+  import { cachedList } from '../scripts/audiocache';
+  import { blocked } from '../scripts/blocks';
+  import { isAdmin } from '../scripts/admin';
+  import { getClient } from '../scripts/auth';
+
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+  onPage('[data-page="me"]', (page, signal) => {
+    const $ = <T extends HTMLElement = HTMLElement>(s: string) => page.querySelector<T>(s)!;
+    let me: { code: string; name: string } | null = null;
+    const autoButton = $('[data-me-auto-radio]');
+    autoButton.setAttribute('aria-pressed', String(autoRadio()));
+    autoButton.addEventListener('click', () => { changeAutoRadio(!autoRadio()); autoButton.setAttribute('aria-pressed', String(autoRadio())); }, { signal });
+
+    // 外观（D-424）
+    const paintTheme = () => {
+      const m = document.documentElement.dataset.theme || 'system';
+      page.querySelectorAll<HTMLElement>('[data-theme-btn]').forEach((el) => el.setAttribute('aria-checked', String(el.dataset.themeBtn === m)));
+    };
+    $('.me-theme').addEventListener('click', (e) => {
+      const v = (e.target as HTMLElement).closest<HTMLElement>('[data-theme-btn]')?.dataset.themeBtn;
+      if (!v) return;
+      const root = document.documentElement;
+      if (v === 'system') delete root.dataset.theme; else root.dataset.theme = v;
+      try { localStorage.setItem('tovcore-theme', v); } catch {}   // 默认深色（D-441），选跟随系统也要存下来
+      paintTheme(); window.dispatchEvent(new Event('tovcore:theme'));
+    }, { signal });
+    paintTheme();
+
+    async function paint() {
+      const u = getUser();
+      page.querySelectorAll<HTMLElement>('.me-signed').forEach((el) => { el.hidden = !u; });
+      $('.me-out-note').hidden = !!u;
+      $('.me-login').hidden = !!u;
+      if (!u) {
+        $('.me-name').innerHTML = h('欢迎来到唱到', 'Welcome to TovCore');
+        $('.me-mail').innerHTML = h('登录后网页和 App 同步', 'Sign in to sync with the app');
+        $('.me-av').innerHTML = h('唱', 'T');
+        $('.me-page').hidden = true;
+        return;
+      }
+      $('[data-contribution-points]').textContent = '…';
+      const contribution = Promise.resolve((await getClient()).rpc('tovcore_my_contribution_points')).then(({ data, error }) => {
+        if (signal.aborted || getUser()?.id !== u.id) return;
+        $('[data-contribution-points]').textContent = !error && Number.isSafeInteger(data) && data >= 0 ? String(data) : '—';
+      }).catch(() => { if (!signal.aborted && getUser()?.id === u.id) $('[data-contribution-points]').textContent = '—'; });
+      try { me = await myProfile(); } catch { me = null; }
+      await contribution;
+      if (signal.aborted || getUser()?.id !== u.id) return;
+      const name = me?.name || displayName(u) || t('弟兄姊妹', 'A fellow believer');
+      $('.me-name').textContent = name;
+      $('.me-mail').textContent = u.email ?? t('已登录', 'Signed in');
+      $('.me-av').textContent = [...(name || u.email || 'T')][0]!.toUpperCase();
+      $('.me-pname').innerHTML = me?.name ? esc(me.name) : `<span class="muted">${h('弟兄姊妹', 'A fellow believer')}</span>`;
+      const pg = $<HTMLAnchorElement>('.me-page');
+      pg.hidden = !me?.code;
+      if (me?.code) pg.href = `/u/${me.code}`;
+    }
+
+    async function counts() {
+      const skip = marked('skip').length, block = marked('block').length;
+      $('.me-skip').innerHTML = skip + block ? h(` · ${skip} 首 · ${block} 位`, `· ${skip} songs · ${block} artists`) : '';
+      const n = await cachedList().then((l) => l.length).catch(() => 0);
+      $('.me-cached').innerHTML = n ? h(` · ${n} 首`, ` · ${n}`) : '';
+      const nb = blocked().length;
+      $('.me-blocked').textContent = nb ? ` · ${nb}` : '';
+      // 管理员入口（D-283 / D-381 / D-309）：放宽申请条数、最近修改待确认条数
+      const admin = await isAdmin();
+      page.querySelectorAll<HTMLElement>('.me-admin').forEach((el) => { el.hidden = !admin; });
+      if (admin) {
+        const c = await getClient();
+        const [{ data: req }, { data: rec }, { data: rep }] = await Promise.all([c.rpc('tovcore_limit_requests_pending'), c.rpc('tovcore_revisions_recent', { p_limit: 300 }), c.rpc('tovcore_reports_pending_count')]);
+        $('.me-reports').innerHTML = rep ? h(` · ${rep} 条待处理`, ` · ${rep} pending`) : '';   // D-478
+        const pend = Array.isArray(req) ? req.length : 0, held = Array.isArray(rec) ? rec.filter((r: any) => r.status === 'held').length : 0;
+        $('.me-pending').textContent = pend ? ` · ${pend}` : '';
+        $('.me-held').innerHTML = held ? h(` · ${held} 条待确认`, ` · ${held} to review`) : '';
+      }
+    }
+
+    page.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button');
+      if (!b) return;
+      // 登录 / 退出 / 删除账号：打开页头的登录弹窗，那里有完整流程和确认
+      if (b.matches('[data-me-login]')) document.getElementById('auth-btn')?.click();
+      if (b.matches('[data-me-out]')) {
+        if (confirm(t('退出后这个浏览器里的收藏和歌单会清掉（账号里的还在）。', 'Signing out clears saves and playlists in this browser (they stay in your account).'))) document.getElementById('auth-out')?.click();
+      }
+      if (b.matches('[data-me-delete]')) document.getElementById('auth-delete')?.click();
+      if (b.matches('[data-me-rename]')) {
+        const n = await nameDialog(t('公开署名', 'Public name'), me?.name ?? '');
+        if (n == null) return;
+        try { await setDisplayName(n); toast(t('署名已改', 'Name updated')); void paint(); }
+        catch { toast(t('没改成，请检查网络后再试', 'Couldn’t update. Check your connection and try again')); }
+      }
+    }, { signal });
+    onAuthChange(() => { void paint(); void counts(); }, signal);
+    for (const ev of ['tovcore:lang', 'tovcore:store', 'tovcore:blocks']) window.addEventListener(ev, () => { void paint(); void counts(); }, { signal });
+    void paint();
+    void counts();
+  });
+</script>
+
+<style>
+  .me-contribution { color:var(--link); font-weight:600; }
+  .me-contribution strong { font-size:1.4rem; margin-inline-start:8px; }
+  .me-head { border-radius: 20px; padding: 18px; margin: 6px 0 16px; color: #fff; background: linear-gradient(135deg, #5b3fd0, #8e5be8 60%, #b57ae6); display: grid; gap: 14px; }
+  .me-row { display: flex; align-items: center; gap: 14px; }
+  .me-av { width: 56px; height: 56px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; background: rgb(255 255 255 / .22); border: 2px solid rgb(255 255 255 / .6); }
+  .me-id { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .me-name { font-size: 1.35rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me-mail { color: rgb(255 255 255 / .8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me-login { border: 0; border-radius: 999px; background: #fff; color: #24164a; font: inherit; font-weight: 600; padding: 12px; cursor: pointer; }
+  .me-page { justify-self: start; color: #fff; font-weight: 600; text-decoration: none; background: rgb(255 255 255 / .18); border-radius: 999px; padding: 7px 14px; font-size: .875rem; }
+  .me-g { margin: 0 0 16px; }
+  .me-g h2 { margin: 0 0 6px 4px; font-weight: 500; }
+  .me-namebox { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; }
+  .me-signed + .me-out-note { margin-top: 0; }
+  .me-out-note { padding: 0 16px; }
+  .me-settings { padding: 0; }
+  .me-both:first-child { border-top: 0; }
+  .me-seg { display: flex; gap: 2px; padding: 2px; margin: 12px; border-radius: 9px; background: var(--surface-soft); }
+  .me-seg button { flex: 1; border: 0; border-radius: 7px; padding: 7px; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .me-seg button[aria-checked='true'] { background: var(--surface); font-weight: 600; }
+  .me-both { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border: 0; border-top: 1px solid var(--divider); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .me-both > span:first-child { min-width: 0; display: flex; flex-direction: column; }
+  .me-sw { width: 44px; height: 26px; flex: none; border-radius: 999px; background: var(--divider); position: relative; transition: background .2s; }
+  .me-sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  .me-both[aria-pressed='true'] .me-sw { background: #5b3fd0; }
+  .me-both[aria-pressed='true'] .me-sw::after { transform: translateX(18px); }
+  .me-menu { padding: 0; }
+  .me-menu a { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; color: inherit; text-decoration: none; border-bottom: 1px solid var(--divider); }
+  .me-menu a:last-child { border-bottom: 0; }
+  .me-menu a[hidden] { display: none; }
+  .me-t { font-size: 1rem; }
+  .me-acct { padding: 0; display: flex; flex-direction: column; }
+  .me-acct button { border: 0; background: none; font: inherit; color: var(--error, #c0392b); text-align: left; padding: 16px; cursor: pointer; }
+  .me-acct button + button { border-top: 1px solid var(--divider); }
+</style>

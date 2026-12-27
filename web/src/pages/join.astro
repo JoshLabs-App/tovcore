@@ -1,0 +1,47 @@
+---
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+// 寻找有音乐恩赐的人（D-322，品牌理念第三项服务，docs/MISSION.md）；App「我的」里的入口打开这一页
+type P = [string, string];
+const who: P[] = [
+  ['作词', 'Lyricists'],
+  ['作曲', 'Composers'],
+  ['编曲', 'Arrangers'],
+  ['演唱', 'Singers'],
+  ['乐手', 'Instrumentalists'],
+  ['录音、混音与音乐制作', 'Recording, mixing and production'],
+  ['其他音乐相关的创作与服侍', 'Any other music creation or ministry'],
+];
+const ways: P[] = [
+  ['让作品被听见：上传你的原创诗歌，让更多人听到、认识。', 'Be heard: upload your original songs so more people can hear and know them.'],
+  ['在评鉴中成长：我们按公开的标准评鉴诗歌，交流与反馈，帮助创作不断成长。', 'Grow through review: we review songs against a public standard, with conversation and feedback to help your writing grow.'],
+  ['一起服侍：和志同道合的人一同创作、交流，用音乐服侍教会。', 'Serve together: create and share with like-minded people, serving the church through music.'],
+];
+const mail = 'mailto:hello@tovcore.com?subject=' + encodeURIComponent('我有音乐恩赐 / I have a gift in music');
+---
+<Base title="寻找有音乐恩赐的人" titleEn="Looking for musically gifted people" description="唱到在寻找作词、作曲、编曲、演唱等有音乐恩赐、有心志服侍的人：让恩赐被发现，让作品被听见。">
+  <article class="wrap">
+    <div class="card prose">
+      <h1><T zh="寻找有音乐恩赐的人" en="Looking for musically gifted people" /></h1>
+      <p class="motto"><T zh="让恩赐被发现，让作品被听见，让更多人一同以音乐服侍上帝。" en="Let gifts be discovered, let works be heard, and let more of us serve God together through music." /></p>
+      <p><T zh="基督教诗歌创作，是信仰的表达，也是恩赐的运用。唱到希望发现、鼓励并连接在音乐方面有恩赐、有心志参与服侍的人。我们不以流行程度决定一首歌是否值得被认识，也不以一首歌的评鉴结果衡量创作者的价值。" en="Writing Christian songs is an expression of faith and the use of a gift. TovCore wants to discover, encourage and connect people with musical gifts and a heart to serve. Popularity does not decide whether a song deserves to be known, and one song’s review does not measure a songwriter’s worth." /></p>
+
+      <h2><T zh="我们在找" en="Who we’re looking for" /></h2>
+      <ul>{who.map(([zh, en]) => <li><T zh={zh} en={en} /></li>)}</ul>
+      <p><T zh="有没有作品、出没出过专辑都没关系，有恩赐、有心志就好。" en="It doesn’t matter whether you’ve released anything — a gift and a willing heart are enough." /></p>
+
+      <h2><T zh="你可以怎样参与" en="How you can take part" /></h2>
+      <ul>{ways.map(([zh, en]) => <li><T zh={zh} en={en} /></li>)}</ul>
+
+      <h2><T zh="联系我们" en="Get in touch" /></h2>
+      <T block><Fragment slot="zh">写信到 <a href={mail}>hello@tovcore.com</a>，简单介绍你自己：你做哪方面（作词、作曲、演唱……），附上一两首作品的链接（有的话），在哪个城市、哪间教会服侍（愿意说的话）。我们会回信。</Fragment><Fragment slot="en">Email <a href={mail}>hello@tovcore.com</a> and tell us a little about yourself: what you do (lyrics, composing, singing…), a link to one or two of your works if you have them, and where you serve (if you’d like to share). We will write back.</Fragment></T>
+      <p class="cta"><a class="btn btn--primary" href={mail}><T zh="写信给我们" en="Email us" /></a></p>
+      <p><a href="/about#gifts"><T zh="了解唱到的理念 ›" en="About TovCore’s vision ›" /></a></p>
+    </div>
+  </article>
+</Base>
+
+<style>
+  .motto { font-size: 1.1rem; font-weight: 600; color: var(--text-primary); line-height: 1.7; }
+  .cta { margin: 1.2em 0; }
+</style>

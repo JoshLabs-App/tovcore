@@ -1,0 +1,442 @@
+---
+// 歌词投屏 /show/<短码>（D-184；D-208 短码是 6 位数字，?c= 照旧能开）：大屏（接投影 / 电视的电脑、电视浏览器）全屏一段一屏；手机扫码当遥控器：看「现在 / 下一段」提词、翻页、跳歌、黑屏。
+// 两边用 Cloudflare Realtime 广播频道 show:<短码>:<遥控码> 同步「第几屏」，不建表不存数据；两边各自读同一张歌单，分屏一样（singdata.ts slidesOf）。
+// 遥控：/show/<短码>?r=<遥控码>（大屏上的二维码就是这个网址）。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+import FmtBar from '../components/FmtBar.astro';
+---
+<Base noindex title="歌词投屏" titleEn="Present lyrics" description="把敬拜歌单的歌词投到大屏，手机当遥控器。">
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&display=swap" />
+  <div data-page="show" class="wrap narrow">
+    <p class="small muted kicker"><a id="sh-back" href="/week"><T zh="← 歌词本" en="← Lyrics book" /></a></p>
+    <h1 id="sh-name"><T zh="歌词投屏" en="Present lyrics" /></h1>
+    <p class="muted" id="sh-meta"><T zh="正在读取…" en="Loading…" /></p>
+
+    <!-- 大屏这边 -->
+    <div id="sh-host" hidden>
+      <!-- 两个地址（D-331）：大屏打开投屏、手机打开遥控，都能点复制 -->
+      <div class="card blk addrs" id="sh-addrs" hidden>
+        <h2><T zh="投屏地址" en="Addresses" /></h2>
+        <div class="addr"><span class="lbl small muted"><T zh="投墙大屏打开" en="On the big screen" /></span><code id="sh-a-big"></code><button type="button" class="btn" data-copy="big"><T zh="复制" en="Copy" /></button></div>
+        <div class="addr"><span class="lbl small muted"><T zh="手机遥控打开" en="On your phone" /></span><code id="sh-a-r"></code><button type="button" class="btn" data-copy="r"><T zh="复制" en="Copy" /></button></div>
+      </div>
+      <div class="card blk">
+        <h2><T zh="这块屏幕投屏" en="Present on this screen" /></h2>
+        <p class="small muted"><T zh="接投影或电视的电脑 / 电视浏览器打开这页，点开始。← → 或空格翻页，F 全屏，Esc 退出。" en="Open this page on the computer or TV that drives the screen and press Start. ← → or Space to move, F for full screen, Esc to exit." /></p>
+        <div id="sh-fmt">
+          <p class="small muted fmt-h"><T zh="投屏风格" en="Style" /></p>
+          <div class="fmt"><div class="grp" data-k="mode"><button type="button" data-v="auto"><T zh="自动：每首歌换一种" en="Auto: a new look per song" /></button><button type="button" data-v="manual"><T zh="固定用我选的" en="Use my choice" /></button></div></div>
+          <details class="custom" id="sh-custom"><summary class="small muted"><T zh="自己设置背景、效果、字体" en="Customize background, effect, text" /></summary>
+          <p class="small muted fmt-h"><T zh="背景" en="Background" /></p>
+          <div class="fmt"><div class="grp themes" data-k="theme"><button type="button" data-v="ink" class="sw sw--ink"><i></i><T zh="墨紫" en="Ink" /></button><button type="button" data-v="night" class="sw sw--night"><i></i><T zh="夜页" en="Night" /></button><button type="button" data-v="violet" class="sw sw--violet"><i></i><T zh="紫页" en="Violet" /></button><button type="button" data-v="paper" class="sw sw--paper"><i></i><T zh="纸本" en="Paper" /></button><button type="button" data-v="dawn" class="sw sw--dawn"><i></i><T zh="晨光" en="Dawn" /></button><button type="button" data-v="graphite" class="sw sw--graphite"><i></i><T zh="石墨" en="Graphite" /></button><button type="button" data-v="black" class="sw sw--black"><i></i><T zh="纯黑" en="Black" /></button></div></div>
+          <p class="small muted fmt-h"><T zh="流动渐变（颜色缓慢变化）" en="Moving gradients" /></p>
+          <div class="fmt"><div class="grp themes" data-k="theme"><button type="button" data-v="flow" class="sw sw--flow sw--m"><i></i><T zh="流光紫" en="Purple Flow" /></button><button type="button" data-v="aurora" class="sw sw--aurora sw--m"><i></i><T zh="极光" en="Aurora" /></button><button type="button" data-v="sunrise" class="sw sw--sunrise sw--m"><i></i><T zh="晨曦" en="Sunrise" /></button><button type="button" data-v="ocean" class="sw sw--ocean sw--m"><i></i><T zh="深海" en="Ocean" /></button><button type="button" data-v="forest" class="sw sw--forest sw--m"><i></i><T zh="林间" en="Forest" /></button><button type="button" data-v="ember" class="sw sw--ember sw--m"><i></i><T zh="余晖" en="Afterglow" /></button><button type="button" data-v="dusk" class="sw sw--dusk sw--m"><i></i><T zh="暮霞" en="Dusk" /></button><button type="button" data-v="galaxy" class="sw sw--galaxy sw--m"><i></i><T zh="星河" en="Galaxy" /></button><button type="button" data-v="midnight" class="sw sw--midnight sw--m"><i></i><T zh="午夜蓝" en="Midnight Blue" /></button></div></div>
+          <p class="small muted fmt-h"><T zh="动态效果（叠在任何背景上）" en="Motion effect (on any background)" /></p>
+          <div class="fmt"><div class="grp" data-k="fx"><button type="button" data-v="none"><T zh="无" en="None" /></button><button type="button" data-v="dust"><T zh="光尘" en="Dust" /></button><button type="button" data-v="stars"><T zh="星空" en="Stars" /></button><button type="button" data-v="firefly"><T zh="萤火" en="Fireflies" /></button><button type="button" data-v="bokeh"><T zh="光斑" en="Bokeh" /></button><button type="button" data-v="rays"><T zh="光束" en="Rays" /></button></div></div>
+          <p class="small muted fmt-h"><T zh="字体（投屏时按 + − 也能放大缩小）" en="Text (press + / − while presenting)" /></p>
+          <FmtBar id="sh-fmtbar" />
+          </details>
+        </div>
+        <div class="fmt-demo" id="sh-demo"><canvas class="dust" aria-hidden="true"></canvas><span class="dt">奇异恩典</span><span>奇异恩典 何等甘甜</span></div>
+        <button type="button" class="btn btn--primary" id="sh-start">▶︎ <T zh="开始投屏" en="Start" /></button>
+      </div>
+      <div class="card blk remote-pair" id="sh-pair">
+        <div class="qr" id="sh-qr"></div>
+        <div>
+          <h2><T zh="用手机遥控" en="Use your phone as a remote" /></h2>
+          <p class="small muted"><T zh="手机相机扫左边的二维码；或手机打开 tovcore.com/r（App 里「歌单」页的「遥控器」），输入遥控码：" en="Scan the code with your phone camera, or open tovcore.com/r on your phone (or “Remote” in the app) and enter:" /></p>
+          <p class="pin" id="sh-pin"></p>
+          <p class="small" id="sh-link-state"><T zh="手机还没连上" en="No phone connected yet" /></p>
+        </div>
+      </div>
+      <div class="card blk" id="sh-local" hidden>
+        <h2><T zh="想用手机遥控？" en="Want to use your phone as a remote?" /></h2>
+        <p class="small muted"><T zh="这个歌单只存在这台电脑的浏览器里，可以直接在这里投屏、用键盘或鼠标翻页。要用手机遥控，先登录（右上角），歌单会自动公开，再回到歌单点「投屏」就会出现遥控码。" en="This playlist lives only in this browser. You can present it right here and use the keyboard or mouse to move. To use your phone as a remote, sign in (top right); your playlist goes public, then press Present again to get a remote code." /></p>
+      </div>
+      <p class="small"><button type="button" class="linkbtn" id="sh-be-remote"><T zh="我是遥控器（输入遥控码）" en="I’m the remote (enter code)" /></button></p>
+    </div>
+
+    <!-- 手机遥控这边 -->
+    <div id="sh-ask" hidden class="card blk">
+      <h2><T zh="输入大屏上的遥控码" en="Enter the code shown on the big screen" /></h2>
+      <form id="sh-ask-f" class="askf"><input id="sh-ask-in" inputmode="numeric" maxlength="6" pattern="[0-9]{4}|[0-9]{6}" placeholder="000000" autocomplete="off" /><button class="btn btn--primary"><T zh="连接" en="Connect" /></button></form>
+    </div>
+    <div id="sh-remote" hidden>
+      <p class="small" id="sh-r-state"></p>
+      <div class="cue now"><div class="lbl small muted"><T zh="现在" en="Now" /></div><div id="sh-r-now"></div></div>
+      <div class="cue next"><div class="lbl small muted"><T zh="下一段" en="Next" /></div><div id="sh-r-next"></div></div>
+      <div class="pad">
+        <button type="button" class="btn big" id="sh-r-prev">◀︎ <T zh="上一段" en="Back" /></button>
+        <button type="button" class="btn btn--primary big" id="sh-r-fwd"><T zh="下一段" en="Next" /> ▶︎</button>
+      </div>
+      <div class="pad2"><button type="button" class="btn" id="sh-r-blank"><T zh="黑屏" en="Blank" /></button></div>
+      <ol class="songs" id="sh-r-songs"></ol>
+      <details class="howto small muted"><summary><T zh="使用方法" en="How to use" /></summary><T zh="「下一段 ▶︎」「◀︎ 上一段」翻页；「黑屏」让大屏先变黑，再点一次恢复；点上面的歌名跳到那首开头。「现在」是大屏正在显示的，「下一段」是提前看的提词。" en="Next ▶︎ / ◀︎ Back move one section. Blank blacks out the big screen; tap again to bring it back. Tap a song title to jump to its start. “Now” is what the screen shows; “Next” is your cue for what’s coming." /></details>
+    </div>
+  </div>
+
+  <div class="show" id="sh-stage" data-theme="flow" data-fx="dust" data-font="sans" data-weight="400" data-size="m" hidden>
+    <canvas class="dust" aria-hidden="true"></canvas>
+    <button type="button" class="fs" id="sh-fs" aria-label="全屏"></button>
+    <div class="show-body" id="sh-slide"></div>
+    <div class="show-foot"><span id="sh-pin2"></span><span id="sh-foot"></span></div>
+  </div>
+</Base>
+
+<script>
+  import qrcode from 'qrcode-generator';
+  import { t, h } from '../scripts/i18n';
+  import { getClient } from '../scripts/auth';
+  import { esc } from '../scripts/lyrics';
+  import { codeFromUrl, loadGroup, loadLocal, loadSing, loadSongs, redirectOldCode, slidesOf } from '../scripts/singdata';
+  import { onPage } from '../scripts/page';
+  import { announcePin } from '../scripts/remotepair';
+  import { isTvPin, newTvPin } from '../lib/tv-pin';
+  import { openRelayChannel } from '../lib/relayChannel';
+  import { bindFmt } from '../scripts/textfmt';
+  import { toast } from '../scripts/store';
+  import { showFx } from '../scripts/showfx';
+
+  type WakeLock = { release: () => Promise<void> };
+  const keepAwake = async () => { try { return await (navigator as unknown as { wakeLock: { request: (k: string) => Promise<WakeLock> } }).wakeLock.request('screen'); } catch { return null; } };
+
+  onPage('[data-page="show"]', (_el, signal) => {
+    const $ = (id: string) => document.getElementById(id)!;
+    const code = codeFromUrl();
+    const pinParam = new URLSearchParams(location.search).get('r') ?? '';
+    const localId = new URLSearchParams(location.search).get('l') ?? ''; // 没登录也能投：本机歌单（D-293），不能手机遥控
+    const songId = new URLSearchParams(location.search).get('s') ?? ''; // 歌曲页直接投这一首（D-341），也不能手机遥控
+    const groupCode = new URLSearchParams(location.search).get('g') ?? ''; // 小组分享链接一键打开幻灯片
+    const solo = !!(localId || songId || groupCode);
+    // 改网址时除了 c 别的参数都带上（app=1 是 App 内全屏打开，D-207）
+    const keep = (set: Record<string, string> = {}) => { const q = new URLSearchParams(location.search); q.delete('c'); for (const [k, v] of Object.entries(set)) q.set(k, v); const s = q.toString(); return s ? `?${s}` : ''; };
+    // 大屏背景（D-192）+ 字体 / 粗细 / 大小（D-191）：默认流光紫 · 黑体 · 细 · 中（D-197；粗细 D-206 改细；字体 D-218 改黑体，换存储 key 让存过宋体的也回到黑体），预览跟着变
+    const stageEl = $('sh-stage'), demo = $('sh-demo');
+    // 自动风格（D-284，默认）：每首歌按歌名固定配一套背景 + 动态效果，换歌自动换；相邻两首不撞。只挑深色背景，免得投影上忽明忽暗
+    const AUTO = [['flow', 'dust'], ['aurora', 'stars'], ['sunrise', 'rays'], ['ocean', 'bokeh'], ['violet', 'firefly'], ['night', 'stars'], ['ink', 'dust'], ['graphite', 'bokeh'], ['forest', 'firefly'], ['ember', 'dust'], ['dusk', 'bokeh'], ['galaxy', 'stars'], ['midnight', 'rays']];
+    // 切歌换背景时淡入淡出（D-291）：旧背景复制成一层盖在下面，1.2 秒淡出后删掉；新的动态效果和歌词直接在上面
+    const crossfade = (old: string) => {
+      if (!old || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      stageEl.querySelectorAll('.ghost').forEach((g) => g.remove());
+      const g = document.createElement('div');
+      g.className = 'show ghost'; g.dataset.theme = old; g.setAttribute('aria-hidden', 'true');
+      for (const a of stageEl.attributes) if (a.name.startsWith('data-astro-cid')) g.setAttribute(a.name, ''); // 带上页面样式的作用域标记，不然主题样式套不上
+      stageEl.prepend(g);
+      void g.offsetWidth; // 先画出旧背景再开始淡出
+      g.style.opacity = '0';
+      const done = () => g.remove();
+      g.addEventListener('transitionend', done, { once: true });
+      setTimeout(done, 1600);
+    };
+    let autoOf: string[][] = [], curSong = 0;
+    let fmt: ReturnType<typeof bindFmt> | undefined; // 先声明：bindFmt 建的时候就会回调 applyAuto
+    const applyAuto = () => {
+      if (fmt?.get().mode !== 'auto') return;
+      const [theme, fx] = autoOf[curSong] ?? AUTO[0];
+      if (stageEl.dataset.theme !== theme) { if (!stageEl.hidden) crossfade(stageEl.dataset.theme ?? ''); stageEl.dataset.theme = theme; }
+      if (stageEl.dataset.fx !== fx) stageEl.dataset.fx = fx;
+    };
+    // 默认黑体、粗（D-330）：换存储键让旧默认的「细」失效，其余选择（背景 / 大小）搬过来
+    try {
+      const old = localStorage.getItem('tovcore.show.fmt2');
+      if (old && !localStorage.getItem('tovcore.show.fmt3')) { const o = JSON.parse(old); delete o.font; delete o.weight; localStorage.setItem('tovcore.show.fmt3', JSON.stringify(o)); }
+    } catch {}
+    fmt = bindFmt($('sh-fmt'), stageEl, 'tovcore.show.fmt3', { mode: 'auto', theme: 'flow', fx: 'dust', font: 'sans', weight: '700', size: 'm' }, signal, () => applyAuto());
+    applyAuto();
+    // 在自己设置里点了背景 / 效果 → 改成固定用我选的
+    $('sh-fmt').addEventListener('click', (e) => {
+      const g = (e.target as HTMLElement).closest<HTMLElement>('.grp');
+      if (g && (g.dataset.k === 'theme' || g.dataset.k === 'fx') && fmt?.get().mode === 'auto') fmt.set('mode', 'manual');
+    }, { signal });
+    for (const c of document.querySelectorAll<HTMLCanvasElement>('canvas.dust')) showFx(c, c.parentElement!, signal); // 动态效果 D-219，默认光尘
+    new MutationObserver(() => Object.assign(demo.dataset, stageEl.dataset)).observe(stageEl, { attributes: true });
+    Object.assign(demo.dataset, stageEl.dataset);
+    let lock: WakeLock | null = null;
+    signal.addEventListener('abort', () => { lock?.release().catch(() => {}); });
+
+    (async () => {
+      if (!solo && await redirectOldCode(code, (c) => `/ppt/${c}${keep()}`)) return;
+      const r = groupCode
+        ? await loadGroup(groupCode)
+        : songId
+          ? await loadSongs([songId], new URLSearchParams(location.search).get('lang') ?? '')
+          : localId
+            ? await loadLocal(localId)
+            : await loadSing(code);
+      if ('error' in r) { $('sh-meta').innerHTML = h(...r.error); return; }
+      const { pl, songs } = r;
+      const slides = slidesOf(songs);
+      const hash = (x: string) => { let n = 0; for (const c of x) n = (n * 31 + c.codePointAt(0)!) >>> 0; return n; };
+      autoOf = [];
+      songs.forEach((s, i) => { let k = hash(s.title) % AUTO.length; if (i && AUTO[k] === autoOf[i - 1]) k = (k + 1) % AUTO.length; autoOf.push(AUTO[k]); });
+      applyAuto();
+      ($('sh-back') as HTMLAnchorElement).href = songId ? `/song/${songId}/` : localId ? `/playlists#${localId}` : `/p/${code}`;
+      $('sh-name').textContent = pl.name;
+      document.title = `${pl.name} · ${t('投屏', 'Present')} · ${t('唱到', 'TovCore')}`;
+      const missing = songs.filter((s) => !s.body).length;
+      $('sh-meta').innerHTML = h(`${songs.length} 首 · ${slides.length} 屏`, `${songs.length} songs · ${slides.length} screens`) + (missing ? ' · ' + h(`${missing} 首缺歌词，只投歌名`, `${missing} without lyrics (title only)`) : '');
+      const chan = (pin: string) => openRelayChannel(`show:${code}:${pin}`);
+
+      if (!solo && isTvPin(pinParam)) return remote(pinParam);
+      host();
+
+      // ── 大屏 ──
+      function host() {
+        const pin = newTvPin();
+        const url = `${location.origin}/show/${code}?r=${pin}`;
+        const q = qrcode(0, 'M'); q.addData(url); q.make();
+        $('sh-qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+        $('sh-pin').textContent = pin;
+        $('sh-pin2').textContent = t(`遥控码 ${pin}`, `Remote code ${pin}`);
+        $('sh-host').hidden = false;
+        let at = 0, blank = false;
+        const stage = $('sh-stage');
+        // 本机歌单没有短码，手机找不到它：不开遥控频道，改提示登录（D-293）
+        if (!solo) {
+          const host = location.host.replace(/^www\./, '');
+          const addr = { big: `${host}/ppt/${code}`, r: `${host}/r` };
+          $('sh-a-big').textContent = addr.big; $('sh-a-r').textContent = addr.r; $('sh-addrs').hidden = false;
+          $('sh-addrs').addEventListener('click', async (e) => {
+            const k = (e.target as HTMLElement).closest<HTMLElement>('[data-copy]')?.dataset.copy as keyof typeof addr | undefined;
+            if (!k) return;
+            const url = `${location.protocol}//${addr[k]}`;
+            try { await navigator.clipboard.writeText(url); toast(t('已复制', 'Copied')); } catch { prompt(t('复制这个地址：', 'Copy this address:'), url); }
+          }, { signal });
+        }
+        if (solo) { $('sh-pair').hidden = true; $('sh-be-remote').hidden = true; $('sh-pin2').textContent = ''; $('sh-local').hidden = !localId; }
+        const ch = solo ? null : chan(pin);
+        // 手机在 tovcore.com/r 只输遥控码也能找到这块屏（D-220）
+        const pair = new AbortController(); signal.addEventListener('abort', () => pair.abort());
+        if (!solo) announcePin(null, pin, code, pair.signal);
+        const send = () => ch?.send({ type: 'broadcast', event: 'state', payload: { at, blank } });
+        const draw = () => {
+          curSong = slides[at]?.song ?? 0; applyAuto();
+          $('sh-slide').innerHTML = blank ? '' : slides[at]?.html ?? '';
+          $('sh-foot').textContent = slides[at] ? `${slides[at].song + 1}/${songs.length} · ${songs[slides[at].song].title} · ${at + 1}/${slides.length}` : '';
+          send();
+        };
+        const open = (full: boolean) => {
+          if (stage.hidden) { stage.hidden = false; document.body.classList.add('showing'); keepAwake().then((l) => { lock = l; }); }
+          if (full) stage.requestFullscreen?.().catch(() => {});
+          draw();
+        };
+        // 全屏按钮（右上角，鼠标不动 2.5 秒自动隐去）：进出全屏都留在投屏页，F 键同效
+        const fsBtn = $('sh-fs');
+        let fsByBtn = false, idle = 0;
+        const fsLabel = () => { const on = !!document.fullscreenElement; fsBtn.textContent = on ? t('⤡ 退出全屏', '⤡ Exit full screen') : t('⛶ 全屏', '⛶ Full screen'); fsBtn.setAttribute('aria-label', fsBtn.textContent); };
+        const toggleFs = () => { fsByBtn = true; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else stage.requestFullscreen?.().catch(() => {}); };
+        const wake = () => { stage.classList.add('awake'); clearTimeout(idle); idle = window.setTimeout(() => stage.classList.remove('awake'), 2500); };
+        // App 里打开（app=1，外壳自己全屏，D-207）或浏览器不支持（iPhone Safari）就不放这个键
+        // App 里这个键换成「⚙ 设置」：回到设置页（风格、地址、遥控码），点「开始投屏」再进来（D-337 补，JOSHUA 2026-10-10）
+        const inApp = new URLSearchParams(location.search).has('app');
+        if (inApp) { fsBtn.classList.add('app'); fsBtn.textContent = t('⚙ 设置', '⚙ Settings'); fsBtn.setAttribute('aria-label', fsBtn.textContent); }
+        else if (!document.fullscreenEnabled) fsBtn.hidden = true;
+        fsBtn.addEventListener('click', (e) => { e.stopPropagation(); if (inApp) close(); else toggleFs(); }, { signal });
+        stage.addEventListener('mousemove', wake, { signal });
+        if (!inApp) fsLabel();
+        const close = () => { stage.hidden = true; document.body.classList.remove('showing'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+        const go = (d: number) => { at = Math.max(0, Math.min(slides.length - 1, at + d)); blank = false; draw(); };
+        if (ch) ch.on('broadcast', { event: 'go' }, ({ payload }) => {
+          if (typeof payload.to === 'number') { at = Math.max(0, Math.min(slides.length - 1, payload.to)); blank = false; }
+          else if (typeof payload.d === 'number') { at = Math.max(0, Math.min(slides.length - 1, at + payload.d)); blank = false; }
+          if (typeof payload.blank === 'boolean') blank = payload.blank;
+          open(false);
+        }).on('broadcast', { event: 'hello' }, () => {
+          $('sh-link-state').innerHTML = `<b class="ok">${h('✓ 手机已连上', '✓ Phone connected')}</b>`;
+          send();
+        }).subscribe();
+        signal.addEventListener('abort', () => { if (ch) void ch.unsubscribe(); });
+
+        $('sh-start').addEventListener('click', () => { at = 0; blank = false; open(true); }, { signal });
+        // App 里点「投屏」（app=1）：外壳已经全屏，直接进歌词画面，不停在设置页（D-337，JOSHUA 2026-10-10）
+        if (inApp) open(false);
+        stage.addEventListener('click', (e) => go((e as MouseEvent).clientX < window.innerWidth / 3 ? -1 : 1), { signal });
+        document.addEventListener('keydown', (e) => {
+          if (stage.hidden) return;
+          if (['ArrowRight', 'ArrowDown', ' ', 'PageDown'].includes(e.key)) { e.preventDefault(); go(1); }
+          else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); go(-1); }
+          else if (e.key === 'b' || e.key === '.') { blank = !blank; draw(); }
+          else if (e.key === '+' || e.key === '=') fmt?.step(1);
+          else if (e.key === '-' || e.key === '_') fmt?.step(-1);
+          else if ((e.key === 'f' || e.key === 'F') && !fsBtn.hidden) toggleFs();
+          else if (e.key === 'Escape') close();
+        }, { signal });
+        document.addEventListener('fullscreenchange', () => {
+          if (!inApp) fsLabel();
+          if (!document.fullscreenElement && !stage.hidden && !fsByBtn) close();
+          fsByBtn = false;
+        }, { signal });
+
+        $('sh-be-remote').addEventListener('click', () => { $('sh-host').hidden = true; $('sh-ask').hidden = false; ($('sh-ask-in') as HTMLInputElement).focus(); if (ch) void ch.unsubscribe(); pair.abort(); }, { signal });
+        $('sh-ask-f').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const v = ($('sh-ask-in') as HTMLInputElement).value.trim();
+          if (!isTvPin(v)) return;
+          history.replaceState(null, '', `/show/${code}${keep({ r: v })}`);
+          $('sh-ask').hidden = true;
+          remote(v);
+        }, { signal });
+      }
+
+      // ── 手机遥控 ──
+      function remote(pin: string) {
+        $('sh-remote').hidden = false;
+        let at = 0, blank = false, seen = false;
+        const ch = chan(pin);
+        const state = (zh: string, en: string, ok = false) => { $('sh-r-state').innerHTML = `<span class="${ok ? 'ok' : 'muted'}">${h(zh, en)}</span> · ${h(`遥控码 ${pin}`, `Code ${pin}`)}`; };
+        state('正在连接大屏…', 'Connecting…');
+        const draw = () => {
+          const cur = slides[at], nx = slides[at + 1];
+          $('sh-r-now').innerHTML = blank ? `<span class="muted">${h('（黑屏中）', '(Blank)')}</span>` : cur ? (cur.title ? `<b>${esc(cur.text)}</b>` : esc(cur.text).replace(/\n/g, '<br>')) : '';
+          $('sh-r-next').innerHTML = nx ? (nx.title ? `<b>${h('下一首：', 'Next song: ')}${esc(nx.text)}</b>` : esc(nx.text).replace(/\n/g, '<br>')) : `<span class="muted">${h('（最后一段）', '(End)')}</span>`;
+          $('sh-r-blank').classList.toggle('btn--primary', blank);
+          document.querySelectorAll('#sh-r-songs li').forEach((li, i) => li.classList.toggle('on', slides[at]?.song === i));
+        };
+        const sendGo = (p: Record<string, unknown>) => ch.send({ type: 'broadcast', event: 'go', payload: p });
+        ch.on('broadcast', { event: 'state' }, ({ payload }) => {
+          at = payload.at ?? 0; blank = !!payload.blank;
+          if (!seen) { seen = true; state('✓ 已连上大屏', '✓ Connected', true); }
+          draw();
+        }).subscribe((s) => {
+          if (s === 'SUBSCRIBED') {
+            ch.send({ type: 'broadcast', event: 'hello', payload: {} });
+            setTimeout(() => { if (!seen) state('没连上：确认大屏打开着这页、遥控码对', 'Not connected: is the big screen open with this code?'); }, 5000);
+          }
+        });
+        signal.addEventListener('abort', () => { void ch.unsubscribe(); });
+        keepAwake().then((l) => { lock = l; });
+
+        $('sh-r-songs').innerHTML = songs.map((s, i) => `<li><button type="button" data-song="${i}">${esc(s.title)}</button></li>`).join('');
+        $('sh-r-songs').addEventListener('click', (e) => {
+          const b = (e.target as HTMLElement).closest('[data-song]') as HTMLElement | null;
+          if (!b) return;
+          const to = slides.findIndex((x) => x.song === Number(b.dataset.song));
+          if (to >= 0) { at = to; blank = false; draw(); sendGo({ to }); }
+        }, { signal });
+        $('sh-r-fwd').addEventListener('click', () => { at = Math.min(slides.length - 1, at + 1); blank = false; draw(); sendGo({ d: 1 }); }, { signal });
+        $('sh-r-prev').addEventListener('click', () => { at = Math.max(0, at - 1); blank = false; draw(); sendGo({ d: -1 }); }, { signal });
+        $('sh-r-blank').addEventListener('click', () => { blank = !blank; draw(); sendGo({ blank }); }, { signal });
+        draw();
+      }
+    })();
+  });
+</script>
+
+<style>
+  .narrow { max-width: 640px; }
+  .howto { margin: 14px 0; line-height: 1.7; }
+  .howto summary { cursor: pointer; }
+  .kicker { margin: 0; }
+  h1 { margin-bottom: 2px; }
+  .blk { padding: 18px 20px; margin: 14px 0; }
+  .blk h2 { font-size: 1.125rem; margin: 0 0 4px; }
+  .addr { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .addr .lbl { width: 7.5em; flex: none; }
+  .addr code { flex: 1; min-width: 0; font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
+  .remote-pair { display: flex; gap: 18px; align-items: center; }
+  .qr { flex: none; width: 150px; height: 150px; background: #fff; }
+  .qr :global(svg) { width: 100%; height: 100%; display: block; }
+  .pin { font-size: 2.25rem; font-weight: 700; letter-spacing: .2em; margin: 6px 0; color: var(--link); }
+  :global(.ok) { color: var(--success); }
+  .askf { display: flex; gap: 8px; margin-top: 8px; }
+  .askf input { font-size: 1.5rem; letter-spacing: .3em; width: 7em; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; }
+  .cue { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
+  .cue.now { border-color: var(--link); font-size: 1.25rem; line-height: 1.6; min-height: 5em; }
+  .cue.next { color: var(--text-secondary); font-size: 1rem; line-height: 1.6; }
+  .cue .lbl { margin-bottom: 4px; }
+  .pad { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; margin: 12px 0 8px; }
+  .big { padding: 18px 10px; font-size: 1.125rem; justify-content: center; }
+  .pad2 { display: flex; justify-content: flex-end; }
+  .songs { padding-left: 0; list-style: none; margin: 16px 0; border-top: 1px solid var(--divider); }
+  .songs :global(li button) { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--divider); padding: 12px 4px; font: inherit; color: var(--text-primary); cursor: pointer; }
+  .songs :global(li.on button) { color: var(--link); font-weight: 700; }
+  @media (max-width: 520px) { .remote-pair { flex-direction: column; align-items: flex-start; } }
+
+  .show { position: fixed; inset: 0; z-index: 9999; background: var(--bg); color: var(--fg); display: flex; flex-direction: column; cursor: pointer; user-select: none; }
+  .show-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4vh 6vw; }
+  /* 字体 / 粗细 / 大小（D-191）：#sh-stage 和预览字的 data-* */
+  .show, .fmt-demo { --face: -apple-system, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif; --w: 600; --k: 1; }
+  :is(.show, .fmt-demo)[data-font='serif'] { --face: 'Noto Serif SC', 'TovCoreTitle', 'TovCoreTitleTC', 'Songti SC', 'STSong', 'SimSun', serif; }
+  :is(.show, .fmt-demo)[data-weight='400'] { --w: 400; } :is(.show, .fmt-demo)[data-weight='700'] { --w: 700; }
+  :is(.show, .fmt-demo)[data-size='s'] { --k: .8; } :is(.show, .fmt-demo)[data-size='l'] { --k: 1.2; } :is(.show, .fmt-demo)[data-size='xl'] { --k: 1.4; }
+  .show-body :global(*) { font-family: var(--face); }
+  /* 背景主题（D-192，ChatGPT 建议的色值）：--bg 背景、--fg 歌词、--ac 歌名 / 装饰、--deco 装饰透明度（0 = 不装饰） */
+  .show, .fmt-demo { --bg: radial-gradient(ellipse at 50% 40%, #241B3A, #171326 75%); --fg: #FBFAF7; --ac: #B9A8FF; --mut: rgba(251, 250, 247, .55); --deco: .32; }
+  :is(.show, .fmt-demo)[data-theme='night'] { --bg: linear-gradient(180deg, #080808, #121014); --fg: #F7F5F0; --ac: #B9A8FF; --mut: rgba(247, 245, 240, .5); --deco: .22; }
+  :is(.show, .fmt-demo)[data-theme='violet'] { --bg: linear-gradient(180deg, #302450, #4A3970); --fg: #FBFAF7; --ac: #D8CEFF; --mut: rgba(251, 250, 247, .6); --deco: .35; }
+  :is(.show, .fmt-demo)[data-theme='paper'] { --bg: linear-gradient(180deg, #FBFAF7, #F2EFE8); --fg: #24202F; --ac: #6C4BD4; --mut: rgba(36, 32, 47, .55); --deco: .3; }
+  :is(.show, .fmt-demo)[data-theme='dawn'] { --bg: linear-gradient(180deg, #EDE9DF, #FBFAF7); --fg: #2E2648; --ac: #6C4BD4; --mut: rgba(46, 38, 72, .55); --deco: .3; }
+  :is(.show, .fmt-demo)[data-theme='graphite'] { --bg: linear-gradient(180deg, #252525, #303030); --fg: #FFFFFF; --ac: #B9A8FF; --mut: rgba(255, 255, 255, .5); --deco: .3; }
+  :is(.show, .fmt-demo)[data-theme='black'] { --bg: #000; --fg: #fff; --ac: #fff; --mut: #888; --deco: 0; }
+  /* 不加装饰线（JOSHUA 2026-10-08 去掉上下细线和十字） */
+  .show-body :global(.st-title) { color: var(--ac); }
+  .show-body :global(p.ch) { color: var(--ac); } /* 副歌用主题强调色（D-193） */
+  .show-body :global(.st-by) { color: var(--mut) !important; }
+  .show-foot { color: var(--mut) !important; opacity: .7; }
+  .themes { flex-wrap: wrap; border-radius: 12px; }
+  .themes .sw { display: inline-flex; align-items: center; gap: 6px; }
+  .themes .sw i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .15); background: var(--bg); }
+  .sw--ink { --bg: linear-gradient(135deg, #241B3A, #171326); } .sw--night { --bg: #0b0a0d; } .sw--violet { --bg: linear-gradient(135deg, #4A3970, #302450); }
+  .sw--paper { --bg: #F5F2EB; } .sw--dawn { --bg: linear-gradient(135deg, #EDE9DF, #FBFAF7); } .sw--graphite { --bg: #2b2b2b; } .sw--black { --bg: #000; }
+  /* 流动渐变模板（D-197）：底色 + 三团柔光在 ::before 里缓慢漂移、旋转，40–60 秒一圈；字加轻阴影保证看得清 */
+  :is(.show, .fmt-demo)[data-theme='flow'] { --bg: #140F24; --b1: rgba(108, 75, 212, .62); --b2: rgba(59, 42, 122, .7); --b3: rgba(185, 168, 255, .28); --fg: #FBFAF7; --ac: #DCD2FF; --mut: rgba(251, 250, 247, .6); --deco: 0; }
+  :is(.show, .fmt-demo)[data-theme='aurora'] { --bg: #0B1220; --b1: rgba(31, 138, 138, .5); --b2: rgba(108, 75, 212, .55); --b3: rgba(46, 91, 216, .42); --fg: #F4FBFF; --ac: #A8F0E6; --mut: rgba(244, 251, 255, .6); --deco: 0; }
+  :is(.show, .fmt-demo)[data-theme='sunrise'] { --bg: #26132C; --b1: rgba(224, 122, 95, .5); --b2: rgba(108, 75, 212, .5); --b3: rgba(242, 193, 78, .3); --fg: #FFF8F0; --ac: #FFE1B3; --mut: rgba(255, 248, 240, .6); --deco: 0; }
+  :is(.show, .fmt-demo)[data-theme='ocean'] { --bg: #071423; --b1: rgba(27, 79, 138, .6); --b2: rgba(14, 116, 144, .5); --b3: rgba(59, 42, 122, .45); --fg: #F2F8FF; --ac: #9FD8FF; --mut: rgba(242, 248, 255, .6); --deco: 0; }
+  /* D-289 自动风格多加五套流动渐变 */
+  :is(.show, .fmt-demo)[data-theme='forest'] { --bg: #08160F; --b1: rgba(31, 122, 76, .55); --b2: rgba(14, 116, 104, .5); --b3: rgba(214, 190, 96, .26); --fg: #F4FBF4; --ac: #BFEBC8; --mut: rgba(244, 251, 244, .6); --deco: 0; }
+  :is(.show, .fmt-demo)[data-theme='ember'] { --bg: #1C0B08; --b1: rgba(176, 58, 38, .55); --b2: rgba(120, 30, 60, .5); --b3: rgba(242, 160, 70, .3); --fg: #FFF6EE; --ac: #FFD2A6; --mut: rgba(255, 246, 238, .6); --deco: 0; }
+  :is(.show, .fmt-demo)[data-theme='dusk'] { --bg: #1E0F22; --b1: rgba(196, 84, 140, .48); --b2: rgba(108, 75, 212, .5); --b3: rgba(255, 170, 150, .26); --fg: #FFF5FA; --ac: #FFC9E2; --mut: rgba(255, 245, 250, .6); --deco: 0; }
+  :is(.show, .fmt-demo)[data-theme='galaxy'] { --bg: #0A0818; --b1: rgba(70, 52, 190, .6); --b2: rgba(170, 60, 170, .42); --b3: rgba(80, 150, 255, .32); --fg: #F7F5FF; --ac: #D6C8FF; --mut: rgba(247, 245, 255, .6); --deco: 0; }
+  :is(.show, .fmt-demo)[data-theme='midnight'] { --bg: #050B1A; --b1: rgba(30, 58, 138, .62); --b2: rgba(15, 40, 90, .7); --b3: rgba(170, 190, 230, .22); --fg: #F2F5FC; --ac: #C4D4FF; --mut: rgba(242, 245, 252, .6); --deco: 0; }
+  :is(.show, .fmt-demo):is([data-theme='flow'], [data-theme='aurora'], [data-theme='sunrise'], [data-theme='ocean'], [data-theme='forest'], [data-theme='ember'], [data-theme='dusk'], [data-theme='galaxy'], [data-theme='midnight']) { position: fixed; overflow: hidden; }
+  .fmt-demo:is([data-theme='flow'], [data-theme='aurora'], [data-theme='sunrise'], [data-theme='ocean'], [data-theme='forest'], [data-theme='ember'], [data-theme='dusk'], [data-theme='galaxy'], [data-theme='midnight']) { position: relative; }
+  :is(.show, .fmt-demo):is([data-theme='flow'], [data-theme='aurora'], [data-theme='sunrise'], [data-theme='ocean'], [data-theme='forest'], [data-theme='ember'], [data-theme='dusk'], [data-theme='galaxy'], [data-theme='midnight'])::before {
+    content: ''; position: absolute; inset: -40%; z-index: 0; pointer-events: none;
+    background: radial-gradient(closest-side at 30% 35%, var(--b1), transparent), radial-gradient(closest-side at 70% 60%, var(--b2), transparent), radial-gradient(closest-side at 55% 25%, var(--b3), transparent);
+    filter: blur(40px); animation: tc-drift 26s ease-in-out infinite alternate;
+  }
+  :is(.show, .fmt-demo) > * { position: relative; z-index: 1; }
+  /* 动态效果层（D-219）：data-fx 不是 none 就显示；--fxc 是效果颜色，浅色背景用品牌紫 */
+  :is(.show, .fmt-demo) > canvas.dust { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: none; }
+  :is(.show, .fmt-demo):not([data-fx='none']) > canvas.dust { display: block; }
+  .show, .fmt-demo { --fxc: 255,255,255; }
+  :is(.show, .fmt-demo):is([data-theme='paper'], [data-theme='dawn']) { --fxc: 108,75,212; }
+  .fmt-demo { position: relative; min-height: 110px; justify-content: center; }
+  /* 字阴影（D-218 加重）：深色背景用深影托字，浅色两套用淡影 */
+  .show, .fmt-demo { --ts: 0 .05em .12em rgba(0, 0, 0, .6), 0 0 .6em rgba(0, 0, 0, .4); }
+  :is(.show, .fmt-demo):is([data-theme='paper'], [data-theme='dawn']) { --ts: 0 .04em .14em rgba(0, 0, 0, .18); }
+  :is(.show, .fmt-demo):is([data-theme='black']) { --ts: 0 .05em .14em rgba(0, 0, 0, .9); }
+  @keyframes tc-drift {
+    0% { transform: translate(-16%, -10%) rotate(0deg) scale(1); }
+    33% { transform: translate(14%, 8%) rotate(55deg) scale(1.3); }
+    66% { transform: translate(-8%, 14%) rotate(-30deg) scale(.9); }
+    100% { transform: translate(12%, -12%) rotate(80deg) scale(1.2); }
+  }
+  @media (prefers-reduced-motion: reduce) { :is(.show, .fmt-demo)::before { animation: none; } }
+  .sw--flow { --bg: radial-gradient(circle at 30% 30%, #6C4BD4, #140F24 70%); } .sw--aurora { --bg: linear-gradient(135deg, #1F8A8A, #6C4BD4); }
+  .sw--sunrise { --bg: linear-gradient(135deg, #E07A5F, #6C4BD4); } .sw--ocean { --bg: linear-gradient(135deg, #0E7490, #1B4F8A); }
+  .sw--forest { --bg: linear-gradient(135deg, #1F7A4C, #0E7468); } .sw--ember { --bg: linear-gradient(135deg, #B03A26, #F2A046); } .sw--dusk { --bg: linear-gradient(135deg, #C4548C, #6C4BD4); }
+  .sw--galaxy { --bg: linear-gradient(135deg, #4634BE, #AA3CAA); } .sw--midnight { --bg: linear-gradient(135deg, #1E3A8A, #050B1A); }
+  .show-body :global(p) { margin: 0; font-size: calc(max(28px, min(5.2vw, 7.7vh)) * var(--k)); line-height: 1.6; letter-spacing: .06em; font-weight: var(--w); text-shadow: var(--ts); }
+  .show-body :global(.st-title) { font-size: calc(max(36px, min(7vw, 11vh)) * var(--k)); font-weight: 700; text-shadow: var(--ts); }
+  .fmt-demo span { text-shadow: var(--ts); }
+  .fmt-h { margin: 12px 0 0; text-align: center; }
+  .custom { margin-top: 10px; }
+  .custom > summary { text-align: center; cursor: pointer; }
+  .fmt-demo { margin: 8px 0 14px; padding: 20px 12px; background: var(--bg); color: var(--fg); border-radius: 10px; text-align: center; overflow: hidden; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); }
+  .fmt-demo span { font-family: var(--face); font-weight: var(--w); font-size: calc(1.5rem * var(--k)); line-height: 1.4; }
+  .fmt-demo .dt { font-weight: 700; font-size: calc(1rem * var(--k)); color: var(--ac); letter-spacing: .1em; }
+  .show-body :global(.st-by) { margin-top: 2vh; font-size: max(18px, min(2.4vw, 4.2vh)); color: #aaa; }
+  .show-foot { display: flex; justify-content: space-between; padding: 1.2vh 2vw; font-size: max(12px, min(1.2vw, 2.2vh)); color: #555; }
+  :global(body.showing) { overflow: hidden; }
+  .show > .fs { position: absolute; top: 1.6vh; right: 1.6vw; z-index: 2; padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--fg) 30%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--fg) 10%, transparent); color: var(--fg); font: 500 15px/1 system-ui, sans-serif; cursor: pointer; opacity: 0; transition: opacity .3s; }
+  .show.awake { cursor: pointer; } .show:not(.awake) { cursor: none; }
+  .show.awake .fs, .fs:focus-visible { opacity: .85; } .fs:hover { opacity: 1; } .show > .fs[hidden] { display: none; }
+  .show > .fs.app { top: max(1.6vh, 12px); right: max(1.6vw, 12px); opacity: .7; } /* App 里是「设置」键：手机没有鼠标悬停，一直看得见 */
+  .show > .show.ghost { position: absolute; inset: 0; z-index: 0; pointer-events: none; transition: opacity 1.2s ease; } /* 切歌淡出的旧背景（D-291） */
+  .show[hidden] { display: none; } /* .show 的 display:flex 会盖掉 hidden，没开始投屏时黑屏层挡住整页 */
+</style>

@@ -1,0 +1,14 @@
+---
+import T from './T.astro';
+import { ia } from '../lib/i18n';
+---
+<button type="button" class="pip-button" data-mini-player hidden aria-pressed="false" {...ia('aria-label', '悬浮播放器', 'Floating player')}>
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="11" width="8" height="7" rx="1" fill="currentColor" stroke="none"/></svg>
+  <span><T zh="悬浮" en="Float" /></span>
+</button>
+<style>
+  .pip-button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex-shrink: 0; min-height: 32px; padding: 4px 7px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+  .pip-button[hidden] { display: none !important; }
+  .pip-button:hover, .pip-button[aria-pressed='true'] { background: color-mix(in srgb, currentColor 15%, transparent); }
+  .pip-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+</style>

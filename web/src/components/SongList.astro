@@ -1,0 +1,12 @@
+---
+// 歌曲列表（分类页、全部歌曲、首页、经文页共用）。神学性未评的显示「未评」。
+// 版面在 lib/ssr/list-render.ts 的 songList()（D-132：经文页线上由 Function 现做，用同一个函数），每首要的数据见 lib/ssr/list-view.ts。
+import type { Song } from '../lib/songs';
+import { songList } from '../lib/ssr/list-render';
+import { songRow } from '../lib/ssr/list-view';
+
+// tempo：列表上方「全部 / 快歌 / 慢歌」（D-239 每个列表默认有；首页小列表关掉）
+interface Props { songs: Song[]; showArtist?: boolean; playAll?: boolean; tempo?: boolean }
+const { songs, showArtist = true, playAll = true, tempo = true } = Astro.props;
+---
+<Fragment set:html={songList(songs.map(songRow), showArtist, playAll, tempo)} />

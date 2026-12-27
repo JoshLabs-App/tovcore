@@ -1,0 +1,68 @@
+---
+// 管理员改动（D-283 / D-299，同安卓 HiddenSongsScreen）：下架的歌（恢复）+ 改名 / 下架专辑、音乐人（撤销）
+import Base from '../../layouts/Base.astro';
+import T from '../../components/T.astro';
+---
+<Base title="管理员改动" titleEn="Admin changes" description="唱到管理员改动。" noindex>
+  <div data-page="admin-edits" class="wrap narrow">
+    <p class="small muted kicker"><a href="/me"><T zh="我的" en="Me" /></a></p>
+    <h1><T zh="管理员改动" en="Admin changes" /></h1>
+    <p class="small muted"><T zh="网站上的歌要等下次部署才变，App 当场生效。" en="The website updates on the next deploy; the apps update right away." /></p>
+    <div id="ad-box"><p class="muted"><T zh="正在读取…" en="Loading…" /></p></div>
+  </div>
+</Base>
+
+<script>
+  import { onPage } from '../../scripts/page';
+  import { t, h } from '../../scripts/i18n';
+  import { esc } from '../../scripts/lyrics';
+  import { songIndex, toast } from '../../scripts/store';
+  import { adminGate, adminRpc } from '../../scripts/adminpage';
+  import { adminEditsOf, type Revision } from '../../lib/revisions';
+  import type { AdminEdit } from '../../lib/admin-edits';
+
+  const summary = (e: AdminEdit) =>
+    e.kind === 'song_title' ? h(`改歌名 → ${esc(e.value ?? '')}`, `Title → ${esc(e.value ?? '')}`)
+    : e.kind === 'album_rename' ? h(`改专辑名：${esc(e.artist ?? '')}《${esc(e.album ?? '')}》→《${esc(e.value ?? '')}》`, `Album: ${esc(e.artist ?? '')} “${esc(e.album ?? '')}” → “${esc(e.value ?? '')}”`)
+    : e.kind === 'artist_rename' ? h(`改音乐人名：${esc(e.artist ?? '')} → ${esc(e.value ?? '')}`, `Artist: ${esc(e.artist ?? '')} → ${esc(e.value ?? '')}`)
+    : e.kind === 'hide_album' ? h(`下架专辑：${esc(e.artist ?? '')}《${esc(e.album ?? '')}》`, `Removed album: ${esc(e.artist ?? '')} “${esc(e.album ?? '')}”`)
+    : h(`下架音乐人：${esc(e.artist ?? '')}`, `Removed artist: ${esc(e.artist ?? '')}`);
+
+  onPage('[data-page="admin-edits"]', (_page, signal) => {
+    const box = document.getElementById('ad-box')!;
+    let hidden: { song_id: string; reason: string | null }[] = [], edits: AdminEdit[] = [];
+    let idx: Awaited<ReturnType<typeof songIndex>> | null = null;
+    const draw = () => {
+      const hs = hidden.map((x) => `<li><span><a href="/song/${esc(x.song_id)}">${esc(idx?.get(x.song_id)?.[1] ?? x.song_id)}</a>${x.reason ? `<br><span class="small muted">${esc(x.reason)}</span>` : ''}</span><button type="button" class="btn btn--ghost sm" data-unhide="${esc(x.song_id)}">${h('恢复', 'Restore')}</button></li>`).join('');
+      const es = [...edits].sort((a, b) => b.id - a.id).map((e) => `<li><span>${summary(e)}${e.reason ? `<br><span class="small muted">${esc(e.reason)}</span>` : ''}</span><button type="button" class="btn btn--ghost sm" data-undo="${e.id}">${h('撤销', 'Undo')}</button></li>`).join('');
+      box.innerHTML = !hs && !es ? `<p class="muted">${h('还没有改动', 'No changes yet')}</p>`
+        : `${hs ? `<h2 class="small muted">${h('下架的歌', 'Removed songs')}</h2><ul class="ad-list">${hs}</ul>` : ''}${es ? `<h2 class="small muted">${h('改名 / 下架专辑、音乐人', 'Renames / removed albums & artists')}</h2><ul class="ad-list">${es}</ul>` : ''}`;
+    };
+    const load = async () => {
+      try {
+        const [hd, revs, ix] = await Promise.all([adminRpc<typeof hidden>('tovcore_hidden_songs'), adminRpc<Revision[]>('tovcore_revisions_current'), songIndex()]);
+        hidden = hd ?? []; edits = adminEditsOf(revs ?? []); idx = ix; draw();
+      } catch (x) { box.innerHTML = `<p class="muted">${esc((x as Error)?.message ?? String(x))}</p>`; }
+    };
+    box.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-unhide],[data-undo]');
+      if (!b) return;
+      b.disabled = true;
+      try {
+        if (b.dataset.unhide) await adminRpc('tovcore_song_unhide', { p_song: b.dataset.unhide });
+        else await adminRpc('tovcore_admin_edit_del', { p_id: Number(b.dataset.undo) });
+        toast(t('已撤销', 'Undone'));
+      } catch (x) { toast((x as Error)?.message ?? String(x)); }
+      await load();
+    }, { signal });
+    window.addEventListener('tovcore:lang', draw, { signal });
+    adminGate(box, signal, load);
+  });
+</script>
+
+<style>
+  .kicker { margin: 0; }
+  h2 { margin: 18px 0 4px; font-weight: 500; }
+  #ad-box :global(.ad-list) { list-style: none; padding: 0; margin: 0; }
+  #ad-box :global(.ad-list li) { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--divider); }
+</style>

@@ -1,0 +1,73 @@
+---
+// 经文金句整页（D-56）：诗歌出处里被引用最多的经文，每节列出出自它的诗歌（评分高的在前）。
+import Base from '../layouts/Base.astro';
+import { goldenVerses, verseText, verseUrl } from '../lib/verses';
+import { bookUrl } from '../lib/songs';
+import { parseChineseRef } from '../lib/bible';
+import T from '../components/T.astro';
+import { refEn } from '../lib/i18n';
+
+const list = goldenVerses.slice(0, 100);
+const SHOW = 77; // 先密排显示的诗歌数，其余就地展开（不跳走）
+---
+<Base title="诗歌里的经文" titleEn="Scripture behind the songs" description="敬拜诗歌创作出处里引用最多的经文，每节列出出自它的诗歌。">
+  <div class="wrap">
+    <p class="crumb small"><a href="/"><T zh="首页" en="Home" /></a> / <T zh="经文" en="Scripture" /></p>
+    <h1><T zh="诗歌里的经文" en="Scripture behind the songs" /></h1>
+    <p class="muted"><T zh={`诗歌的创作出处里引用最多的 ${list.length} 节经文，按引用的诗歌数排列。`} en={`The ${list.length} verses most often cited as the source of a song, by number of songs.`} /></p>
+    <nav class="idx card" aria-label="经文目录">
+      <h2 class="small muted"><T zh="经文目录" en="Scripture index" /></h2>
+      <ol>
+        {list.map((g, i) => <li><a href={`#v${i + 1}`}><T zh={g.ref} en={refEn(g.ref) || g.ref} /> <span class="muted">{g.songs.length}</span></a></li>)}
+      </ol>
+    </nav>
+    <ol class="vs">
+      {list.map((g, i) => {
+        const code = parseChineseRef(g.ref);
+        const vu = verseUrl(g.ref) ?? (code ? bookUrl(code) : null);
+        return (
+          <li class="card" id={`v${i + 1}`}>
+            <span class="no">{i + 1}</span>
+            <blockquote class="title-font"><T zh={verseText(g.p.zh)} en={g.p.en.length ? verseText(g.p.en) : ''} /></blockquote>
+            <p class="ref">— {vu ? <a href={vu}><T zh={g.ref} en={refEn(g.ref) || g.ref} /></a> : g.ref} <span class="small muted"><T zh={`· ${g.songs.length} 首诗歌`} en={`· ${g.songs.length} songs`} /></span></p>
+            <ul class="songs">
+              {g.songs.slice(0, SHOW).map((s) => <li><a href={`/song/${s.id}`}>{s.title}</a></li>)}
+            </ul>
+            {g.songs.length > SHOW && (
+              <details class="more">
+                <summary><T zh={`展开其余 ${g.songs.length - SHOW} 首`} en={`Show ${g.songs.length - SHOW} more`} /></summary>
+                <ul class="songs">
+                  {g.songs.slice(SHOW).map((s) => <li><a href={`/song/${s.id}`}>{s.title}</a></li>)}
+                </ul>
+              </details>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  </div>
+</Base>
+
+<style>
+  .crumb { margin: 0 0 12px; color: var(--text-secondary); }
+  h1 { margin-bottom: 4px; }
+  .vs { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 12px; }
+  .idx { margin-top: 16px; }
+  .idx h2 { margin: 0 0 8px; font-weight: 600; }
+  .idx ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .idx a { display: inline-block; padding: 4px 10px; border-radius: 999px; background: var(--surface-soft); font-size: .875rem; white-space: nowrap; }
+  .idx a:hover { text-decoration: none; filter: brightness(.97); }
+  .idx a span { font-size: .75rem; }
+  .vs > li { position: relative; padding-left: 52px; border-left: 4px solid color-mix(in srgb, var(--brand-gold-400) 70%, transparent); scroll-margin-top: 80px; }
+  .vs > li:target { box-shadow: 0 0 0 2px var(--brand-gold-400); }
+  .no { position: absolute; left: 16px; top: 18px; font-weight: 700; color: var(--brand-gold-600); }
+  blockquote { margin: 0 0 8px; font-size: 1.375rem; line-height: 1.6; }
+  @media (max-width: 520px) { .vs > li { padding-left: 40px; } .no { left: 12px; } blockquote { font-size: 1.1875rem; } }
+  .ref { margin: 0 0 10px; font-weight: 600; }
+  .songs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 0; font-size: .9375rem; line-height: 1.7; }
+  .songs li:not(:last-child)::after { content: '·'; margin: 0 8px; color: var(--text-secondary); }
+  .songs a { color: var(--text-primary); }
+  .more { margin-top: 6px; }
+  .more summary { cursor: pointer; font-size: .875rem; color: var(--brand-gold-600); font-weight: 600; }
+  .more[open] summary { margin-bottom: 4px; }
+</style>

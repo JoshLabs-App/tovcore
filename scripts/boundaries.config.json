@@ -1,0 +1,14 @@
+{
+  "maxLines": 800,
+  "scan": ["web/src", "web/functions", "v2/shared", "v2/bundle/src", "v2/compiler", "workers"],
+  "skip": "(^|/)(node_modules|dist|build|\\.wrangler|\\.astro|generated|__tests__)(/|$)|\\.test\\.|\\.d\\.ts$|(^|/)web/src/data/",
+  "ext": "\\.(ts|tsx|mjs|js|jsx|astro)$",
+  "aliases": {},
+  "rules": [
+    ["web/src/lib/", ["web/src/components/", "web/src/pages/", "web/src/layouts/"], "lib 只放纯逻辑，不得反向依赖界面层"],
+    ["web/src/components/", ["web/src/pages/"], "组件不得依赖路由页面"],
+    ["v2/shared/", ["v2/bundle/", "v2/compiler/", "web/", "workers/"], "共享核心不得依赖前端 / 编译器 / Worker"],
+    ["workers/", ["web/", "v2/bundle/"], "Worker 不得引用前端代码"],
+    ["web/functions/", ["web/src/components/", "web/src/pages/", "web/src/layouts/"], "Pages Functions 不得引用界面层"]
+  ]
+}
