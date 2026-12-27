@@ -153,10 +153,13 @@ function fxShape(
 }
 
 /**
- * 效果库静态代表画面（D-543 追加四）：投屏大动态在 PPTX 里用原生渐变/形状模拟同形态——
- * 星尘=星云椭圆+四角星、光束=斜光束矩形、水波=波浪带、余烬=底部火光+火星点、
- * 极光=上方光幕带、霓虹=品红电蓝大色块+光轨、几何=大三角/六边形/菱形、彩绘玻璃=菱形窗格。
- * 形状数克制（≤16/页），文件不膨胀；最后压中央暗带保歌词可读。
+ * 效果库静态代表画面（D-543 追加五）：大气大范围构图，不做细碎拼贴。
+ * JOSHUA 原话：「PPT效果太碎，太小，应该是比较大气，大范围的，而不是细小的东西」
+ * 每页 = 整页大渐变色场（slideXml 背景）+ 2-3 个超大柔和光团/大色块（占页面大半）
+ * + 至多一条大光带；无小星点/小火星/细光轨/小窗格。8 种靠主色场 + 大构图方向区分：
+ * 星尘=深蓝紫大色场+斜光带、光束=暖金大光带斜切、水波=墨绿青大波浪色带、
+ * 余烬=暗红橙底部大火光、极光=紫绿大光幕色带、霓虹=电蓝品红大色块对撞、
+ * 几何=金蓝大三角/六边形占半页、彩绘玻璃=红金青大菱形窗格；第二批：大光斑=超大光圆、墨流=墨云大团、瀑布光=大光幕、十字光=十字光柱、烛光=底部暖晕大烛焰、云海=地平线晨光大云团、隧道=大框嵌套、棱镜=大三角+彩虹光带、金波=金色大波浪带、彩绘笔触=大笔触色块。最后压中央暗带保歌词可读。
  */
 function effectShapes(th: ReturnType<typeof themeOf>): string[] {
   const fx = th.id;
@@ -166,56 +169,108 @@ function effectShapes(th: ReturnType<typeof themeOf>): string[] {
     S.push(fxShape(id++, fx, geom, x, y, cx, cy, color, alpha, rot, line));
   if (fx === 'pure-black' || fx === 'light') return S;
   if (fx === 'stardust') {
-    add('ellipse', -2743200, -3657600, 9144000, 6400800, th.glow, 58);
-    add('ellipse', EMU_W - 6400800, -2743200, 9144000, 6400800, th.glow2, 46);
-    add('ellipse', 2743200, EMU_H - 3657600, 7315200, 4572000, th.accent, 26);
-    for (const [x, y, r] of [[914400, 731520, 365760], [10058400, 914400, 457200], [10972800, 4572000, 365760], [1371600, 5029200, 274320], [6400800, 548640, 274320]] as const)
-      add('star4', x, y, r, r, 'FFFFFF', 85);
+    // 深蓝紫大色场：两团超大星云光团铺满整页 + 一条斜切大光带
+    add('ellipse', -3657600, -4572000, 12801600, 9144000, th.glow, 58);
+    add('ellipse', 4572000, -914400, 10972800, 8229600, th.glow2, 44);
+    add('rect', -1828800, 2743200, 16459200, 1828800, th.accent, 16, -14);
   } else if (fx === 'beams') {
-    add('ellipse', 1828800, EMU_H - 2743200, EMU_W - 3657600, 4572000, th.glow2, 42);
-    for (const [x, rot, c] of [[457200, 24, th.accent], [2743200, 14, th.glow2], [5029200, 4, th.accent], [7315200, -8, th.glow2], [9601200, -20, th.accent]] as const)
-      add('rect', x, -1828800, 1371600, EMU_H + 3657600, c, 34, rot);
+    // 暖金大光带斜切整页 + 底部晨光大光团
+    add('ellipse', -1828800, EMU_H - 4572000, EMU_W + 3657600, 6400800, th.glow2, 46);
+    add('ellipse', 2743200, -5486400, 9144000, 6400800, th.glow, 52);
+    add('rect', 3657600, -2743200, 3657600, EMU_H + 5486400, th.accent, 30, 18);
   } else if (fx === 'water') {
-    add('ellipse', -2743200, -3657600, 8229600, 5486400, th.glow, 50);
-    for (let k = 0; k < 5; k++)
-      add('wave', -914400, 2286000 + k * 914400, EMU_W + 1828800, 1371600, k % 2 ? th.glow2 : th.glow, 30 + k * 8);
-    add('wave', -914400, 3657600, EMU_W + 1828800, 914400, th.accent, 22);
+    // 墨绿青大波浪色带：两层巨浪铺满下半页 + 上方大光团
+    add('ellipse', -2743200, -5486400, 12801600, 8229600, th.glow, 52);
+    add('wave', -1828800, 2286000, EMU_W + 3657600, 4572000, th.glow2, 34);
+    add('wave', -1828800, 4114800, EMU_W + 3657600, 3657600, th.accent, 22);
   } else if (fx === 'embers') {
-    add('ellipse', -1828800, EMU_H - 3657600, 9144000, 5486400, th.glow2, 52);
-    add('ellipse', EMU_W - 7315200, EMU_H - 3200400, 9144000, 5486400, th.glow, 58);
-    add('ellipse', 3657600, EMU_H - 2286000, 4572000, 3200400, th.accent, 34);
-    for (const [x, y, r] of [[1371600, 4114800, 182880], [2743200, 2743200, 137160], [4572000, 3657600, 228600], [6400800, 2286000, 137160], [8229600, 3200400, 182880], [10058400, 4114800, 137160], [9144000, 1371600, 91440], [3657600, 1371600, 91440]] as const)
-      add('ellipse', x, y, r, r, th.accent, 90);
+    // 暗红橙底部大火光：三团超大火光光团从底部漫上来
+    add('ellipse', -3657600, EMU_H - 5486400, 12801600, 8229600, th.glow2, 54);
+    add('ellipse', 4572000, EMU_H - 4572000, 10972800, 7315200, th.glow, 58);
+    add('ellipse', 1828800, EMU_H - 3200400, 8229600, 5486400, th.accent, 30);
   } else if (fx === 'aurora') {
-    add('ellipse', -2743200, -4572000, 10972800, 6400800, th.glow, 55);
-    for (const [x, c, a] of [[0, th.glow2, 38], [2743200, th.accent, 30], [5486400, th.glow2, 42], [8229600, th.glow, 48]] as const)
-      add('rect', x, -914400, 3657600, 4114800, c, a, 8);
-    add('ellipse', EMU_W - 6400800, -3657600, 8229600, 5486400, th.accent, 26);
-    for (const [x, y] of [[914400, 4572000], [10058400, 5029200], [6400800, 5486400]] as const)
-      add('star4', x, y, 274320, 274320, 'FFFFFF', 80);
+    // 紫绿大光幕色带：两幅超大光幕从上方垂落大半页
+    add('ellipse', -2743200, -5486400, 12801600, 8229600, th.glow, 56);
+    add('rect', -914400, -1828800, 6400800, 6400800, th.glow2, 34, 8);
+    add('rect', 5486400, -1828800, 6400800, 6400800, th.accent, 26, 8);
   } else if (fx === 'neon') {
-    add('ellipse', -2743200, -2743200, 9144000, 7315200, th.glow, 62);
-    add('ellipse', EMU_W - 6400800, -1828800, 9144000, 7315200, th.glow2, 55);
-    add('ellipse', 2743200, EMU_H - 3657600, 7315200, 5486400, th.accent, 40);
-    for (const [y, c] of [[1371600, th.accent], [2743200, th.glow2], [4114800, th.glow]] as const)
-      add('rect', 914400, y, 10058400, 91440, c, 80, -9);
+    // 电蓝品红大色块对撞：左右两团超大色块 + 底部青色大光团
+    add('ellipse', -4572000, -3657600, 12801600, 9144000, th.glow, 62);
+    add('ellipse', 4572000, -2743200, 12801600, 9144000, th.glow2, 54);
+    add('ellipse', 1828800, EMU_H - 3657600, 8229600, 6400800, th.accent, 34);
   } else if (fx === 'geometric') {
-    add('ellipse', -2743200, -3657600, 8229600, 5486400, th.glow, 42);
-    add('triangle', 457200, 457200, 3200400, 2743200, th.glow2, 30, 12, th.glow2);
-    add('hexagon', EMU_W - 4114800, 365760, 3657600, 3200400, th.glow, 34, 0, th.accent);
-    add('diamond', EMU_W - 3657600, EMU_H - 3657600, 3200400, 3200400, th.accent, 26, 0, th.glow2);
-    add('diamond', 365760, EMU_H - 3200400, 2743200, 2743200, th.glow, 34, 0, th.glow2);
-    add('hexagon', 5029200, 182880, 2286000, 1828800, th.glow2, 28, 0, th.accent);
-    add('triangle', 5486400, EMU_H - 2286000, 2743200, 2286000, th.glow2, 26, 180, th.accent);
+    // 金蓝大几何占半页：大三角 + 大六边形 + 大菱形，三个形铺满整页
+    add('triangle', -914400, -457200, 8229600, 7772400, th.glow2, 30, 0, th.glow2);
+    add('hexagon', 5486400, -1828800, 8229600, 8229600, th.glow, 36, 0, th.accent);
+    add('diamond', 3657600, 3200400, 5486400, 5486400, th.accent, 20, 0, th.glow2);
   } else if (fx === 'stained-glass') {
-    const cols = [th.glow, th.glow2, th.accent, 'B91C1C', '0D9488', 'D97706', '2563EB', '9333EA'];
-    let n = 0;
-    for (let gy = 0; gy < 3; gy++)
-      for (let gx = 0; gx < 5; gx++)
-        add('diamond', gx * 2438400 - 457200 + (gy % 2 ? 1219200 : 0), gy * 2286000 - 457200, 2743200, 2743200, cols[n++ % cols.length]!, 34 + ((gx + gy) % 3) * 16);
+    // 红金青大菱形窗格：三个超大菱形并排铺满整页，不再小格拼贴
+    add('diamond', -2743200, -2286000, 9144000, 11430000, 'B91C1C', 42);
+    add('diamond', 2743200, -2286000, 7315200, 11430000, 'D97706', 38);
+    add('diamond', 7315200, -2286000, 9144000, 11430000, '0D9488', 42);
+  } else if (fx === 'bokeh') {
+    // 大光斑：三个超大柔焦光圆铺满整页
+    add('ellipse', -2743200, -3657600, 10972800, 9144000, th.glow, 52);
+    add('ellipse', 4572000, -1828800, 10972800, 9144000, th.glow2, 44);
+    add('ellipse', 1828800, EMU_H - 3657600, 8229600, 6400800, th.accent, 30);
+  } else if (fx === 'ink-flow') {
+    // 墨流：三团超大墨云色块翻涌铺满
+    add('ellipse', -3657600, -2743200, 12801600, 8229600, th.glow, 60);
+    add('ellipse', 3657600, 914400, 10972800, 8229600, th.glow2, 46);
+    add('ellipse', 914400, EMU_H - 4572000, 9144000, 6400800, th.accent, 20);
+  } else if (fx === 'waterfall') {
+    // 瀑布光：三幅大光幕自上倾泻整页高
+    add('rect', -914400, -914400, 4572000, EMU_H + 1828800, th.glow, 52);
+    add('rect', 3657600, -914400, 4572000, EMU_H + 1828800, th.glow2, 42);
+    add('rect', 8229600, -914400, 4572000, EMU_H + 1828800, th.accent, 26);
+  } else if (fx === 'cross-light') {
+    // 十字光：竖光柱 + 横光柱 + 中心大光晕
+    add('ellipse', 1828800, -2743200, 8229600, 10972800, th.glow2, 36);
+    add('rect', 5486400, -914400, 1219200, EMU_H + 1828800, th.accent, 62);
+    add('rect', 2743200, 2286000, 6705600, 1097280, th.accent, 56);
+  } else if (fx === 'candle') {
+    // 烛光：底部大暖晕 + 中央大烛焰
+    add('ellipse', -1828800, EMU_H - 5486400, EMU_W + 3657600, 8229600, th.glow, 54);
+    add('ellipse', 2743200, EMU_H - 4572000, 6705600, 6400800, th.glow2, 50);
+    add('ellipse', 5486400, EMU_H - 3657600, 1219200, 3657600, th.accent, 72);
+  } else if (fx === 'dawn-clouds') {
+    // 云海晨光：地平线大晨光 + 两层大云团
+    add('ellipse', -2743200, EMU_H - 4572000, EMU_W + 5486400, 7315200, th.accent, 44);
+    add('ellipse', -3657600, -3657600, 12801600, 7315200, th.glow, 56);
+    add('ellipse', 3657600, -1828800, 10972800, 6400800, th.glow2, 42);
+  } else if (fx === 'tunnel') {
+    // 几何隧道：三层大框嵌套推进
+    add('rect', -914400, -914400, EMU_W + 1828800, EMU_H + 1828800, th.glow, 14, 0, th.glow2);
+    add('rect', 1828800, 914400, 8534400, 5029200, th.glow2, 12, 0, th.accent);
+    add('rect', 3657600, 1828800, 4876800, 3200400, th.accent, 16, 0, th.glow2);
+  } else if (fx === 'prism') {
+    // 棱镜光：大三角 + 两条彩虹大光带斜切
+    add('triangle', 914400, 1371600, 4572000, 4114800, th.glow, 40, 0, th.accent);
+    add('rect', 4572000, 914400, 8229600, 914400, th.glow2, 44, 12);
+    add('rect', 4572000, 3657600, 8229600, 914400, th.accent, 38, -8);
+  } else if (fx === 'golden-wave') {
+    // 金波：三层金色大波浪带铺满下半页
+    add('wave', -1828800, 1371600, EMU_W + 3657600, 4572000, th.glow, 48);
+    add('wave', -1828800, 3200400, EMU_W + 3657600, 4114800, th.glow2, 40);
+    add('wave', -1828800, 5029200, EMU_W + 3657600, 3200400, th.accent, 30);
+  } else if (fx === 'painted') {
+    // 彩绘笔触：三道超大笔触色块斜抹整页
+    add('roundRect', -1828800, 457200, EMU_W + 3657600, 1828800, th.glow, 46, -6);
+    add('roundRect', -1828800, 2743200, EMU_W + 3657600, 1828800, th.glow2, 42, 4);
+    add('roundRect', -1828800, 5029200, EMU_W + 3657600, 1828800, th.accent, 40, -4);
   }
-  // 中央暗带：静态画面再大，歌词仍可读
-  add('ellipse', 1371600, 731520, EMU_W - 2743200, EMU_H - 1463040, th.base, 52);
+  // 中央暗带：径向渐变压暗（中心深、边缘透明，无硬边椭圆），大色场再大气歌词仍可读
+  S.push(
+    `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Fx-${fx}-shade"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>` +
+      `<p:spPr><a:xfrm><a:off x="-1828800" y="-914400"/><a:ext cx="${EMU_W + 3657600}" cy="${EMU_H + 1828800}"/></a:xfrm>` +
+      `<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>` +
+      `<a:gradFill rotWithShape="1"><a:gsLst>` +
+      `<a:gs pos="0"><a:srgbClr val="${th.base}"><a:alpha val="72000"/></a:srgbClr></a:gs>` +
+      `<a:gs pos="62000"><a:srgbClr val="${th.base}"><a:alpha val="38000"/></a:srgbClr></a:gs>` +
+      `<a:gs pos="100000"><a:srgbClr val="${th.base}"><a:alpha val="0"/></a:srgbClr></a:gs>` +
+      `</a:gsLst><a:path path="circle"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path></a:gradFill>` +
+      `<a:ln><a:noFill/></a:ln></p:spPr></p:sp>`,
+  );
   return S;
 }
 
@@ -244,8 +299,8 @@ function slideXml(slide: PptxSlide, deckTheme: string): string {
   return (
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
     `<p:sld ${NS}><p:cSld><p:bg><p:bgPr><a:gradFill rotWithShape="1"><a:gsLst>` +
-    `<a:gs pos="0"><a:srgbClr val="${th.glow}"/></a:gs><a:gs pos="45000"><a:srgbClr val="${th.base}"/></a:gs>` +
-    `<a:gs pos="100000"><a:srgbClr val="${th.base}"/></a:gs></a:gsLst>` +
+    `<a:gs pos="0"><a:srgbClr val="${th.glow}"/></a:gs><a:gs pos="55000"><a:srgbClr val="${th.base}"/></a:gs>` +
+    `<a:gs pos="100000"><a:srgbClr val="${th.glow2}"/></a:gs></a:gsLst>` +
     `<a:lin ang="5400000" scaled="1"/></a:gradFill><a:effectLst/></p:bgPr></p:bg>` +
     `<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
     `<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>` +

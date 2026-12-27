@@ -83,7 +83,7 @@ const scenarios = [
     promptZh: '「这周讲罗马书 8 章，排 4 首歌，直接做成投影片给我。」',
     promptEn: '“Preaching Romans 8 this week — plan 4 songs and make the slides.”',
     flowZh: '排好歌单后调用 create_worship_slides，歌词只从唱到 PPT 版数据取（缺了用支持最多的歌词种子生成并标注），返回 PPTX 下载链接 + 电视投屏链接，缺歌词的歌明确列出跳过。投屏背景是北美大教会式大动态效果库：星尘深空 / 光束扫射 / 水波荡漾 / 余烬上升 / 极光光带 / 霓虹抽象 / 几何多边形 / 彩绘玻璃光 / 纯黑极简，按快慢歌自动匹配，相邻歌曲效果+颜色必不同。',
-    flowEn: 'After planning, create_worship_slides builds the deck from TovCore PPT-lyrics data only and returns a PPTX download URL plus a TV projector URL; songs without lyrics are listed and skipped. Projector backgrounds use a big-motion effect library (stardust / beams / water / embers / aurora / neon / geometric / stained-glass / pure-black), auto-matched to song tempo with adjacent songs always differing.',
+    flowEn: 'After planning, create_worship_slides builds the deck from TovCore PPT-lyrics data only and returns a PPTX download URL plus a TV projector URL; songs without lyrics are listed and skipped. Projector backgrounds use a big-motion effect library (18 effects: stardust / beams / water / embers / aurora / neon / geometric / stained-glass / bokeh / ink-flow / waterfall / cross-light / candle / dawn-clouds / tunnel / prism / golden-wave / painted / pure-black), auto-matched to song tempo with adjacent songs always differing.',
   },
 ];
 
@@ -100,7 +100,7 @@ const tools = [
   { name: 'propose_setlist_save', tier: 'Tier 1 · 两阶段确认', descZh: '提交新歌单保存提案至用户收件箱或生成 1 秒确认链接，物理禁止越权直接改库', descEn: 'Stage a new setlist proposal for 1-tap owner confirmation; never mutates playlists directly' },
   { name: 'propose_playlist_patch', tier: 'Tier 1 · 两阶段确认', descZh: '提交对已有歌单的替换/增删修改提案，经本人 1 秒确认后方生效', descEn: 'Stage a patch proposal to update an existing playlist with 1-tap owner confirmation' },
   { name: 'propose_live_queue', tier: 'Tier 1 · 两阶段确认', descZh: '提交小组同屏 / 电视投屏现场队列提案，主领点一下即可上屏开唱', descEn: 'Stage a Group Live / TV Cast worship queue proposal for 1-tap launch' },
-  { name: 'create_worship_slides', tier: 'Tier 1 · 成品出口', descZh: '歌单生成投影片：返回 PPTX 下载链接 + 电视投屏链接 + 每首屏数清单；大动态效果库 8 种（星尘深空/光束扫射/水波荡漾/余烬上升/极光光带/霓虹抽象/几何多边形/彩绘玻璃光）按快慢歌自动选、相邻必不同；歌词只从唱到数据取，缺歌词列出跳过，deck 30 天过期', descEn: 'Turn a setlist into slides: PPTX download + TV projector URL + per-song manifest; 8 big-motion background effects auto-matched to tempo, adjacent songs always differ; lyrics only from TovCore data, decks expire in 30 days' },
+  { name: 'create_worship_slides', tier: 'Tier 1 · 成品出口', descZh: '歌单生成投影片：返回 PPTX 下载链接 + 电视投屏链接 + 每首屏数清单；大动态效果库 18 种（星尘深空/光束扫射/水波荡漾/余烬上升/极光光带/霓虹抽象/几何多边形/彩绘玻璃光/大光斑/墨流/瀑布光/十字光/烛光/云海晨光/几何隧道/棱镜光/金波/彩绘笔触）按快慢歌自动选、相邻必不同；歌词只从唱到数据取，缺歌词列出跳过，deck 30 天过期', descEn: 'Turn a setlist into slides: PPTX download + TV projector URL + per-song manifest; 18 big-motion background effects auto-matched to tempo, adjacent songs always differ; lyrics only from TovCore data, decks expire in 30 days' },
   { name: 'list_my_proposals', tier: 'Tier 0 · 需密钥', descZh: '查询当前账户收件箱中的待确认/已确认提案', descEn: 'List pending/confirmed proposals in the owner inbox' },
 ];
 ---

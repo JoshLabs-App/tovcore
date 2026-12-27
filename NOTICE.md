@@ -18,9 +18,10 @@ tovcore.com serves lyric text on demand with attribution; rights holders can
 request removal via the takedown contact in README.md.
 
 ## Bible texts in data/bible/
-- Chinese Union Version text is NOT included in this repo pending verification
-  of punctuation-edition rights; the hosted service serves it via API.
 - `web-en.json` — World English Bible, public domain.
+- The Chinese Union Version text is not included pending verification of
+  which edition it is; it is served via the tovcore.com API instead.
+If you believe any portion is not public domain, please open an issue.
 
 ## Fonts
 `web/public` contains subsetted Noto Serif SC (Source Han Serif) under the

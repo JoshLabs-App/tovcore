@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "name": "tovcore",
   "title": "TovCore · Christian Worship & Theological Review MCP",
-  "description": "Theologically reviewed worship catalog (42,986+ songs), 0-10 rubric, scripture lookup, setlist audit/planning, worship slides with a big-motion background effect library (stardust/beams/water/embers/aurora/neon/geometric/stained-glass), and two-phase confirmation inbox.",
+  "description": "Theologically reviewed worship catalog (42,986+ songs), 0-10 rubric, scripture lookup, setlist audit/planning, worship slides with a big-motion background effect library (18 effects: stardust/beams/water/embers/aurora/neon/geometric/stained-glass/bokeh/ink-flow/waterfall/cross-light/candle/dawn-clouds/tunnel/prism/golden-wave/painted), and two-phase confirmation inbox.",
   "homepage": "https://tovcore.com",
   "docs": "https://tovcore.com/mcp/",
   "llms_txt": "https://tovcore.com/llms.txt",

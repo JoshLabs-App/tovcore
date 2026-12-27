@@ -1,7 +1,7 @@
 /**
  * 投屏页 HTML（D-543 追加四·效果库，2026-12-27 JOSHUA 定）：
  * 北美大教会整面 LED 墙式大动态——大面积色块流动 / 大光束摆动 / 大几何形变 / 光轨穿行，
- * 8 种形态明显不同（星尘深空/光束扫射/水波荡漾/余烬上升/极光光带/霓虹抽象/几何多边形/彩绘玻璃光），
+ * 18 种形态明显不同（第一批 8 种 + 第二批大光斑/墨流/瀑布光/十字光/烛光/云海晨光/几何隧道/棱镜光/金波/彩绘笔触，参考 CMG/Motion Worship 模板分类原创程序生成），
  * 切歌一眼感觉换了歌。快歌 Fast 大动态、慢歌 Slow、经文/结尾纯黑极简最安静。
  * 底线：中央歌词带压暗层保可读、白字软阴影、无 backdrop-filter（不用重 blur）、
  * canvas + DPR 上限 1.5、低性能降级（粒子/形状减半）、prefers-reduced-motion 静态代表画面。
@@ -86,7 +86,7 @@ function particles(t,th,alpha,mode){
     if(mode==='ember'){ctx.fillStyle=tw>.6?'#FDBA4C':'#F97316';ctx.globalAlpha=Math.min(.95,(.35+.6*tw)*alpha*boost);}
     else if(mode==='star'){ctx.fillStyle='#fff';ctx.globalAlpha=Math.min(.95,(d.big?.25+.65*tw:.15+.55*tw)*alpha*boost);}
     else{ctx.fillStyle='#fff';ctx.globalAlpha=Math.min(.8,(d.big?.08+.14*tw:.18+.42*tw)*alpha*boost);}
-    ctx.beginPath();ctx.arc(x*W,y*H,d.r*(mode==='ember'?1.25:1),0,6.283);ctx.fill();}
+    ctx.beginPath();ctx.arc(x*W,y*H,d.r*(mode==='ember'?2.6:1),0,6.283);ctx.fill();}
   ctx.globalAlpha=1;
 }
 function drawStardust(t,th,a){ // 星尘深空：星云色块 + 斜星云带 + 星尘闪烁 + 流星光轨
@@ -117,7 +117,6 @@ function drawBeams(t,th,a){ // 光束扫射：五道宽光束大角度摆动 + �
   for(var k=0;k<n;k++){var fx=.08+.84*(n===1?.5:k/(n-1));
     var ang=(fx-.5)*.95+.34*Math.sin(t*.00034+k*1.35);
     beam(W*fx,ang,rgba(k%2?th.glow2:th.accent,1),(.3+.16*Math.sin(t*.0005+k*2))*a*boost,W*(.15+.05*Math.sin(t*.0004+k)));}
-  particles(t,th,a,'dust');
 }
 function drawWater(t,th,a){ // 水波荡漾：多层波纹带横向流动起伏 + 高光线
   bigBlobs(t,th,a*.7,.16,.7);
@@ -131,7 +130,6 @@ function drawWater(t,th,a){ // 水波荡漾：多层波纹带横向流动起伏 
     ctx.lineTo(W,H);ctx.closePath();
     ctx.fillStyle=rgba(L%2?th.glow2:th.glow,(.16+.05*L)*a*boost);ctx.fill();
     ctx.strokeStyle=rgba(th.accent,(.34-.03*L)*a*boost);ctx.lineWidth=2;ctx.stroke();}
-  particles(t,th,a,'dust');
 }
 function drawEmbers(t,th,a){ // 余烬上升：底部火光大呼吸 + 火星摇曳上升
   var b=.5+.5*Math.sin(t*.0009);
@@ -159,18 +157,11 @@ function drawAurora(t,th,a){ // 极光光带：光幕波浪垂落 + 光丝竖纹
     g.addColorStop(0,rgba(col,.5*a*boost));g.addColorStop(1,rgba(col,0));
     ctx.globalCompositeOperation='lighter';ctx.fillStyle=g;ctx.fill();
     ctx.globalCompositeOperation='source-over';}
-  var rays=Math.max(10,Math.round(26*Q)); // 光丝
-  ctx.globalCompositeOperation='lighter';
-  for(var r=0;r<rays;r++){var rx=W*(r/(rays-1))+.02*W*Math.sin(t*.0004+r);
-    var rl=H*(.3+.16*Math.sin(t*.0005+r*1.7));
-    ctx.strokeStyle=rgba(th.accent,(.1+.09*Math.sin(t*.0007+r*2.3))*a*boost);ctx.lineWidth=3;
-    ctx.beginPath();ctx.moveTo(rx,0);ctx.lineTo(rx+W*.03*Math.sin(t*.0003+r),rl);ctx.stroke();}
-  ctx.globalCompositeOperation='source-over';
-  particles(t,th,a,'star');
+  
 }
 function drawNeon(t,th,a){ // 霓虹抽象：电蓝品红大色块快流 + 斜光轨穿行
   bigBlobs(t,th,a,.34,2.1);
-  var trails=Math.max(3,Math.round(7*Q));
+  var trails=3;
   ctx.globalCompositeOperation='lighter';
   for(var k=0;k<trails;k++){
     var p=((t*.00011*(1+k*.23)+k*.37)%1.3)-.15;
@@ -178,9 +169,8 @@ function drawNeon(t,th,a){ // 霓虹抽象：电蓝品红大色块快流 + 斜�
     var len=W*.34,lg=ctx.createLinearGradient(sx-len,sy+H*.1,sx,sy);
     var col=k%3===0?th.accent:(k%3===1?th.glow2:th.glow);
     lg.addColorStop(0,rgba(col,0));lg.addColorStop(1,rgba(col,.75*a*boost));
-    ctx.strokeStyle=lg;ctx.lineWidth=3.4;ctx.beginPath();ctx.moveTo(sx-len,sy+H*.1);ctx.lineTo(sx,sy);ctx.stroke();}
+    ctx.strokeStyle=lg;ctx.lineWidth=16;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(sx-len,sy+H*.1);ctx.lineTo(sx,sy);ctx.stroke();}
   ctx.globalCompositeOperation='source-over';
-  particles(t,th,a,'dust');
 }
 function poly(cx,cy,r,sides,rot){
   ctx.beginPath();
@@ -209,7 +199,6 @@ function drawGeometric(t,th,a){ // 几何多边形：大形旋转漂移缩放，
     ctx.strokeStyle=rgba(s.c,.72*a*boost);ctx.lineWidth=3;ctx.stroke();
     poly(cx,cy,r*.55,s.s,-t*s.sp*1.4+s.ph);
     ctx.strokeStyle=rgba(s.c,.4*a*boost);ctx.lineWidth=2;ctx.stroke();}
-  particles(t,th,a,'dust');
 }
 function drawStainedGlass(t,th,a){ // 彩绘玻璃光：菱形窗格大面积明暗波浪流转
   var cols=[th.glow,th.glow2,th.accent,'B91C1C','0D9488','D97706','2563EB','9333EA'];
@@ -222,14 +211,192 @@ function drawStainedGlass(t,th,a){ // 彩绘玻璃光：菱形窗格大面积明
     ctx.fillStyle=rgba(col,(.14+.5*wave)*a*boost);ctx.fill();
     ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=4;ctx.stroke();}
   glow(W*(.5+.3*Math.sin(t*.0002)),H*.16,Math.max(W,H)*.7,rgba(th.accent,1),.3*a*boost);
-  particles(t,th,a,'dust');
+}
+function drawBokeh(t,th,a){ // 大光斑：超大柔焦光圆缓慢漂移呼吸（大圆，不是小点）
+  var cols=[th.glow,th.glow2,th.accent,th.glow2,th.glow,th.accent,th.glow];
+  var n=Math.max(4,Math.round(7*Q));
+  ctx.globalCompositeOperation='lighter';
+  for(var k=0;k<n;k++){
+    var ph=k*2.39,cx=W*(.5+.42*Math.sin(t*.00011+ph)),cy=H*(.5+.4*Math.cos(t*.00009+ph*1.31));
+    var r=Math.max(W,H)*(.17+.07*Math.sin(t*.0003+ph))*(1+.12*Math.sin(t*.00045+ph*2));
+    var g=ctx.createRadialGradient(cx,cy,0,cx,cy,r);
+    g.addColorStop(0,rgba(cols[k],.5*a*boost));g.addColorStop(.62,rgba(cols[k],.26*a*boost));g.addColorStop(1,rgba(cols[k],0));
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,r,0,6.283);ctx.fill();
+    ctx.strokeStyle=rgba(cols[k],.34*a*boost);ctx.lineWidth=Math.max(3,r*.045);
+    ctx.beginPath();ctx.arc(cx,cy,r*.82,0,6.283);ctx.stroke();}
+  ctx.globalCompositeOperation='source-over';
+}
+function blobPath(cx,cy,r,t,ph){ // 大团翻涌的有机轮廓（墨云/云团共用）
+  ctx.beginPath();
+  for(var k=0;k<=24;k++){var ang=k/24*6.283;
+    var rr=r*(1+.24*Math.sin(ang*3+t*.00022+ph)+.14*Math.sin(ang*5-t*.00017+ph*2));
+    var x=cx+rr*Math.cos(ang)*1.45,y=cy+rr*Math.sin(ang)*.72;
+    if(k===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+  ctx.closePath();
+}
+function drawInkFlow(t,th,a){ // 墨流：深靛青墨云大团翻涌扩散
+  bigBlobs(t,th,a*.5,.16,.55);
+  var cols=[th.glow,th.glow2,th.glow,th.accent,th.glow2];
+  var n=Math.max(3,Math.round(5*Q));
+  for(var k=0;k<n;k++){var ph=k*1.97;
+    var cx=W*(.5+.36*Math.sin(t*.0001+ph)),cy=H*(.5+.34*Math.cos(t*.00013+ph*1.4));
+    var r=Math.max(W,H)*(.3+.06*Math.sin(t*.0002+ph));
+    blobPath(cx,cy,r,t,ph);
+    var g=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.5);
+    g.addColorStop(0,rgba(cols[k],.62*a*boost));g.addColorStop(1,rgba(cols[k],0));
+    ctx.fillStyle=g;ctx.fill();}
+}
+function drawWaterfall(t,th,a){ // 瀑布光：大光幕自上倾泻下落 + 底部光雾
+  var bands=Math.max(3,Math.round(5*Q));
+  ctx.globalCompositeOperation='lighter';
+  for(var k=0;k<bands;k++){
+    var bx=W*(k+.5)/bands+W*.03*Math.sin(t*.0004+k*2),bw=W*(.17+.03*Math.sin(t*.0003+k));
+    var g=ctx.createLinearGradient(bx-bw/2,0,bx+bw/2,0);
+    var col=k%2?th.glow2:th.glow;
+    g.addColorStop(0,rgba(col,0));g.addColorStop(.5,rgba(col,.42*a*boost));g.addColorStop(1,rgba(col,0));
+    ctx.fillStyle=g;ctx.fillRect(bx-bw/2,0,bw,H);
+    var fall=((t*.00022*(1+k*.14)+k*.29)%1.25)-.12; // 亮段沿光幕下落
+    var fy=H*fall,fh=H*.34;
+    var fg=ctx.createLinearGradient(0,fy-fh/2,0,fy+fh/2);
+    fg.addColorStop(0,rgba(th.accent,0));fg.addColorStop(.5,rgba(th.accent,.55*a*boost));fg.addColorStop(1,rgba(th.accent,0));
+    ctx.fillStyle=fg;ctx.fillRect(bx-bw*.34,fy-fh/2,bw*.68,fh);}
+  glow(W/2,H*1.1,Math.max(W,H)*.85,rgba(th.glow2,1),.5*a*boost);
+  ctx.globalCompositeOperation='source-over';
+}
+function drawCrossLight(t,th,a){ // 十字光：大十字光晕居中 + 放射光，克制庄严（圣餐/受难日）
+  var cx=W/2,cy=H*.46,b=.5+.5*Math.sin(t*.00035);
+  ctx.globalCompositeOperation='lighter';
+  glow(cx,cy,Math.max(W,H)*.72,rgba(th.glow2,1),(.34+.14*b)*a*boost);
+  for(var k=0;k<12;k++){var ang=k/12*6.283+t*.00002; // 缓慢转动的放射光
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(ang);
+    var rg=ctx.createLinearGradient(0,0,Math.max(W,H)*.62,0);
+    rg.addColorStop(0,rgba(th.accent,.2*a*boost));rg.addColorStop(1,rgba(th.accent,0));
+    ctx.fillStyle=rg;ctx.beginPath();ctx.moveTo(0,0);
+    ctx.lineTo(Math.max(W,H)*.62,-H*.045);ctx.lineTo(Math.max(W,H)*.62,H*.045);ctx.closePath();ctx.fill();ctx.restore();}
+  var vw=W*.085,vh=H*.92,hw=W*.46,hh=H*.13; // 十字本体：柔边大光柱
+  var vg=ctx.createLinearGradient(cx-vw,0,cx+vw,0);
+  vg.addColorStop(0,rgba(th.accent,0));vg.addColorStop(.5,rgba(th.accent,.78*a*boost));vg.addColorStop(1,rgba(th.accent,0));
+  ctx.fillStyle=vg;ctx.fillRect(cx-vw,cy-vh/2,vw*2,vh);
+  var hg=ctx.createLinearGradient(0,cy-hh,0,cy+hh);
+  hg.addColorStop(0,rgba(th.accent,0));hg.addColorStop(.5,rgba(th.accent,.72*a*boost));hg.addColorStop(1,rgba(th.accent,0));
+  ctx.fillStyle=hg;ctx.fillRect(cx-hw/2,cy-hh,hw,hh*2);
+  ctx.globalCompositeOperation='source-over';
+}
+function drawCandle(t,th,a){ // 烛光：底部一团暖晕摇曳呼吸（祷告/守夜）
+  var flick=.82+.18*Math.sin(t*.0031)+.1*Math.sin(t*.0077+1.3)+.06*Math.sin(t*.013);
+  var cx=W*(.5+.012*Math.sin(t*.0011)),fy=H*.94;
+  ctx.globalCompositeOperation='lighter';
+  glow(cx,fy,Math.max(W,H)*.78,rgba(th.glow,1),.62*a*boost*flick);
+  glow(cx,fy-H*.06,Math.max(W,H)*.44,rgba(th.glow2,1),.66*a*boost*flick);
+  glow(cx,fy-H*.1,Math.max(W,H)*.2,rgba(th.accent,1),.8*a*boost*flick);
+  var fh=H*.3*flick,fw=W*.045; // 大烛焰：泪滴形摇曳
+  var fg=ctx.createLinearGradient(0,fy,0,fy-fh);
+  fg.addColorStop(0,rgba(th.glow2,.9*a));fg.addColorStop(.55,rgba(th.accent,.85*a));fg.addColorStop(1,rgba(th.accent,0));
+  ctx.fillStyle=fg;ctx.beginPath();
+  ctx.moveTo(cx-fw,fy);
+  ctx.quadraticCurveTo(cx-fw*1.15,fy-fh*.55,cx+W*.014*Math.sin(t*.0022),fy-fh);
+  ctx.quadraticCurveTo(cx+fw*1.15,fy-fh*.55,cx+fw,fy);
+  ctx.closePath();ctx.fill();
+  ctx.globalCompositeOperation='source-over';
+}
+function drawDawnClouds(t,th,a){ // 云海晨光：大云层横移 + 地平线晨光
+  var sky=ctx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,rgba(th.glow,.66*a));sky.addColorStop(.62,rgba(th.glow2,.4*a));sky.addColorStop(1,rgba(th.accent,.55*a));
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+  glow(W*(.5+.16*Math.sin(t*.00008)),H*1.02,Math.max(W,H)*.8,rgba(th.accent,1),.72*a*boost);
+  var layers=Math.max(3,Math.round(4*Q));
+  for(var L=0;L<layers;L++){
+    var speed=(L+1)*.000012,off=((t*speed+L*.37)%1.6)-.3;
+    var cy=H*(.24+.17*L),r=Math.max(W,H)*(.3+.05*L);
+    for(var k=0;k<3;k++){
+      var cx=W*((off+k*.52)%1.6-.3);
+      blobPath(cx,cy,r,t*.6,L*2+k);
+      ctx.fillStyle=rgba(L%2?th.glow:th.glow2,(.34+.08*L)*a*boost);ctx.fill();}}
+}
+function drawTunnel(t,th,a){ // 几何隧道：大框层层推进穿行（快歌开场）
+  var cx=W/2,cy=H/2,cols=[th.glow,th.glow2,th.accent];
+  ctx.globalCompositeOperation='lighter';
+  glow(cx,cy,Math.max(W,H)*.4,rgba(th.glow2,1),.4*a*boost);
+  var n=Math.max(5,Math.round(8*Q));
+  for(var k=n-1;k>=0;k--){
+    var p=((k/n)+(t*.00016)%(1/n)*n)%1; // 0=远处小框 1=扑面大框
+    var s=Math.pow(p,1.7),hw=W*(.04+.72*s),hh=H*(.05+.78*s);
+    var col=cols[k%3];
+    ctx.strokeStyle=rgba(col,(.16+.74*p)*a*boost);
+    ctx.lineWidth=2+13*p;
+    ctx.strokeRect(cx-hw,cy-hh,hw*2,hh*2);}
+  ctx.strokeStyle=rgba(th.accent,.34*a*boost);ctx.lineWidth=3;
+  ctx.beginPath();
+  ctx.moveTo(0,0);ctx.lineTo(cx,cy);ctx.moveTo(W,0);ctx.lineTo(cx,cy);
+  ctx.moveTo(0,H);ctx.lineTo(cx,cy);ctx.moveTo(W,H);ctx.lineTo(cx,cy);ctx.stroke();
+  ctx.globalCompositeOperation='source-over';
+}
+function drawPrism(t,th,a){ // 棱镜光：大三角棱镜 + 彩虹大光带扫过
+  bigBlobs(t,th,a*.45,.2,1.1);
+  var px=W*.34,py=H*.52,pr=Math.min(W,H)*.34;
+  var sweep=.16*Math.sin(t*.00042);
+  ctx.globalCompositeOperation='lighter';
+  var hues=[0,36,58,140,205,275]; // 彩虹六带（大光带，非细线）
+  for(var k=0;k<hues.length;k++){
+    var ang=-.34+k*.135+sweep;
+    ctx.save();ctx.translate(px+pr*.4,py);ctx.rotate(ang);
+    var g=ctx.createLinearGradient(0,0,W*.72,0);
+    g.addColorStop(0,'hsla('+hues[k]+',95%,62%,'+(.62*a*boost)+')');
+    g.addColorStop(1,'hsla('+hues[k]+',95%,62%,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(0,0);
+    ctx.lineTo(W*.72,-H*.055);ctx.lineTo(W*.72,H*.055);ctx.closePath();ctx.fill();ctx.restore();}
+  var bg=ctx.createLinearGradient(0,py,W*.3,py); // 入射白光大带
+  bg.addColorStop(0,rgba(th.accent,0));bg.addColorStop(1,rgba(th.accent,.8*a*boost));
+  ctx.fillStyle=bg;ctx.fillRect(0,py-H*.035,px,H*.07);
+  ctx.globalCompositeOperation='source-over';
+  poly(px,py,pr,3,-Math.PI/2+.05*Math.sin(t*.0003));
+  ctx.fillStyle=rgba(th.glow,.34*a*boost);ctx.fill();
+  ctx.strokeStyle=rgba(th.accent,.9*a*boost);ctx.lineWidth=4;ctx.stroke();
+  poly(px,py,pr*.62,3,-Math.PI/2-.04*Math.sin(t*.0003));
+  ctx.strokeStyle=rgba(th.glow2,.55*a*boost);ctx.lineWidth=3;ctx.stroke();
+}
+function drawGoldenWave(t,th,a){ // 金波：金色大波浪带起伏横流
+  glow(W/2,H*1.12,Math.max(W,H)*.85,rgba(th.glow2,1),.5*a*boost);
+  var layers=Math.max(3,Math.round(5*Q)),cols=[th.glow,th.glow2,th.accent,th.glow2,th.glow];
+  for(var L=0;L<layers;L++){
+    var baseY=H*(.26+.16*L),amp=H*(.05+.014*L),sp=(L%2?-1:1)*(.00042+.00008*L);
+    ctx.beginPath();ctx.moveTo(0,H);
+    for(var x=0;x<=W;x+=Math.max(14,W/56)){
+      var y=baseY+amp*Math.sin(x/W*6.28*(1.1+L*.3)+t*sp*6.28+L*1.9);
+      ctx.lineTo(x,y);}
+    ctx.lineTo(W,H);ctx.closePath();
+    var g=ctx.createLinearGradient(0,baseY-amp,0,H);
+    g.addColorStop(0,rgba(cols[L],(.5-.05*L)*a*boost));g.addColorStop(1,rgba(cols[L],.08*a));
+    ctx.fillStyle=g;ctx.fill();
+    ctx.strokeStyle=rgba(th.accent,(.55-.07*L)*a*boost);ctx.lineWidth=3.5;ctx.stroke();}
+}
+function drawPainted(t,th,a){ // 彩绘笔触：大笔触色块涂抹流动
+  var cols=[th.glow,th.glow2,th.accent,'F59E0B','EC4899','22C55E'];
+  var n=Math.max(4,Math.round(6*Q));
+  ctx.lineCap='round';
+  for(var k=0;k<n;k++){
+    var ph=k*1.73,y0=H*(.14+.15*k)+H*.05*Math.sin(t*.0003+ph);
+    var sway=W*.1*Math.sin(t*.00026+ph*1.4);
+    ctx.strokeStyle=rgba(cols[k%cols.length],.4*a*boost);
+    ctx.lineWidth=H*(.13+.03*Math.sin(t*.0004+ph));
+    ctx.beginPath();ctx.moveTo(-W*.08,y0);
+    ctx.bezierCurveTo(W*.3+sway,y0-H*.22*Math.sin(ph+t*.0002),W*.68-sway,y0+H*.2*Math.cos(ph-t*.00018),W*1.08,y0-H*.06*Math.sin(ph*2+t*.00024));
+    ctx.stroke();
+    ctx.strokeStyle=rgba(cols[k%cols.length],.22*a*boost);
+    ctx.lineWidth=H*.045;
+    ctx.beginPath();ctx.moveTo(-W*.08,y0+H*.09);
+    ctx.bezierCurveTo(W*.32-sway,y0-H*.1,W*.66+sway,y0+H*.12,W*1.08,y0+H*.03);
+    ctx.stroke();}
 }
 function drawQuiet(t,th,a){ // 纯黑极简 / 纯白：最安静
-  if(th.dark){glow(W/2,H*.06,Math.max(W,H)*.6,rgba(th.glow2,1),.5*a);particles(t,th,a,'star');}
+  if(th.dark){glow(W/2,H*.06,Math.max(W,H)*.6,rgba(th.glow2,1),.5*a);}
   else bigBlobs(t,th,a*.5,.14,.6);
 }
 var DRAW={'stardust':drawStardust,'beams':drawBeams,'water':drawWater,'embers':drawEmbers,
 'aurora':drawAurora,'neon':drawNeon,'geometric':drawGeometric,'stained-glass':drawStainedGlass,
+'bokeh':drawBokeh,'ink-flow':drawInkFlow,'waterfall':drawWaterfall,'cross-light':drawCrossLight,
+'candle':drawCandle,'dawn-clouds':drawDawnClouds,'tunnel':drawTunnel,'prism':drawPrism,
+'golden-wave':drawGoldenWave,'painted':drawPainted,
 'pure-black':drawQuiet,'light':drawQuiet};
 function draw(t){
   if(!cur)return;

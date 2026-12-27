@@ -96,7 +96,7 @@ test('buildPptx: zip 结构完整、slide XML 含歌词且转义', () => {
   assert.ok(slide3.includes('全能的主 &lt;我敬拜你&gt; &amp; 赞美'));
   assert.ok(slide3.includes('gradFill')); // 同主题渐变背景
   assert.ok(slide3.includes('04081F')); // 星尘深空底色（默认效果）
-  assert.ok(slide3.includes('Fx-stardust-')); // 星尘静态形状（星云+四角星）
+  assert.ok(slide3.includes('Fx-stardust-')); // 星尘静态形状（深蓝紫大色场+斜光带）
   const pres = new TextDecoder().decode(files.get('ppt/presentation.xml'));
   assert.ok(pres.includes('cx="12192000"')); // 16:9
 });
@@ -159,7 +159,7 @@ test('auto 相邻歌曲必换效果+颜色：同情绪轮换、指定效果不�
   assert.equal(nextSongTheme('stardust', ['stardust']), 'aurora');
   assert.equal(nextSongTheme('stardust', ['stardust', 'aurora']), 'water');
   assert.equal(nextSongTheme('beams', ['beams']), 'geometric');
-  assert.equal(nextSongTheme('neon', ['neon', 'geometric']), 'beams');
+  assert.equal(nextSongTheme('neon', ['neon', 'geometric']), 'tunnel'); // 第二批隧道进快歌轮换
   const songSlides = (id: string, theme?: string) => [
     { kind: 'title' as const, title: id, songId: id, theme },
     { kind: 'lyrics' as const, lines: ['歌词'], songId: id, theme },
@@ -198,10 +198,10 @@ test('auto 相邻歌曲必换效果+颜色：同情绪轮换、指定效果不�
 });
 
 
-test('效果库清单：8 种形态互不相同、中文名/effect 参数、投屏含各效果、PPTX 静态代表画面', async () => {
-  assert.equal(SLIDE_EFFECTS.length, 9); // 8 大动态 + 纯黑极简
+test('效果库清单：18 种形态互不相同、中文名/effect 参数、投屏含各效果、PPTX 静态代表画面', async () => {
+  assert.equal(SLIDE_EFFECTS.length, 19); // 18 大动态 + 纯黑极简
   const ids = SLIDE_EFFECTS.map((x) => x.id);
-  for (const id of ['stardust', 'beams', 'water', 'embers', 'aurora', 'neon', 'geometric', 'stained-glass', 'pure-black'])
+  for (const id of ['stardust', 'beams', 'water', 'embers', 'aurora', 'neon', 'geometric', 'stained-glass', 'bokeh', 'ink-flow', 'waterfall', 'cross-light', 'candle', 'dawn-clouds', 'tunnel', 'prism', 'golden-wave', 'painted', 'pure-black'])
     assert.ok(ids.includes(id as never), id);
   // 颜色互不相同（相邻换效果必换色）
   const bases = SLIDE_EFFECTS.map((x) => SLIDE_THEMES[x.id].base);
@@ -209,11 +209,23 @@ test('效果库清单：8 种形态互不相同、中文名/effect 参数、投�
   // 中文名与旧名都认
   for (const [arg, id] of [['星尘深空', 'stardust'], ['光束扫射', 'beams'], ['水波荡漾', 'water'], ['余烬上升', 'embers'],
     ['极光光带', 'aurora'], ['霓虹抽象', 'neon'], ['几何多边形', 'geometric'], ['彩绘玻璃光', 'stained-glass'],
+    ['大光斑', 'bokeh'], ['墨流', 'ink-flow'], ['瀑布光', 'waterfall'], ['十字光', 'cross-light'], ['烛光', 'candle'],
+    ['云海晨光', 'dawn-clouds'], ['几何隧道', 'tunnel'], ['棱镜光', 'prism'], ['金波', 'golden-wave'], ['彩绘笔触', 'painted'],
     ['纯黑极简', 'pure-black'], ['deep-blue', 'stardust'], ['warm-gold', 'beams'], ['ink-green', 'water'],
     ['dark-red', 'embers'], ['dark', 'pure-black'], ['light', 'light']] as const)
     assert.equal(resolveThemeArg(arg), id, arg);
   assert.equal(canonicalThemeId('不存在的效果'), 'stardust');
+  // 小点规则：只有星尘（专门效果）+ 余烬少量大火星有粒子，其余一律无小点
+  for (const fx of SLIDE_EFFECTS)
+    if (fx.id !== 'stardust' && fx.id !== 'embers')
+      assert.equal(SLIDE_THEMES[fx.id].particles, 0, `${fx.id} 不应有小点`);
+  assert.ok(SLIDE_THEMES['stardust'].particles > 0);
+  assert.ok(SLIDE_THEMES['embers'].particles <= 40);
   assert.equal(pickSongTheme({ tempo: 'medium' }), 'geometric');
+  assert.equal(pickSongTheme({ themes: ['圣餐'] }), 'cross-light'); // 圣餐→十字光
+  assert.equal(pickSongTheme({ themes: ['祷告'] }), 'candle'); // 祷告→烛光
+  assert.equal(pickSongTheme({ themes: ['晨祷'] }), 'dawn-clouds');
+  assert.equal(pickSongTheme({ themes: ['圣灵浇灌'] }), 'waterfall');
   assert.equal(pickSongTheme({ themes: ['荣耀'] }), 'beams');
   // auto 八首同首选：相邻效果+底色必不同
   const many = normalizeDeckSlides(
@@ -235,22 +247,29 @@ test('效果库清单：8 种形态互不相同、中文名/effect 参数、投�
   assert.equal(sc.theme, 'neon');
   assert.equal(sc.songs[0].effect, 'neon');
   assert.equal(sc.songs[0].effectZh, '霓虹抽象');
-  assert.equal(sc.effectLibrary.length, 9);
+  assert.equal(sc.effectLibrary.length, 19);
   const page = await handleSlidesRoute(new Request(`https://tovcore.com/api/mcp/slides/${sc.deckId}`), env, `/${sc.deckId}`);
   const html = await page.text();
-  for (const fn of ['drawStardust', 'drawBeams', 'drawWater', 'drawEmbers', 'drawAurora', 'drawNeon', 'drawGeometric', 'drawStainedGlass', 'drawQuiet'])
+  for (const fn of ['drawStardust', 'drawBeams', 'drawWater', 'drawEmbers', 'drawAurora', 'drawNeon', 'drawGeometric', 'drawStainedGlass', 'drawBokeh', 'drawInkFlow', 'drawWaterfall', 'drawCrossLight', 'drawCandle', 'drawDawnClouds', 'drawTunnel', 'drawPrism', 'drawGoldenWave', 'drawPainted', 'drawQuiet'])
     assert.ok(html.includes(`function ${fn}`), fn);
   assert.ok(!html.includes('backdrop-filter'));
   assert.ok(html.includes('Math.min(window.devicePixelRatio||1,1.5)')); // DPR 上限 1.5
   assert.ok(html.includes('prefers-reduced-motion'));
   assert.ok(html.includes('lowPower')); // 低性能降级
-  // PPTX 每种效果有代表性静态形状，文件不膨胀
+  // PPTX 每种效果大气大范围静态画面（D-543 追加五：不碎不小），文件不膨胀
   for (const fx of ids) {
     const bytes = buildPptx([{ kind: 'lyrics', lines: ['歌词一行'], theme: fx }], { deckTitle: 't' });
     const files = unzipStore(bytes);
     const xml = new TextDecoder().decode(files.get('ppt/slides/slide1.xml'));
     if (fx !== 'pure-black') assert.ok(xml.includes(`Fx-${fx}-`), fx);
     assert.ok(bytes.length < 60000, `${fx} pptx ${bytes.length}`);
+    // 大气断言：背景形状至多 4 个（2-3 超大色块/光带 + 中央暗带），无小星点/细碎拼贴，
+    // 且每个背景形状都够大（宽或高至少占页面四成）
+    const fxShapes = [...xml.matchAll(/name="Fx-[^"]*"[\s\S]*?<a:ext cx="(\d+)" cy="(\d+)"/g)];
+    assert.ok(fxShapes.length <= 4, `${fx} 背景形状 ${fxShapes.length} 个，太碎`);
+    assert.ok(!xml.includes('star4'), `${fx} 不应有小星点`);
+    for (const m of fxShapes)
+      assert.ok(Number(m[1]) >= 4876800 || Number(m[2]) >= 2743200, `${fx} 有小形状 ${m[1]}x${m[2]}`);
   }
 });
 
