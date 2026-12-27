@@ -19,12 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Scope note: this MIT license covers the source code in this repository only.
-It does NOT cover: (1) song lyrics, which remain the property of their
-respective songwriters and publishers and are not distributed in this
-repository; (2) the TovCore name and logo (see TRADEMARK.md); (3) datasets,
-which are licensed separately (see NOTICE.md); (4) third-party fonts and
-libraries, which keep their own licenses (see NOTICE.md).
