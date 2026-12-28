@@ -692,4 +692,16 @@ const homeSongs = pool7.filter((s) => s.hasMp3).slice().sort((a, b) => (b.theo ?
     [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-sub,
     [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-hero-links { display: none; }
   }
+  /* 桌面首屏露出列表（复验反馈）：舞台不再整屏高，给大播放键+标题+至少3首留位；
+     视频高以新舞台高为基准，歌词带不溢出舞台；播放态头图收矮同手机 */
+  @media (min-width: 641px) {
+    [data-page='radio']:not([data-training]) { --radio-stage-h: max(360px, min(56dvh, calc(100dvh - 56px - 320px))); }
+    :global(html:has(.rd-live)) { --radio-video-h: max(80px, calc(max(360px, min(56dvh, calc(100dvh - 56px - 320px))) - clamp(180px, 36dvh, 288px))); }
+    :global(html:has(.rd-live.rd-lyrics-hidden)) { --radio-video-h: max(80px, calc(max(360px, min(56dvh, calc(100dvh - 56px - 320px))) - 120px)); }
+    [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-hero { padding: 10px 16px; margin: 4px 0 10px; }
+    [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-sub,
+    [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-hero-links { display: none; }
+    .rd-bigplay { min-height: 52px; margin-bottom: 10px; }
+    .rd-home { scroll-margin-top: 0; }
+  }
 </style>
