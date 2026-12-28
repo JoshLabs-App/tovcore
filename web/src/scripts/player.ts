@@ -307,7 +307,17 @@ export function enterFull() {
   emit();
 }
 /** 退出全屏（电台全屏页右上角的退出键用） */
-export function exitFull() { if (ytAuto) { ytAuto = false; ytAutoDismissed = true; } ytFull(false); }
+export function exitFull() {
+  if (ytAuto) { ytAuto = false; ytAutoDismissed = true; }
+  ytFull(false);
+  // 「返回列表」名副其实（复验反馈）：退全屏后自动滚到歌曲列表，列表进视野（留出顶部播放器位置），不只停在播放器
+  requestAnimationFrame(() => {
+    const el = document.querySelector<HTMLElement>('.rd-home') ?? document.querySelector<HTMLElement>('[data-tracks]');
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + scrollY - innerHeight * 0.42;
+    scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  });
+}
 /** 视频框 1:1 / 16:9（记在本机）；电台页放音频时的黑框也跟它（D-410） */
 export const videoSquare = () => ytBox.classList.contains('sq');
 export function setVideoSquare(sq: boolean) {

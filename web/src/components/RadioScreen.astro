@@ -677,4 +677,15 @@ const homeSongs = pool7.filter((s) => s.hasMp3).slice().sort((a, b) => (b.theo ?
   .rd-home-song > span { min-width: 0; }
   .rd-home-song b, .rd-home-song small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rd-home-song small { color: var(--text-secondary); font-size: .85rem; }
+  /* 首屏露出歌曲列表（复验反馈）：手机上播放器收矮到约四成屏高（竖屏/1:1 也不整屏），
+     英雄区收紧，第一眼至少看见列表前几首；返回列表滚动定位时给列表留出播放器位置 */
+  .rd-home { scroll-margin-top: 42dvh; }
+  @media (max-width: 640px) {
+    [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-feed { min-height: 0; }
+    .rd-afv, .rd-afr.sq .rd-afv, .rd-afr.portrait .rd-afv { aspect-ratio: auto; height: min(38dvh, 340px); }
+    .rd-hero { padding: 14px 16px; margin: 4px 0 10px; }
+    .rd-hero h1 { font-size: 1.35rem; }
+    .rd-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .rd-bigplay { min-height: 52px; margin-bottom: 10px; }
+  }
 </style>
