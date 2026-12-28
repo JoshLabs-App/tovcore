@@ -309,14 +309,19 @@ export function enterFull() {
 /** 退出全屏（电台全屏页右上角的退出键用） */
 export function exitFull() {
   if (ytAuto) { ytAuto = false; ytAutoDismissed = true; }
-  ytFull(false);
-  // 「返回列表」名副其实（复验反馈）：退全屏后自动滚到歌曲列表，列表进视野（留出顶部播放器位置），不只停在播放器
-  requestAnimationFrame(() => {
-    const el = document.querySelector<HTMLElement>('.rd-home') ?? document.querySelector<HTMLElement>('[data-tracks]');
+  const wasFull = !!document.fullscreenElement;
+  ytFull(false); // 清 yt-full / a-full 并退浏览器全屏
+  emit(); // 视频框放回槽位（paintYt/placeYt）
+  // 「返回列表」名副其实（复验反馈）：等全屏尺寸恢复（exitFullscreen 完成 + 双 rAF）再滚，
+  // 列表首项进视野，不只停在播放器
+  const go = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const el = document.querySelector<HTMLElement>('.rd-home-song') ?? document.querySelector<HTMLElement>('.rd-home') ?? document.querySelector<HTMLElement>('[data-tracks]');
     if (!el) return;
-    const top = el.getBoundingClientRect().top + scrollY - innerHeight * 0.42;
+    const top = el.getBoundingClientRect().top + scrollY - innerHeight * 0.35;
     scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-  });
+  }));
+  if (wasFull && document.fullscreenElement) document.exitFullscreen().then(go).catch(go);
+  else go();
 }
 /** 视频框 1:1 / 16:9（记在本机）；电台页放音频时的黑框也跟它（D-410） */
 export const videoSquare = () => ytBox.classList.contains('sq');
