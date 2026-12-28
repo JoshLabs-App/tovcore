@@ -10,7 +10,7 @@ const read = (rel: string) => fs.readFileSync(path.resolve(path.dirname(fileURLT
 // 根因 FullLayer 把退出 × 藏掉、只靠转回竖屏/Esc；iPhone 没 Esc、转屏可能被锁。
 test('every fullscreen surface has a visible touch exit', () => {
   const full = read('../src/components/FullLayer.astro');
-  assert.match(full, /class="fz-exit"/, 'fullscreen layer exit button exists');
+  assert.match(full, /class="fz-exit on"/, 'fullscreen layer exit button always visible');
   assert.match(full, /exitB\.addEventListener\('click'.*P\.exitFull\(\)/, 'exit button calls exitFull');
   assert.match(full, /fg\.addEventListener\('pointerdown'.*showExit\(\)/s, 'touch re-shows exit button');
   assert.ok(!full.includes('全屏不要 ×'), 'old no-exit rule removed');

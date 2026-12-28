@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+const read = (rel: string) => fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), rel), 'utf8');
+
+test('cold start does not autoplay or auto-enter fullscreen; home shows list + big play', () => {
+  const base = read('../src/layouts/Base.astro');
+  assert.ok(!base.includes('playRadio(radio().lane)'), 'no cold-start autoplay');
+  assert.ok(!base.includes("[data-pl-open]')?.click()"), 'no cold-start player open');
+  const player = read('../src/scripts/player.ts');
+  assert.ok(!player.includes("wideAuto = true;"), 'wide screen does not auto fullscreen');
+  assert.ok(!player.includes("ytAuto = true; ytFull(true)"), 'landscape does not auto fullscreen');
+  const radio = read('../src/components/RadioScreen.astro');
+  assert.match(radio, /data-rd-bigplay/, 'always-visible big play button');
+  assert.match(radio, /rd-home-list/, 'first-screen song list');
+  assert.ok(!radio.includes('打开网页版 App'), 'no open-web-app link on web home');
+  assert.ok(!radio.includes(":has(.rd-on:not([hidden])) .rd-hero { display: none; }"), 'hero play stays while playing');
+});
+
+test('MCP is out of main navigation, footer developer entry in plain language', () => {
+  const desktop = read('../src/components/DesktopApp.astro');
+  assert.ok(!desktop.includes('开放 MCP'), 'no MCP in desktop main nav');
+  assert.match(desktop, /开发者：让 AI 助手帮你选歌（可选）/);
+  const base = read('../src/layouts/Base.astro');
+  assert.ok(!base.includes('开放 MCP'), 'no MCP jargon in layout');
+  assert.match(base, /让 AI 助手帮你选歌（可选）/);
+});
+
+test('fullscreen always shows play/pause and back-to-list, Esc exits', () => {
+  const full = read('../src/components/FullLayer.astro');
+  assert.match(full, /返回列表/);
+  assert.match(full, /data-fz-toggle/);
+  assert.match(full, /Escape.*exitFull/s);
+  assert.ok(!full.includes('setTimeout(() => exitB.classList.remove'), 'exit never fades out');
+  const mini = read('../src/components/MiniPlayerButton.astro');
+  assert.match(mini, /小窗播放/);
+  assert.ok(!mini.includes('悬浮'));
+});

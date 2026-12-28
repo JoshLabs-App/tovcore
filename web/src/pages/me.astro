@@ -32,11 +32,6 @@ import SiblingApps from '../components/SiblingApps.astro';
       </div>
     </section>
 
-    <section class="me-g">
-      <h2 class="small muted"><T zh="播放" en="Playback" /></h2>
-      <div class="card me-settings"><button type="button" class="me-both" data-me-auto-radio aria-pressed="false"><span><span class="me-t"><T zh="打开网页自动放电台" en="Play radio on open" /></span><span class="small muted"><T zh="3 秒后进入我的电台；浏览器限制自动播放时，点一下播放" en="Opens My radio after 3 seconds. If the browser blocks autoplay, tap Play." /></span></span><span class="me-sw" aria-hidden="true"></span></button></div>
-    </section>
-
     <!-- 外观（D-424，JOSHUA 2026-10-13「需要有暗黑模式」，同安卓）：跟随系统 / 浅色 / 深色，存 localStorage tovcore-theme，Base 里先于渲染读出 -->
     <section class="me-g">
       <h2 class="small muted"><T zh="外观" en="Appearance" /></h2>
@@ -80,7 +75,6 @@ import SiblingApps from '../components/SiblingApps.astro';
 </Base>
 
 <script>
-  import { autoRadio, changeAutoRadio } from '../scripts/player';
   import { t, h } from '../scripts/i18n';
   import { onPage } from '../scripts/page';
   import { getUser, onAuthChange, displayName } from '../scripts/auth';
@@ -96,10 +90,6 @@ import SiblingApps from '../components/SiblingApps.astro';
   onPage('[data-page="me"]', (page, signal) => {
     const $ = <T extends HTMLElement = HTMLElement>(s: string) => page.querySelector<T>(s)!;
     let me: { code: string; name: string } | null = null;
-    const autoButton = $('[data-me-auto-radio]');
-    autoButton.setAttribute('aria-pressed', String(autoRadio()));
-    autoButton.addEventListener('click', () => { changeAutoRadio(!autoRadio()); autoButton.setAttribute('aria-pressed', String(autoRadio())); }, { signal });
-
     // 外观（D-424）
     const paintTheme = () => {
       const m = document.documentElement.dataset.theme || 'system';

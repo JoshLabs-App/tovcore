@@ -14,7 +14,7 @@ import { ia } from '../lib/i18n';
 
 // SEO（D-78）：image = 分享卡片图（默认 logo）；noindex = 个人 / 只读分享 / 试做页不进搜索；jsonld = 页面自己的结构化数据
 interface Props { title?: string; titleEn?: string; description?: string; bottomBar?: boolean; image?: string; noindex?: boolean; ogType?: string; jsonld?: object | object[] }
-const { title, titleEn, description = '唱到 - 基督教诗歌：像电影评级一样给敬拜诗歌评分。神学性由唱到评鉴模型按公开的神学评分标准评出，支持收藏、歌单与开放 MCP 接入。', bottomBar = false, image, noindex = false, ogType = 'website', jsonld } = Astro.props;
+const { title, titleEn, description = '唱到 - 基督教诗歌：像电影评级一样给敬拜诗歌评分。神学性由唱到评鉴模型按公开的神学评分标准评出，支持收藏与歌单。', bottomBar = false, image, noindex = false, ogType = 'website', jsonld } = Astro.props;
 const site = Astro.site ?? new URL('https://tovcore.com');
 // 正式站是 Cloudflare Pages 的目录格式：/song/1 会 308 到 /song/1/，canonical 写最终那个
 const canonPath = /\.[a-z0-9]+$/i.test(Astro.url.pathname) || Astro.url.pathname.endsWith('/') ? Astro.url.pathname : Astro.url.pathname + '/';
@@ -147,7 +147,7 @@ const tabs = [
           <Fragment slot="zh">神学性由唱到评鉴模型按 <a href="/standard">公开的神学评分标准</a> 评出；大家可以收藏、点赞、把歌选进自己的歌单。</Fragment>
           <Fragment slot="en">Theology ratings come from the TovCore review model, following our <a href="/standard">public theology standard</a>. You can save, like, and add songs to your own playlists.</Fragment>
         </T>
-        <p><a href="https://askbible.me/"><T zh="AskBible 平台" en="AskBible Platform" /></a> · <a href="/web/"><T zh="网页版 App" en="Web App" /></a> · <a href="/download"><T zh="下载 App" en="Download" /></a> · <a href="/mcp"><T zh="开放 MCP" en="Open MCP" /></a> · <a href="/submit"><T zh="提交诗歌" en="Submit a song" /></a> · <a href="/originals"><T zh="原创诗歌" en="Original songs" /></a> · <a href="/guide"><T zh="选歌模板" en="Set template" /></a> · <a href="/projector/"><T zh="免费投屏" en="Free projection" /></a> · <a href="/standard"><T zh="神学评分标准" en="Theology standard" /></a> · <a href="/about"><T zh="关于" en="About" /></a> · <a href="/terms"><T zh="用户条款" en="Terms" /></a> · <a href="/privacy"><T zh="隐私政策" en="Privacy" /></a> · <a href="mailto:hello@tovcore.com">hello@tovcore.com</a> · <T zh="© 2026 唱到" en="© 2026 TovCore" /></p>
+        <p><a href="https://askbible.me/"><T zh="AskBible 平台" en="AskBible Platform" /></a> · <a href="/web/"><T zh="网页版 App" en="Web App" /></a> · <a href="/download"><T zh="下载 App" en="Download" /></a> · <T zh="开发者：" en="Developers: " /><a href="/mcp"><T zh="让 AI 助手帮你选歌（可选）" en="Let an AI assistant help you pick songs (optional)" /></a> · <a href="/submit"><T zh="提交诗歌" en="Submit a song" /></a> · <a href="/originals"><T zh="原创诗歌" en="Original songs" /></a> · <a href="/guide"><T zh="选歌模板" en="Set template" /></a> · <a href="/projector/"><T zh="免费投屏" en="Free projection" /></a> · <a href="/standard"><T zh="神学评分标准" en="Theology standard" /></a> · <a href="/about"><T zh="关于" en="About" /></a> · <a href="/terms"><T zh="用户条款" en="Terms" /></a> · <a href="/privacy"><T zh="隐私政策" en="Privacy" /></a> · <a href="mailto:hello@tovcore.com">hello@tovcore.com</a> · <T zh="© 2026 唱到 TovCore" en="© 2026 唱到 TovCore" /></p>
       </div>
     </footer>
     <nav class="tabbar" {...ia('aria-label', '主导航', 'Main navigation')}>
@@ -168,27 +168,12 @@ const tabs = [
 </html>
 
 <script>
-  import { autoRadio, playRadio, radio, isPlaying, current } from '../scripts/player';
   import { t, lang, uiLang } from '../scripts/i18n';
   import { syncHant, isHant } from '../scripts/hant';
   import { tvWanted, tvRedirect, isTvRadio } from '../lib/tvdetect';
   // 顶栏单选：简 / 繁 / EN（D-43 / D-365）
   const root = document.documentElement;
-  // 只在冷启动执行一次；用户已经换页、在填写或开始听歌，就不抢回电台。
-  document.addEventListener('astro:page-load', () => {
-    if (root.dataset.embed === '1') return;
-    if (!['/', '/radio', '/radio/'].includes(location.pathname) || /[?&](play|code)=/.test(location.search) || /^\/(remote|projector|show|compose|submit|join|install)(\/|$)/.test(location.pathname)) return;
-    const initial = location.href;
-    setTimeout(async () => {
-      if (location.href !== initial || document.hidden || isPlaying() || document.activeElement?.matches('input, textarea, [contenteditable]')) return;
-      // 打开按上次的接着来（JOSHUA 2026-10-22「每次打开，要按上次的继续，如果没有上次，才是电台」，同 App）：上次听电台停在电台页、
-      // 上次听歌打开播放页，同一队列同一首同一位置，暂停着不自动出声；没有任何上次记录才自动开电台
-      if (current()) { if (!radio().on) document.querySelector<HTMLElement>('[data-pl-open]')?.click(); return; }
-      if (autoRadio()) await playRadio(radio().lane);
-
-    }, 0);
-  }, { once: true });
-
+  // 冷启动不自动播放、不自动打开播放页/全屏（用户体验 P0）：首屏先给歌曲列表，用户点播放才出声。
   document.addEventListener('click', (e) => {
     if (!(e.target as HTMLElement).closest('[data-mobile-back]')) return;
     if (history.state?.index > 0) { e.preventDefault(); history.back(); }

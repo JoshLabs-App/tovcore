@@ -13,10 +13,11 @@ import { ia } from '../lib/i18n';
   <div class="fz-fg" aria-hidden="true"><span class="fz-hold" hidden></span></div>
   <!-- 双击点赞：中间闪一下星，下面出收藏键（JOSHUA 2026-10-25「双击也是点赞，并且出现收藏图标，可以点」） -->
   <div class="fz-like" hidden><svg class="fz-star" viewBox="0 0 24 24" width="88" height="88" fill="currentColor" aria-hidden="true"><path d="M12 2.6c.4 0 .8.2 1 .6l2.4 4.9 5.4.8c.9.1 1.2 1.2.6 1.8l-3.9 3.8.9 5.4c.1.9-.8 1.5-1.6 1.1L12 18.4 7.2 21c-.8.4-1.7-.2-1.6-1.1l.9-5.4-3.9-3.8c-.6-.6-.3-1.7.6-1.8l5.4-.8 2.4-4.9c.2-.4.6-.6 1-.6Z"/></svg><button type="button" class="fz-save"><span class="ic" aria-hidden="true"></span><span class="lb"></span></button></div>
-  <button type="button" class="fz-exit" {...ia('aria-label', '退出全屏', 'Exit full screen')}>✕ <T zh="退出全屏" en="Exit" /></button>
+  <button type="button" class="fz-exit on" {...ia('aria-label', '返回列表', 'Back to list')}>‹ <T zh="返回列表" en="Back to list" /></button>
+  <button type="button" class="fz-toggle" data-fz-toggle {...ia('aria-label', '播放或暂停', 'Play or pause')}><i class="i-play" aria-hidden="true"></i></button>
   <div class="fz-pip"><MiniPlayerButton /></div>
   <div class="fz-fl">
-    <button type="button" class="fz-fl-b" aria-expanded="false" {...ia('aria-label', 'Tov 设置与电视', 'Tov settings & TV')} {...ia('title', 'Tov 设置与电视', 'Tov settings & TV')}><img src="/tov-mark-white.png" alt="" width="33" height="20" /></button>
+    <button type="button" class="fz-fl-b" aria-expanded="false" {...ia('aria-label', '唱到 TovCore 设置与电视', '唱到 TovCore settings & TV')} {...ia('title', '唱到 TovCore 设置与电视', '唱到 TovCore settings & TV')}><img src="/tov-mark-white.png" alt="" width="33" height="20" /></button>
     <div class="fz-fl-p" hidden>
       <button type="button" data-fl-song-lyrics></button>
       <p><T zh="字幕大小" en="Lyrics size" /></p>
@@ -62,9 +63,15 @@ import { ia } from '../lib/i18n';
   // 退出全屏键（JOSHUA 2026-12-27 iPhone 报「点了全屏就不能够退出，找不到退出的」）：进全屏先亮 3.5 秒，
   // 触摸画面再亮，之后淡出不挡画面；iPhone 没 Esc、转屏可能被锁，不能只靠转回竖屏退出
   let exitTimer: ReturnType<typeof setTimeout> | undefined;
-  function showExit() { exitB.classList.add('on'); clearTimeout(exitTimer); exitTimer = setTimeout(() => exitB.classList.remove('on'), 3500); }
+  function showExit() { exitB.classList.add('on'); } // 返回列表常显，不淡出（用户体验 P0）
   exitB.addEventListener('pointerdown', (e) => e.stopPropagation());
   exitB.addEventListener('click', (e) => { e.stopPropagation(); P.exitFull(); });
+  const toggleB = $<HTMLButtonElement>('[data-fz-toggle]');
+  function paintToggle() { toggleB.innerHTML = `<i class="${P.isPlaying() ? 'i-pause' : 'i-play'}" aria-hidden="true"></i>`; toggleB.setAttribute('aria-label', P.isPlaying() ? t('暂停', 'Pause') : t('播放', 'Play')); }
+  toggleB.addEventListener('pointerdown', (e) => e.stopPropagation());
+  toggleB.addEventListener('click', (e) => { e.stopPropagation(); P.toggle(); paintToggle(); });
+  addEventListener('tovcore:player', paintToggle);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && full() && !document.querySelector('dialog[open]')) P.exitFull(); });
   const FL_K = [0, 1, 1.4, 1.9, 2.6];   // 0 = 关，1–4 档（JOSHUA「保留后面4个，增加关闭」）
   const get = (k: string, d: number, max: number) => { try { const v = localStorage.getItem(`tovcore:full${k}`); return v !== null && /^\d$/.test(v) && +v <= max ? +v : d; } catch { return d; } };
   const set = (k: string, v: number) => { try { localStorage.setItem(`tovcore:full${k}`, String(v)); } catch {} };
@@ -91,7 +98,7 @@ import { ia } from '../lib/i18n';
   function show() {
     const on = full();
     box.hidden = !on;
-    if (!on) { flP.hidden = true; flB.setAttribute('aria-expanded', 'false'); closeSides(); stopFast(); exitB.classList.remove('on'); } else showExit();
+    if (!on) { flP.hidden = true; flB.setAttribute('aria-expanded', 'false'); closeSides(); stopFast(); } else showExit(); paintToggle();
     paint(); sync();
   }
 
@@ -301,9 +308,10 @@ import { ia } from '../lib/i18n';
   /* 铺满：画面放大盖住整屏、多的裁掉 */
   .fz-exit { position: fixed; z-index: 62; top: calc(10px + env(safe-area-inset-top, 0px)); left: max(10px, env(safe-area-inset-left, 0px));
     min-height: 44px; padding: 8px 16px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text-primary) 62%, transparent); color: var(--button-primary-text);
-    font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .3s; }
+    font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; opacity: 1; pointer-events: auto; }
   .fz-exit.on { opacity: 1; pointer-events: auto; }
-  :global(html.a-full) .fz-exit, :global(html.tv) .fz-exit { display: none; } /* 电台全屏页有自己的 ✕；电视靠遥控器 */
+  .fz-toggle { position: fixed; z-index: 62; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: 72px; height: 72px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--text-primary) 55%, transparent); color: var(--button-primary-text); font-size: 2rem; cursor: pointer; display: grid; place-items: center; }
+  :global(html.tv) .fz-exit, :global(html.tv) .fz-toggle { display: none; } /* 电视靠遥控器；其余全屏返回列表常显 */
   :global(html.yt-full.fz-cover .ytbox) { overflow: hidden; }
   :global(html.yt-full.fz-cover .ytbox .ytbox-v) { width: max(100vw, 100dvh * 16 / 9); flex: none; }
   :global(html.yt-full .ytbox-fx) { display: none !important; }

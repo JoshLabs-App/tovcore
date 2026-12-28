@@ -23,6 +23,8 @@ const n = (k: 'style' | 'era', v: string) => pool7.filter((s) => (k === 'style' 
 const styles = STYLES.map((x) => ({ ...x, n: n('style', x.code) })).filter((x) => x.n);
 const veras = VIDEO_ERAS.map((x) => ({ ...x, n: pool7.filter((s) => s.vera === x.key).length })).filter((x) => x.n);  // 视频上传年份（D-436）
 const eras = ERAS.map((x) => ({ code: x.key, zh: x.zh, en: x.en, n: n('era', x.key) })).filter((x) => x.n);
+// 首屏歌曲列表（用户体验 P0）：冷启动先看到歌、点一下播第一首，不自动播放/全屏
+const homeSongs = pool7.filter((s) => s.hasMp3).slice().sort((a, b) => (b.theo ?? 0) - (a.theo ?? 0)).slice(0, 10);
 
 ---
 <Base title={training ? "训练电台" : "我的电台"} titleEn={training ? "Train radio" : "My radio"} description="唱到我的电台：按你的口味一直放下去，只放神学分 7 分以上的诗歌，越听越懂你。">
@@ -68,11 +70,19 @@ const eras = ERAS.map((x) => ({ code: x.key, zh: x.zh, en: x.en, n: n('era', x.k
       <button type="button" class="linkbtn" data-rd-preferences><T zh="电台偏好" en="Radio preferences" /></button>
       <p class="rd-sub"><T zh="按你的口味一直放下去：神学分 7 分以上的歌（还没评的也放），越听越懂你" en="Plays on to your taste — songs rated 7+ for theology (unrated ones too)" /></p>
       <div class="rd-hero-links">
-        <a class="rd-hero-cta" href="/web/"><T zh="打开网页版 App" en="Open Web App" /></a>
         <a href="/download"><T zh="下载 App" en="Download" /></a>
         <a href="https://askbible.me/"><T zh="AskBible 平台" en="AskBible Platform" /></a>
       </div>
     </section>
+
+    <!-- 首屏：常显大播放键 + 歌曲列表（用户体验 P0）。播放中也不隐藏，点大键暂停/继续；新用户点一下播列表第一首 -->
+    {!training && <section class="rd-home" aria-label="歌曲列表 / Songs">
+      <button type="button" class="rd-bigplay" data-rd-bigplay><i class="i-play" aria-hidden="true"></i><span><T zh="播放" en="Play" /></span></button>
+      <h2 class="rd-dt"><T zh="歌曲列表" en="Songs" /></h2>
+      <ul class="rd-home-list" data-tracks>
+        {homeSongs.map((s) => <li><button type="button" class="rd-home-song" data-play data-track={JSON.stringify({ id: s.id, t: s.title, a: s.artist, g: s.tier })}><i class="i-play" aria-hidden="true"></i><span><b>{s.title}</b><small>{s.artist}</small></span></button></li>)}
+      </ul>
+    </section>}
 
     <!-- 定义电台（JOSHUA 2026-10-11，改 D-350）：节奏 / 音源 / 语言（简写 + 首数）一排小标签自动换行，「更多」原地展开年代 / 风格 / 声音；不写说明。
          点了马上生效（D-335），只换后面的歌、不进长期口味；音源 / 语言每组至少留一个（D-327）。
@@ -327,7 +337,6 @@ const eras = ERAS.map((x) => ({ code: x.key, zh: x.zh, en: x.en, n: n('era', x.k
     background: linear-gradient(135deg, #5b3fd0, #8e5be8 60%, #b57ae6); }
   .rd-hero h1 { color: #fff; margin: 4px 0; }
   /* 在放电台时头图不出，只留黑框 + 栏（D-447，同安卓） */
-  [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-hero { display: none; }
   .rd-hb { position: absolute; right: 22px; top: 50%; translate: 0 -50%; width: 52px; height: 52px; border: 0; border-radius: 50%; background: #fff; color: #5b3fd0; font-size: 1.6rem; line-height: 1; cursor: pointer; display: grid; place-items: center; }
   .rd-sep { width: 1px; height: 18px; background: var(--border, #ddd); margin: 0 4px; }
   .rd-kick, .rd-sub { color: rgb(255 255 255 / 0.85); margin: 0; padding-right: 72px; }
@@ -659,4 +668,13 @@ const eras = ERAS.map((x) => ({ code: x.key, zh: x.zh, en: x.en, n: n('era', x.k
   .rd-comments textarea { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; font-size: 16px; color: inherit; background: var(--surface); }
   .rd-comments form > button { margin-top: 8px; }
   .rd-comments-error { color: var(--danger, #c0392b); }
+
+  .rd-home { margin: 4px 0 16px; }
+  .rd-bigplay { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 64px; border: 0; border-radius: 999px; background: var(--link); color: var(--button-primary-text); font: inherit; font-size: 1.25rem; font-weight: 700; cursor: pointer; margin-bottom: 16px; }
+  .rd-bigplay i { font-size: 1.6rem; line-height: 1; }
+  .rd-home-list { list-style: none; margin: 0; padding: 0; }
+  .rd-home-song { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+  .rd-home-song > span { min-width: 0; }
+  .rd-home-song b, .rd-home-song small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rd-home-song small { color: var(--text-secondary); font-size: .85rem; }
 </style>

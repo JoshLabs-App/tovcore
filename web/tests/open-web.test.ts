@@ -80,7 +80,7 @@ test('renderVerseMarkdown outputs structured scripture, canonical URL, and song 
 test('Base.astro and global.css implement ?embed=1 headless embed mode', () => {
   const base = read('web/src/layouts/Base.astro');
   assert.match(base, /dataset\.embed='1'/);
-  assert.match(base, /root\.dataset\.embed === '1'/);
+  assert.ok(!base.includes('playRadio(radio().lane)'), 'cold start never autoplays, embed included');
   assert.match(base, /'embed'/);
 
   const css = read('web/src/styles/global.css');
