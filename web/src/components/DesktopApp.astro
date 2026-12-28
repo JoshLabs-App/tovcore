@@ -14,14 +14,13 @@ const links = [
 const extArrowSvg = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-left:3px;opacity:.72" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>';
 ---
 {show && <aside class="desktop-tools" data-app-root={rootPage || undefined} data-radio={radioPage || undefined} aria-label="主导航 / Main navigation">
-  <a class="desktop-tools-brand" href="/"><T zh="唱到" en="TovCore" /><span><T zh="基督教诗歌" en="Christian songs" /></span></a>
+  <a class="desktop-tools-brand" href="/"><T zh="唱到 TovCore" en="唱到 TovCore" /><span><T zh="基督教诗歌" en="Christian songs" /></span></a>
   <nav class="desktop-main-nav">
     {links.map((x) => <a href={x.href} aria-current={x.on ? 'page' : undefined}><i aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" set:html={x.svg} /></i><T zh={x.zh} en={x.en} /></a>)}
   </nav>
   <div class="desktop-secondary">
     <a href="/verses"><T zh="经文与诗歌" en="Scripture & songs" /></a>
     <a href="/music"><T zh="音乐人" en="Musicians" /></a>
-    <a href="/mcp"><T zh="开放 MCP" en="Open MCP" /></a>
   </div>
   <details class="desktop-screen-tools">
     <summary><T zh="投屏与电视" en="Projection & TV" /></summary>
@@ -31,6 +30,7 @@ const extArrowSvg = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none"
   </details>
   <div class="desktop-bottom">
     <a href="/me"><T zh="我的 · 账号与设置" en="Account & settings" /></a>
+    <a href="/mcp"><T zh="开发者：让 AI 助手帮你选歌（可选）" en="Developers: let an AI assistant help you pick songs (optional)" /></a>
     <a href="/install/"><T zh="安装 App" en="Install the app" /><Fragment set:html={extArrowSvg} /></a>
   </div>
 </aside>}

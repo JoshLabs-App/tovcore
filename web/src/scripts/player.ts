@@ -41,9 +41,6 @@ export type Repeat = 'off' | 'all' | 'one';
 interface State { q: Track[]; i: number; pos: number; shuffle: boolean; repeat: Repeat; radio?: boolean; intent?: RecoIntent; lane?: string }
 
 export const playable = hasAudio;
-/** 打开网页自动放电台（同安卓 autoRadio，默认开；浏览器可能要求再点一下播放）。 */
-export const autoRadio = () => { try { return localStorage.getItem('tovcore:autoRadio') !== '0'; } catch { return true; } };
-export const changeAutoRadio = (on: boolean) => { try { localStorage.setItem('tovcore:autoRadio', on ? '1' : '0'); } catch {} };
 
 export const canPlay = (x: Track) => {
   if (isYtExtId(x.id)) {
@@ -171,8 +168,7 @@ function onTurn() {
   wasLand = landMq.matches;
   const root = document.documentElement;
   if (!landMq.matches) { ytAutoDismissed = false; if (ytAuto) { ytAuto = false; ytFull(false); } return; }
-  if (ytAutoDismissed || ytBox.hidden || root.classList.contains('yt-full')) return;
-  if (root.classList.contains('pl-open') || root.classList.contains('yt-slot')) { ytAuto = true; ytFull(true); }
+  // 不自动进全屏（用户体验 P0）：横屏也先留在列表，用户点全屏键才进。
 }
 landMq.addEventListener('change', onTurn);
 // 电脑上窗口是横的（宽比高大、又不是手机横屏）：电台页放视频时自动进同一套横屏全屏层（歌词叠在画面上、模糊层、手势 / 方向键），
@@ -181,12 +177,9 @@ landMq.addEventListener('change', onTurn);
 const wideMq = matchMedia('(orientation: landscape) and (pointer: fine)');
 let wideAuto = false, wideDismissed = false;
 function autoWide() {
+  // 不自动进全屏（用户体验 P0）：宽屏/冷启动都先留在歌曲列表，用户点全屏键才进。
   const root = document.documentElement;
-  if (!wideMq.matches) { wideDismissed = false; if (wideAuto) { wideAuto = false; ytFull(false); } return; }
-  if (wideDismissed || !current() || ytFolded || root.classList.contains('yt-full') || root.classList.contains('tv') || root.classList.contains('pl-open')) return;
-  if (!document.querySelector('.rd-live:not([data-training])')) return;
-  wideAuto = true;
-  root.classList.add('yt-full'); root.classList.toggle('a-full', !isYt());
+  if (!wideMq.matches) { wideDismissed = false; if (wideAuto) { wideAuto = false; ytFull(false); } }
 }
 wideMq.addEventListener('change', autoWide);
 document.addEventListener('astro:page-load', () => { wideDismissed = false; setTimeout(autoWide, 0); });

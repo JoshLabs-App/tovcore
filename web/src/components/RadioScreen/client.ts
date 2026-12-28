@@ -619,8 +619,10 @@ onPage('[data-page="radio"]', (page, signal) => {
     if (training) $('.rd-train-empty').hidden = !!cur;
     // 副标题跟着状态（同安卓 RadioHeader）：在放才说「只放 N 分以上」（D-302；D-465 门槛按用户选的，不限就不说）
     $('.rd-sub').textContent = r.on && theo > 0 ? t(`按你的口味一直放下去：只放神学分 ${theo} 分以上的歌，越听越懂你`, `Plays on to your taste — only songs rated ${theo}+ for theology`) : t('按你的口味一直放下去，越听越懂你', 'Plays on to your taste and learns as you listen');
-    $('.rd-hb').innerHTML = r.on && cur ? '⟳' : '<i class="i-play" aria-hidden="true"></i>';
-    $('.rd-hb').setAttribute('aria-label', r.on && cur ? t('换一批', 'New picks') : t('开始播放我的电台', 'Start my radio'));
+    const playing = P.isPlaying();
+    $('.rd-hb').innerHTML = `<i class="${playing ? 'i-pause' : 'i-play'}" aria-hidden="true"></i>`;
+    $('.rd-hb').setAttribute('aria-label', playing ? t('暂停', 'Pause') : cur ? t('继续播放', 'Resume') : t('播放第一首', 'Play the first song'));
+    const big = page.querySelector<HTMLElement>('[data-rd-bigplay]'); if (big) { big.innerHTML = `<i class="${playing ? 'i-pause' : 'i-play'}" aria-hidden="true"></i><span>${esc(playing ? t('暂停', 'Pause') : cur ? t('继续播放', 'Resume') : t('播放', 'Play'))}</span>`; big.setAttribute('aria-label', playing ? t('暂停', 'Pause') : t('播放', 'Play')); }
     const sq = P.videoSquare(), sqB = $('[data-rd-sq]');
     $('.rd-afr').classList.toggle('sq', sq);
     const aspect = P.videoAspect();
@@ -693,8 +695,8 @@ onPage('[data-page="radio"]', (page, signal) => {
     if (b?.matches('[data-rd-toggle]')) return P.toggle();
     if (b?.matches('[data-rd-prev]')) return P.prev(false);
     if (b?.matches('[data-rd-next]')) return P.next();
-    // 头图只有白圈能点（D-447，同安卓 HeroInfo）：在放 = 换一批，没在放 = 开始放
-    if (b?.matches('.rd-hb')) return void (P.radio().on && P.current() ? P.refreshRadio() : P.playRadio(P.radio().lane));
+    // 常显大播放键（用户体验 P0）：有当前歌就播放/暂停；新用户没当前歌，点一下播首屏列表第一首
+    if (b?.matches('.rd-hb, [data-rd-bigplay]')) { if (P.current()) return P.toggle(); const first = page.querySelector<HTMLElement>('.rd-home-song[data-play]'); return first ? first.click() : void P.playRadio(P.radio().lane); }
     if (!b) return;
     if (b.dataset.rdGuest) return void P.playGuestRadio(b.dataset.rdGuest);
     if (b.matches('.rd-nosaved')) {

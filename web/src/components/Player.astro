@@ -23,7 +23,7 @@ import SeasonTag from './SeasonTag.astro';
 
   <!-- 电台全屏页（D-396，同安卓 FullRadio AudioFull）：横屏全屏看视频时下一首是音频，留在全屏里换成这页；左边大封面 + 光谱光，右边歌名、进度（点哪跳哪）、上一首 · 播放 · 下一首 · 循环 -->
   <div class="afull" aria-hidden="true">
-    <button type="button" class="af-x" data-pl-afx {...ia('aria-label', '退出全屏', 'Exit full screen')}>✕</button>
+    <button type="button" class="af-x" data-pl-afx {...ia('aria-label', '返回列表', 'Back to list')}>‹ <T zh="返回列表" en="Back to list" /></button>
     <div class="cv af-cv"></div>
     <div class="af-info">
       <p class="af-k small"></p>
@@ -596,7 +596,6 @@ import SeasonTag from './SeasonTag.astro';
   :global(html.a-full) .afull { display: flex; position: fixed; inset: 0; z-index: 61; align-items: center; gap: 5vw; padding: 24px 6vw calc(24px + env(safe-area-inset-bottom)); background: #15131d; color: #fff; }
   :global(html.fz-audio-lyrics) .af-cv, :global(html.fz-audio-lyrics) .af-k,
   :global(html.fz-audio-lyrics) .af-seek, :global(html.fz-audio-lyrics) .af-ctl,
-  :global(html.fz-audio-lyrics) .af-x { display: none; }
   :global(html.fz-audio-lyrics) .af-info { position: absolute; top: 16px; left: 24px; right: 120px; }
   :global(html.fz-audio-lyrics) .af-t { font-size: 18px; }
   :global(html.fz-audio-lyrics) .af-a { font-size: 13px; }
@@ -615,7 +614,7 @@ import SeasonTag from './SeasonTag.astro';
   .af-ctl { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
   .pl :global(.afull .ib) { color: #fff; }
   .pl :global(.afull .ib.big) { background: #fff; color: #5b3fd0; }
-  .af-x { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgb(0 0 0 / .35); color: #fff; font-size: 1.1rem; cursor: pointer; }
+  .af-x { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 12px; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 999px; background: rgb(0 0 0 / .45); color: #fff; font: inherit; font-weight: 600; cursor: pointer; z-index: 5; }
   .pl :global(.m-seek) { position: absolute; left: 14px; right: 14px; top: -7px; height: 16px; cursor: pointer; touch-action: none; z-index: 2; }
   .pl :global(.m-bar) { position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: var(--divider); border-radius: 2px; transition: height .15s ease, top .15s ease; }
   .pl :global(.m-bar i) { display: block; height: 100%; width: var(--p, 0%); background: var(--link); border-radius: 2px; }

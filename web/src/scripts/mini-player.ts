@@ -76,7 +76,7 @@ async function open() {
     floating?.close();
     floating = null;
     render = null;
-    toast(t('暂时无法打开悬浮播放器，请再点一次。', 'Could not open the floating player. Please try again.'));
+    toast(t('暂时无法打开小窗播放，请再点一次。', 'Could not open the mini player. Please try again.'));
   } finally {
     opening = false;
     paint();
