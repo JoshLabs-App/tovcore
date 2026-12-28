@@ -687,6 +687,9 @@ const homeSongs = pool7.filter((s) => s.hasMp3).slice().sort((a, b) => (b.theo ?
     .rd-hero h1 { font-size: 1.35rem; }
     .rd-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .rd-bigplay { min-height: 52px; margin-bottom: 10px; }
-    [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-hero { display: none; } /* 在放时头图让位，列表上移进首屏 */
+    /* 在放时头图收矮（播放键保留）：藏副文/链接，列表上移进首屏 */
+    [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-hero { padding: 10px 16px; }
+    [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-sub,
+    [data-page='radio']:not([data-training]):has(.rd-on:not([hidden])) .rd-hero-links { display: none; }
   }
 </style>
