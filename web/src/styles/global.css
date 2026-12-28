@@ -262,6 +262,9 @@ html.yt-slot .ytbox.portrait .ytbox-v { aspect-ratio: 9 / 16; }
 html.yt-slot .ytbox.portrait .ytbox-v iframe { position: absolute; top: 0; left: -108.025%; width: 316.05%; height: 100%; }
 html.yt-full .ytbox.portrait .ytbox-v, html.tv .ytbox.portrait .ytbox-v { aspect-ratio: 16 / 9; }
 html.yt-full .ytbox.portrait .ytbox-v iframe, html.tv .ytbox.portrait .ytbox-v iframe { position: static; width: 100%; height: 100%; }
+@media (max-width: 640px) { /* 手机首屏露出歌曲列表：视频框收矮（竖屏/1:1 也不整屏），全屏不受影响 */
+  html.yt-slot:not(.yt-full) .ytbox-v, html.yt-slot:not(.yt-full) .ytbox.sq .ytbox-v, html.yt-slot:not(.yt-full) .ytbox.portrait .ytbox-v { aspect-ratio: auto; height: min(38dvh, 340px); }
+}
 html.yt-slot .ytbox-h { order: 2; border-bottom: 0; border-top: 1px solid var(--border); }
 html.yt-slot .ytbox-tv, html.yt-slot .ytbox-sq, html.yt-slot .ytbox-fs { display: inline; }
 /* 正在播放页打开时（D-324，同 iOS）：视频钉在顶栏下面、撑满宽度（最多占屏高 45%），可切 1:1 正方形（左右裁、留中间） */
