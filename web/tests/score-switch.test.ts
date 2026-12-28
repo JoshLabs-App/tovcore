@@ -5,10 +5,15 @@ import path from 'node:path';
 import test from 'node:test';
 import { readScoreSwitch } from '../src/lib/score-switch.ts';
 
+// Private ops data is not in the public repo; data-dependent tests skip there.
+import { existsSync as __existsSync } from 'node:fs';
+const MISSING_PRIVATE_DATA = !__existsSync(new URL('../../data/score-switch/keep-live-nogod-46.json', import.meta.url));
+
+
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const ids = (f: string): string[] => JSON.parse(fs.readFileSync(path.join(ROOT, 'data/score-switch', f), 'utf8')).ids;
 
-test('评分开关：名单大小对得上，采用 v33s 时 46 首 + 28 首继续用 v33r', () => {
+test('评分开关：名单大小对得上，采用 v33s 时 46 首 + 28 首继续用 v33r', { skip: MISSING_PRIVATE_DATA }, () => {
   assert.equal(ids('keep-live-nogod-46.json').length, 46);
   assert.equal(ids('keep-v33r-newdrop-28.json').length, 28);
   assert.equal(ids('rollback-light-560.json').length, 560);
@@ -28,7 +33,7 @@ test('评分开关：缺文件时全部按「不开」处理', () => {
   assert.equal(sw.rollbackIds.size, 0);
 });
 
-test('46 首和 28 首互不重叠，且都在 v33s 结果里', () => {
+test('46 首和 28 首互不重叠，且都在 v33s 结果里', { skip: MISSING_PRIVATE_DATA }, () => {
   const a = new Set(ids('keep-live-nogod-46.json'));
   for (const id of ids('keep-v33r-newdrop-28.json')) assert.ok(!a.has(id), id);
   for (const id of [...a]) assert.ok(fs.existsSync(path.join(ROOT, 'trial/results-local/v33s-claude-sonnet', `${id}.json`)) || fs.existsSync(path.join(ROOT, 'trial/results-local/v33r-claude-sonnet', `${id}.json`)), id);
@@ -74,6 +79,6 @@ test('评分开关：同组新评优先、已发布批次让位名单只在开�
   assert.equal(off.overrideRelease.size, 0);
 });
 
-test('仓库里的 v33u-over-release 名单只有 z52192', () => {
+test('仓库里的 v33u-over-release 名单只有 z52192', { skip: MISSING_PRIVATE_DATA }, () => {
   assert.deepEqual(ids('v33u-over-release.json'), ['z52192']);
 });

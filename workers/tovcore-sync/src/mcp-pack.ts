@@ -204,7 +204,7 @@ export const SCENARIOS_MARKDOWN = `# TovCore 六大核心落地场景
 3. **懂我们教会的避重排歌**：连接个人 AI 密钥后调用 \`get_my_playlists\` 读取近期歌单，自动避开刚唱过的歌，按本教会习惯编排新歌单。
 4. **个人灵修 / 查经伴读**：按正在研读的经文挑选安静默想慢歌，并引用完整神学评鉴说明歌词如何呼应经文。
 5. **社区缺口反哺自进化**：外部 AI 检索未命中或未评鉴的曲目自动匿名汇总，反哺 TovCore 每周增量采集与评鉴流水线。
-6. **一句话做敬拜投影片**：排好歌单后调用 \`create_worship_slides\`（songIds），歌词只从 TovCore PPT 版数据取，返回 PPTX 下载链接 + 电视投屏链接 + 每首屏数清单；缺歌词的歌列入 missing 跳过，绝不让 AI 补写歌词。
+6. **一句话做敬拜投影片**：排好歌单后调用 \`create_worship_slides\`（songIds），歌词只从 TovCore PPT 版数据取，返回 PPTX 下载链接 + 电视投屏链接 + 每首屏数清单；缺歌词的歌列入 missing 跳过，绝不让 AI 补写歌词。小组诗歌模式：每首可带 youtubeUrl（YouTube 官方嵌入）或 audioUrl（爱赞美直链 play.izanm.org/song/p/数字.mp3 或爱赞美页面链接，服务端解析直链），投屏页变歌词大字+播放控制（播放/暂停、上下首、进度、源切换，翻页手动为主）；建单页 https://tovcore.com/group-worship/ 。链接只播放不转存。
 `;
 
 export function buildPromptMessages(name: string, args: Record<string, string>): Array<{ role: string; content: { type: 'text'; text: string } }> | null {

@@ -13,6 +13,7 @@ import { ia } from '../lib/i18n';
   <div class="fz-fg" aria-hidden="true"><span class="fz-hold" hidden></span></div>
   <!-- 双击点赞：中间闪一下星，下面出收藏键（JOSHUA 2026-10-25「双击也是点赞，并且出现收藏图标，可以点」） -->
   <div class="fz-like" hidden><svg class="fz-star" viewBox="0 0 24 24" width="88" height="88" fill="currentColor" aria-hidden="true"><path d="M12 2.6c.4 0 .8.2 1 .6l2.4 4.9 5.4.8c.9.1 1.2 1.2.6 1.8l-3.9 3.8.9 5.4c.1.9-.8 1.5-1.6 1.1L12 18.4 7.2 21c-.8.4-1.7-.2-1.6-1.1l.9-5.4-3.9-3.8c-.6-.6-.3-1.7.6-1.8l5.4-.8 2.4-4.9c.2-.4.6-.6 1-.6Z"/></svg><button type="button" class="fz-save"><span class="ic" aria-hidden="true"></span><span class="lb"></span></button></div>
+  <button type="button" class="fz-exit" {...ia('aria-label', '退出全屏', 'Exit full screen')}>✕ <T zh="退出全屏" en="Exit" /></button>
   <div class="fz-pip"><MiniPlayerButton /></div>
   <div class="fz-fl">
     <button type="button" class="fz-fl-b" aria-expanded="false" {...ia('aria-label', 'Tov 设置与电视', 'Tov settings & TV')} {...ia('title', 'Tov 设置与电视', 'Tov settings & TV')}><img src="/tov-mark-white.png" alt="" width="33" height="20" /></button>
@@ -57,7 +58,13 @@ import { ia } from '../lib/i18n';
   const box = document.querySelector<HTMLElement>('.fz')!;
   const $ = <E extends HTMLElement = HTMLElement>(s: string) => box.querySelector<E>(s)!;
   const fb = $('.fz-fb'), ytl = $('.fz-ytl'), ytlM = ytl.querySelector<HTMLElement>('.m')!, ytlT = ytl.querySelector<HTMLElement>('.tr')!;
-  const fg = $('.fz-fg'), hold = $('.fz-hold'), flB = $('.fz-fl-b'), flP = $('.fz-fl-p'), q = $('.fz-q'), fa = $('.fz-a');
+  const fg = $('.fz-fg'), hold = $('.fz-hold'), flB = $('.fz-fl-b'), flP = $('.fz-fl-p'), q = $('.fz-q'), fa = $('.fz-a'), exitB = $('.fz-exit');
+  // 退出全屏键（JOSHUA 2026-12-27 iPhone 报「点了全屏就不能够退出，找不到退出的」）：进全屏先亮 3.5 秒，
+  // 触摸画面再亮，之后淡出不挡画面；iPhone 没 Esc、转屏可能被锁，不能只靠转回竖屏退出
+  let exitTimer: ReturnType<typeof setTimeout> | undefined;
+  function showExit() { exitB.classList.add('on'); clearTimeout(exitTimer); exitTimer = setTimeout(() => exitB.classList.remove('on'), 3500); }
+  exitB.addEventListener('pointerdown', (e) => e.stopPropagation());
+  exitB.addEventListener('click', (e) => { e.stopPropagation(); P.exitFull(); });
   const FL_K = [0, 1, 1.4, 1.9, 2.6];   // 0 = 关，1–4 档（JOSHUA「保留后面4个，增加关闭」）
   const get = (k: string, d: number, max: number) => { try { const v = localStorage.getItem(`tovcore:full${k}`); return v !== null && /^\d$/.test(v) && +v <= max ? +v : d; } catch { return d; } };
   const set = (k: string, v: number) => { try { localStorage.setItem(`tovcore:full${k}`, String(v)); } catch {} };
@@ -84,7 +91,7 @@ import { ia } from '../lib/i18n';
   function show() {
     const on = full();
     box.hidden = !on;
-    if (!on) { flP.hidden = true; flB.setAttribute('aria-expanded', 'false'); closeSides(); stopFast(); }
+    if (!on) { flP.hidden = true; flB.setAttribute('aria-expanded', 'false'); closeSides(); stopFast(); exitB.classList.remove('on'); } else showExit();
     paint(); sync();
   }
 
@@ -239,6 +246,7 @@ import { ia } from '../lib/i18n';
   const dist = () => { const [a, b] = [...pts.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
   function stopFast() { clearTimeout(holdTimer); if (fast) { fast = false; P.setRate(1); } hold.hidden = true; }
   fg.addEventListener('pointerdown', (e) => {
+    showExit();
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { fg.setPointerCapture(e.pointerId); } catch {}
     if (pts.size >= 2) { clearTimeout(holdTimer); start = null; pinch0 = dist(); return; }
@@ -264,6 +272,7 @@ import { ia } from '../lib/i18n';
     clearTimeout(holdTimer);
     if (!s0 || Date.now() - pinchAt < 600) return;
     const dx = e.clientX - s0.x, dy = e.clientY - s0.y;
+    if (s0.y < 28 && dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5) return P.exitFull(); // 顶边下滑退出，不与上下划换歌冲突
     if (Math.hypot(dx, dy) > 30) return swipe(dx, dy);
     if (sideNow()) return closeSides();
     if (!flP.hidden) { flP.hidden = true; flB.setAttribute('aria-expanded', 'false'); return; }
@@ -289,7 +298,12 @@ import { ia } from '../lib/i18n';
 <style>
   .fz-pip { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 116px; z-index: 62; color: white; pointer-events: auto; }
   .fz[hidden], .fz [hidden] { display: none !important; }
-  /* 铺满：画面放大盖住整屏、多的裁掉；全屏不要 ×（转回竖屏 / Esc 退出） */
+  /* 铺满：画面放大盖住整屏、多的裁掉 */
+  .fz-exit { position: fixed; z-index: 62; top: calc(10px + env(safe-area-inset-top, 0px)); left: max(10px, env(safe-area-inset-left, 0px));
+    min-height: 44px; padding: 8px 16px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text-primary) 62%, transparent); color: var(--button-primary-text);
+    font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .3s; }
+  .fz-exit.on { opacity: 1; pointer-events: auto; }
+  :global(html.a-full) .fz-exit, :global(html.tv) .fz-exit { display: none; } /* 电台全屏页有自己的 ✕；电视靠遥控器 */
   :global(html.yt-full.fz-cover .ytbox) { overflow: hidden; }
   :global(html.yt-full.fz-cover .ytbox .ytbox-v) { width: max(100vw, 100dvh * 16 / 9); flex: none; }
   :global(html.yt-full .ytbox-fx) { display: none !important; }

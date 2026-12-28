@@ -2,7 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { passage } from '../src/lib/scripture.ts';
 
-test('passage collapses CUV merged-verse markers and expands range', () => {
+// Private ops data is not in the public repo; data-dependent tests skip there.
+import { existsSync as __existsSync } from 'node:fs';
+const MISSING_PRIVATE_DATA = !__existsSync(new URL('../../data/bible/cuv-simp.json', import.meta.url));
+
+
+test('passage collapses CUV merged-verse markers and expands range', { skip: MISSING_PRIVATE_DATA }, () => {
   const eph13 = passage('以弗所书 6:1-3');
   assert.ok(eph13);
   assert.deepEqual(

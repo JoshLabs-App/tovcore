@@ -5,12 +5,17 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rankArtists } from '../functions/_shared/popular.ts';
 
+// Private ops data is not in the public repo; data-dependent tests skip there.
+import { existsSync as __existsSync } from 'node:fs';
+const MISSING_PRIVATE_DATA = !__existsSync(new URL('../../data/artist-portraits.json', import.meta.url));
+
+
 const webRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = join(webRoot, '..');
 const readJson = <T>(rel: string): T => JSON.parse(readFileSync(join(repoRoot, rel), 'utf8')) as T;
 const readWeb = (rel: string): string => readFileSync(join(webRoot, rel), 'utf8');
 
-test('data/artist-portraits.json 收录首批 60 位真实音乐人/乐团，且排除诗歌本合集与唱片厂牌', () => {
+test('data/artist-portraits.json 收录首批 60 位真实音乐人/乐团，且排除诗歌本合集与唱片厂牌', { skip: MISSING_PRIVATE_DATA }, () => {
   const portraits = readJson<{ note: string; artists: Record<string, { avatar: string; hero: string }> }>('data/artist-portraits.json');
   const entries = Object.entries(portraits.artists);
   assert.equal(entries.length, 60);
@@ -25,7 +30,7 @@ test('data/artist-portraits.json 收录首批 60 位真实音乐人/乐团，且
   }
 });
 
-test('敬拜团体图谱中全部 52 个非厂牌团体均配有黑白银盐头像，3 个唱片厂牌回退首字圆章', () => {
+test('敬拜团体图谱中全部 52 个非厂牌团体均配有黑白银盐头像，3 个唱片厂牌回退首字圆章', { skip: MISSING_PRIVATE_DATA }, () => {
   const portraits = readJson<{ artists: Record<string, { avatar: string; hero: string }> }>('data/artist-portraits.json').artists;
   const profiles = readJson<{ artists: Record<string, { same?: string }> }>('data/artist-profiles.json').artists;
   const atlas = readJson<{ groups: { name: string; cat: string }[] }>('data/group-atlas.json').groups;

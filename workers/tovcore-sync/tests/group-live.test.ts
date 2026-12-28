@@ -5,7 +5,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import bethelData from '../../../data/bethel.json' with { type: 'json' };
+// data/bethel.json is private ops data and is not in the public repo;
+// fall back to a placeholder id when it is absent.
+const bethelData = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(new URL('../../../data/bethel.json', import.meta.url), 'utf8'));
+  } catch { return { songs: {} }; }
+})();
 import { TovCoreLiveHub } from '../src/group-live-do.ts';
 import {
   GROUP_CODE_RE,

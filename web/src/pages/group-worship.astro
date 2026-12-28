@@ -1,0 +1,201 @@
+---
+// 小组诗歌建单页（D-544，2026-12-27 JOSHUA：「我还有另一个功能的需求，就是这样的小组诗歌，
+// 但是是选的是YOUTUBE的视频的，或者爱赞美的音频链接的」）
+// 选库内歌曲（歌词走 TovCore 数据）或粘贴链接，每首可选 YouTube 视频（官方嵌入）
+// 或爱赞美音频（直链/页面链接解析）；生成后投屏页 = 歌词大字 + 播放控制。
+// 链接只播放不转存；AI/页面都不传歌词。
+import Base from '../layouts/Base.astro';
+import T from '../components/T.astro';
+---
+
+<Base
+  title="小组诗歌"
+  titleEn="Group Worship"
+  description="小组诗歌：选库内歌曲或粘贴 YouTube 视频 / 爱赞美音频链接，生成歌词大字投屏页，组长一台设备控制播放、电视投屏歌词。翻页手动为主，可选按进度粗对齐自动翻。"
+>
+  <article class="gw-page wrap">
+    <header>
+      <p class="gw-badge"><T zh="TovCore · 小组诗歌" en="TovCore · Group Worship" /></p>
+      <h1><T zh="小组诗歌：歌词大字投屏 + YouTube / 爱赞美播放" en="Group worship: big lyrics on TV + YouTube / 爱赞美 playback" /></h1>
+      <p class="gw-lead">
+        <T
+          zh="选库内歌曲（歌词自动取 TovCore 数据），每首可贴 YouTube 视频链接（官方嵌入播放）或爱赞美音频链接（直链 play.izanm.org/song/p/数字.mp3，或爱赞美页面链接自动解析直链，解析不到会明说、可手填直链）。生成后把投屏链接在电视打开：歌词大字 + 播放控制（播放/暂停、上一首/下一首、进度条、源切换），组长一台设备控制。翻页手动为主，可选按播放进度粗对齐自动翻（非逐句同步）。链接只播放不转存。"
+          en="Pick library songs (lyrics from TovCore data) and attach a YouTube video (official embed) or an 爱赞美 audio link per song. Open the projector link on TV: big lyrics plus playback controls. Manual paging by default, optional rough progress-aligned auto-paging. Links are played only, never re-hosted."
+        />
+      </p>
+    </header>
+
+    <section class="gw-card">
+      <label class="gw-label" for="gw-title"><T zh="歌单名" en="Setlist title" /></label>
+      <input id="gw-title" class="gw-input" type="text" value="小组诗歌" maxlength="80" />
+
+      <label class="gw-label" for="gw-search"><T zh="搜库内歌曲加进来（歌词自动配）" en="Search library songs" /></label>
+      <input id="gw-search" class="gw-input" type="search" placeholder="歌名 / 歌手，如 宝贵十架" autocomplete="off" />
+      <div id="gw-results" class="gw-results"></div>
+
+      <div class="gw-row">
+        <button id="gw-add-link" type="button" class="gw-btn"><T zh="+ 只贴链接加一首（无歌词）" en="+ Add link-only song" /></button>
+        <a class="gw-btn" href="/slides/effects/"><T zh="看背景效果库 E01–E29" en="Effect library" /></a>
+      </div>
+
+      <h2 class="gw-h2"><T zh="本次歌单" en="Setlist" /> <span id="gw-count"></span></h2>
+      <ol id="gw-list" class="gw-list"></ol>
+      <p id="gw-empty" class="gw-muted"><T zh="还没有歌：上面搜一首加进来，或只贴链接加一首。" en="No songs yet." /></p>
+
+      <label class="gw-label" for="gw-mode"><T zh="播放模式" en="Playback mode" /></label>
+      <select id="gw-mode" class="gw-input">
+        <option value="video">看视频模式（小组无现场弹唱：YouTube 视频主画面 + 歌词下三分之一，可关）</option>
+        <option value="lyrics">歌词主屏（大字歌词 + 小窗视频）</option>
+      </select>
+      <label class="gw-label" for="gw-repeat"><T zh="整单重复" en="Repeat" /></label>
+      <select id="gw-repeat" class="gw-input">
+        <option value="off">不重复</option>
+        <option value="all">整单循环</option>
+        <option value="one">单曲循环</option>
+      </select>
+      <label class="gw-label"><input id="gw-shuffle" type="checkbox" /> <T zh="随机播放" en="Shuffle" /></label>
+      <label class="gw-label"><T zh="聚会前首页（金句轮换+安静/关手机提醒，按键/点击才进诗歌）" en="Pre-service pages" /></label>
+      <label class="gw-label"><input id="gw-pre-verses" type="checkbox" checked /> 经文金句轮换（会众来了先看金句）</label>
+      <label class="gw-label"><input id="gw-pre-quiet" type="checkbox" checked /> 安静预备页</label>
+      <label class="gw-label"><input id="gw-pre-phone" type="checkbox" checked /> 关手机页（请静音）</label>
+      <label class="gw-label"><input id="gw-pre-welcome" type="checkbox" /> 欢迎页</label>
+
+      <button id="gw-create" type="button" class="gw-create"><T zh="生成投屏链接" en="Create projector link" /></button>
+      <div id="gw-out" class="gw-out" hidden></div>
+    </section>
+  </article>
+
+  <script>
+    type Row = [string, string, string, string, string, number, string];
+    type Item = { id?: string; title: string; artist?: string; youtubeUrl: string; audioUrl: string; repeat: string };
+    const $ = (id: string) => document.getElementById(id)!;
+    const items: Item[] = [];
+    let index: Row[] | null = null;
+
+    async function loadIndex(): Promise<Row[]> {
+      if (!index) index = (await (await fetch('/search-index.json')).json()) as Row[];
+      return index;
+    }
+    function renderList() {
+      $('gw-count').textContent = items.length ? `（${items.length} 首）` : '';
+      ($('gw-empty') as HTMLElement).hidden = items.length > 0;
+      const list = $('gw-list');
+      list.innerHTML = '';
+      items.forEach((it, i) => {
+        const li = document.createElement('li');
+        li.className = 'gw-item';
+        li.innerHTML = `
+          <div class="gw-item-head"><strong></strong><span class="gw-muted"></span>
+            <button type="button" data-act="up">上移</button>
+            <button type="button" data-act="del">删除</button></div>
+          <input class="gw-input" data-f="youtubeUrl" placeholder="YouTube 视频链接（可选，官方嵌入播放）">
+          <input class="gw-input" data-f="audioUrl" placeholder="爱赞美音频链接（可选：直链或页面链接）">
+          <select class="gw-input" data-f="repeat">
+            <option value="">这首不重复</option><option value="1">这首重复 1 次（共 2 遍）</option>
+            <option value="2">这首重复 2 次（共 3 遍）</option><option value="loop">这首单曲循环</option>
+          </select>`;
+        li.querySelector('strong')!.textContent = `${i + 1}. ${it.title}`;
+        li.querySelector('.gw-muted')!.textContent = it.id ? `${it.artist || ''} · 库内歌（配歌词）` : '只贴链接（无歌词，只有歌名屏+播放）';
+        li.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-f]').forEach((inp) => {
+          const f = inp.dataset.f as 'youtubeUrl' | 'audioUrl' | 'repeat';
+          inp.value = it[f];
+          inp.addEventListener('input', () => { it[f] = inp.value.trim(); });
+        });
+        li.querySelector('[data-act="del"]')!.addEventListener('click', () => { items.splice(i, 1); renderList(); });
+        li.querySelector('[data-act="up"]')!.addEventListener('click', () => {
+          if (i > 0) { [items[i - 1], items[i]] = [items[i]!, items[i - 1]!]; renderList(); }
+        });
+        list.appendChild(li);
+      });
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    $('gw-search').addEventListener('input', (e) => {
+      clearTimeout(timer);
+      const q = (e.target as HTMLInputElement).value.trim();
+      timer = setTimeout(async () => {
+        const box = $('gw-results');
+        box.innerHTML = '';
+        if (q.length < 1) return;
+        const rows = await loadIndex();
+        rows.filter((r) => r[1].includes(q) || r[2].includes(q) || r[3].includes(q)).slice(0, 12).forEach((r) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'gw-result';
+          b.textContent = `${r[1]} · ${r[3]}`;
+          b.addEventListener('click', () => {
+            if (!items.some((x) => x.id === r[0])) items.push({ id: r[0], title: r[1], artist: r[3], youtubeUrl: '', audioUrl: '', repeat: '' });
+            renderList();
+          });
+          box.appendChild(b);
+        });
+        if (!box.children.length) box.textContent = '没搜到，换个歌名试试。';
+      }, 250);
+    });
+    $('gw-add-link').addEventListener('click', () => {
+      const title = prompt('歌名（只贴链接的歌没有歌词，投屏只有歌名+播放）');
+      if (title?.trim()) { items.push({ title: title.trim(), youtubeUrl: '', audioUrl: '', repeat: '' }); renderList(); }
+    });
+    $('gw-create').addEventListener('click', async () => {
+      const out = $('gw-out') as HTMLElement;
+      out.hidden = false;
+      if (!items.length) { out.textContent = '先加至少一首歌。'; return; }
+      out.textContent = '生成中…';
+      try {
+        const res = await fetch('/api/mcp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0', id: 1, method: 'tools/call',
+            params: { name: 'create_worship_slides', arguments: {
+              title: ($('gw-title') as HTMLInputElement).value.trim() || '小组诗歌',
+              songs: items.map((it) => ({
+                ...(it.id ? { id: it.id } : { title: it.title }),
+                ...(it.youtubeUrl ? { youtubeUrl: it.youtubeUrl } : {}),
+                ...(it.audioUrl ? { audioUrl: it.audioUrl } : {}),
+                ...(it.repeat ? { repeat: it.repeat === 'loop' ? 'loop' : Number(it.repeat) } : {}),
+              })),
+              mode: ($('gw-mode') as HTMLSelectElement).value,
+              repeat: ($('gw-repeat') as HTMLSelectElement).value,
+              shuffle: ($('gw-shuffle') as HTMLInputElement).checked,
+              prePages: { verses: ($('gw-pre-verses') as HTMLInputElement).checked, quiet: ($('gw-pre-quiet') as HTMLInputElement).checked, phone: ($('gw-pre-phone') as HTMLInputElement).checked, welcome: ($('gw-pre-welcome') as HTMLInputElement).checked },
+            } },
+          }),
+        });
+        const body = await res.json();
+        const sc = body?.result?.structuredContent;
+        if (!sc || body.result.isError) {
+          out.textContent = `没生成：${sc?.error?.message || '请稍后再试'}`;
+          return;
+        }
+        const warns = (sc.sourceWarnings || []).map((w: { title: string; warning: string }) => `<p>⚠ ${w.title}：${w.warning}</p>`).join('');
+        const missing = (sc.missing || []).map((m: { title?: string; message: string }) => `<p>跳过 ${m.title || ''}：${m.message}</p>`).join('');
+        out.innerHTML = `<p><strong>投屏链接（电视打开这个）：</strong><br><a href="${sc.projectorUrl}" target="_blank" rel="noopener">${sc.projectorUrl}</a></p>
+          <p><a href="${sc.pptxUrl}">下载 PPTX</a> · 共 ${sc.totalSlides} 屏 · 30 天内有效</p>${warns}${missing}`;
+      } catch {
+        out.textContent = '网络出错，请稍后再试。';
+      }
+    });
+    renderList();
+  </script>
+
+  <style>
+    .gw-page { padding: 24px 16px 64px; max-width: 860px; margin: 0 auto; }
+    .gw-badge { color: var(--rating-filled); font-weight: 700; font-size: 13px; }
+    .gw-lead { color: var(--text-secondary); line-height: 1.7; }
+    .gw-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+    .gw-label { font-weight: 700; margin-top: 8px; }
+    .gw-input { width: 100%; box-sizing: border-box; min-height: 46px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text-primary); font-size: 15px; }
+    .gw-results { display: flex; flex-direction: column; gap: 6px; }
+    .gw-result { text-align: left; min-height: 44px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text-primary); cursor: pointer; font-size: 15px; }
+    .gw-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .gw-btn { min-height: 44px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text-primary); font-weight: 700; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+    .gw-h2 { margin: 14px 0 0; font-size: 18px; }
+    .gw-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+    .gw-item { border: 1px solid var(--border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .gw-item-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .gw-item-head button { min-height: 36px; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text-primary); cursor: pointer; }
+    .gw-muted { color: var(--text-secondary); font-size: 13px; }
+    .gw-create { min-height: 54px; border: 0; border-radius: 14px; background: var(--button-primary); color: var(--button-primary-text); font-size: 17px; font-weight: 800; cursor: pointer; margin-top: 10px; }
+    .gw-out { border-top: 1px solid var(--divider); padding-top: 12px; line-height: 1.7; word-break: break-all; }
+  </style>
+</Base>

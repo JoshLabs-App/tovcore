@@ -6,7 +6,12 @@ import { bookCode, parseChineseRef } from './bible.ts';
 
 type Bible = Record<string, Record<string, Record<string, string>>>;
 const DIR = path.resolve(process.cwd(), '../data/bible');
-const load = (f: string): Bible => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8')).books;
+// Public repo ships without the CUV new-punctuation text; passage() then
+// returns null for zh and pages fall back to showing the reference only.
+const load = (f: string): Bible => {
+  try { return JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8')).books; }
+  catch { return {}; }
+};
 const CUV = load('cuv-simp.json');
 const WEB = load('web-en.json');
 

@@ -1,0 +1,1 @@
+{"note": "Sample stub for the public repo. The real Bethel-system list is ops data injected on the deploy machine; do not deploy production with this stub.", "artists": {"Bethel Music": {"zh": "伯特利体系", "en": "Bethel system"}, "Jenn Johnson": {"zh": "伯特利体系", "en": "Bethel system"}}, "reasons": [{"zh": "样本", "en": "sample"}], "songs": {"bethel-1": 0}}

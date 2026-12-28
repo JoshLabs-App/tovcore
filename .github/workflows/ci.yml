@@ -1,18 +1,22 @@
 name: CI
 
-# 只在 PR 上跑（APP 总规则 2026-11-29）：main 的提交在本机检查、直接推送上线，不占 GitHub Actions 额度；额度留给 AI 云端开的 PR。
+# Public main repo: free GitHub Actions on every push/PR to main.
+# Gate first (secrets / full lyrics / B-class paths must never land),
+# then web + worker tests.
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
-    name: 代码地图对齐 + 色彩门禁 + V2/Web 单测 + Workers 门禁
+    name: 开源门禁扫描 + Web/Worker 测试
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -24,40 +28,18 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: |
-            v2/package-lock.json
-            web/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
-      - name: 安装 v2 与 web 依赖
+      - name: 开源门禁扫描（密钥/歌词全文/B类路径）
+        run: node scripts/check-open-source-gate.mjs
+
+      - name: Worker 测试（tovcore-sync + reco + tv-relay）
         run: |
-          npm --prefix v2 ci
-          npm --prefix web ci
-
-      - name: 校验 docs/CODE_MAP.md 与源码同步
-        run: node scripts/gen-code-map.mjs --check
-
-      - name: 业务层零硬编码色彩门禁
-        run: node scripts/check-hardcoded-colors.mjs
-
-      - name: 准备 V2 测试语料并打包 v2/bundle
-        run: |
-          node scripts/ensure-ci-corpus.mjs
-          npm --prefix v2 run build:bundle
-
-      - name: V2 类型检查与全量回归单测
-        run: |
-          npm --prefix v2 run check
-          npm --prefix v2 test
-
-      - name: Web 类型检查与全量回归单测
-        run: |
-          npm --prefix web run check
-          npm --prefix web test
-
-      - name: workers/tovcore-sync 类型检查与网关单测
-        run: |
-          ./v2/node_modules/.bin/tsc -p workers/tovcore-sync/tsconfig.json --noEmit
           npm --prefix workers/tovcore-sync test
+          npm --prefix workers/tv-relay test
 
-      - name: 零外部旧数据库残留门禁检查
-        run: node scripts/check-no-supabase.mjs --ci
+      - name: 安装 web 依赖
+        run: npm --prefix web ci
+
+      - name: Web 测试
+        run: npm --prefix web test

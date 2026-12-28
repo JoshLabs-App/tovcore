@@ -233,10 +233,11 @@ import FmtBar from '../components/FmtBar.astro';
         // App 里这个键换成「⚙ 设置」：回到设置页（风格、地址、遥控码），点「开始投屏」再进来（D-337 补，JOSHUA 2026-10-10）
         const inApp = new URLSearchParams(location.search).has('app');
         if (inApp) { fsBtn.classList.add('app'); fsBtn.textContent = t('⚙ 设置', '⚙ Settings'); fsBtn.setAttribute('aria-label', fsBtn.textContent); }
-        else if (!document.fullscreenEnabled) fsBtn.hidden = true;
-        fsBtn.addEventListener('click', (e) => { e.stopPropagation(); if (inApp) close(); else toggleFs(); }, { signal });
+        else if (!document.fullscreenEnabled) { fsBtn.textContent = t('✕ 退出', '✕ Exit'); fsBtn.setAttribute('aria-label', fsBtn.textContent); } // iPhone Safari 无元素全屏：这键直接退回设置页，不许找不到退出（JOSHUA 2026-12-27）
+        fsBtn.addEventListener('click', (e) => { e.stopPropagation(); if (inApp || !document.fullscreenEnabled) close(); else toggleFs(); }, { signal });
         stage.addEventListener('mousemove', wake, { signal });
-        if (!inApp) fsLabel();
+        stage.addEventListener('touchstart', wake, { signal, passive: true }); // 手机没 hover：触摸浮现退出键
+        if (!inApp && document.fullscreenEnabled) fsLabel();
         const close = () => { stage.hidden = true; document.body.classList.remove('showing'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
         const go = (d: number) => { at = Math.max(0, Math.min(slides.length - 1, at + d)); blank = false; draw(); };
         if (ch) ch.on('broadcast', { event: 'go' }, ({ payload }) => {

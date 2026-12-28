@@ -126,7 +126,7 @@ async function handleMcpMessage(msg: Record<string, unknown>, env: SyncEnv, auth
           version: SERVER_VERSION,
         },
         instructions:
-          'TovCore Remote MCP. 1) Call get_system_manifest or read tovcore://rubric for D-428 & 0-10 rules. 2) Use search_songs, search_by_scripture, get_song_detail, audit_setlist, find_similar_songs, and plan_worship_setlist for deep theological lookup & planning. 3) Write intents (propose_setlist_save, propose_playlist_patch, propose_live_queue) stage 1-tap confirmation cards only and never mutate user accounts directly. 4) To make projection slides, plan the setlist first, then call create_worship_slides with songIds and give the user the returned pptxUrl (download) and projectorUrl (TV/projector); never write lyrics yourself.',
+          'TovCore Remote MCP. 1) Call get_system_manifest or read tovcore://rubric for D-428 & 0-10 rules. 2) Use search_songs, search_by_scripture, get_song_detail, audit_setlist, find_similar_songs, and plan_worship_setlist for deep theological lookup & planning. 3) Write intents (propose_setlist_save, propose_playlist_patch, propose_live_queue) stage 1-tap confirmation cards only and never mutate user accounts directly. 4) To make projection slides, plan the setlist first, then call create_worship_slides with songIds and give the user the returned pptxUrl (download) and projectorUrl (TV/projector); never write lyrics yourself. For group worship （小组诗歌）, pass per-song youtubeUrl （官方嵌入） or audioUrl （爱赞美直链/页面链接） in songs/sources — projectorUrl then includes playback controls with big lyrics.',
       });
     case 'ping':
       return rpcOk(id, {});

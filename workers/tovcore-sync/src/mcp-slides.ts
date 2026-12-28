@@ -10,8 +10,10 @@ import { getCommunitySongsByIdsD1 } from './community-d1.ts';
 import { loadHotIndex, toolResult } from './mcp-catalog.ts';
 import { formatHotRow } from './mcp-songs.ts';
 import { buildPptx, type PptxSlide } from './pptx.ts';
-import { SLIDE_EFFECTS, canonicalThemeId, nextSongTheme, pickSongTheme, resolveThemeArg, themeOf, type SlideThemeId } from './slide-themes.ts';
+import { SLIDE_EFFECTS, canonicalThemeId, effectNo, nextSongTheme, pickSongTheme, resolveThemeArg, retiredEffectOf, themeOf, type SlideThemeId } from './slide-themes.ts';
 import { projectorHtml } from './slide-projector.ts';
+import { parsePlayback, parseSongEntries, resolveGroupSource, type GroupDeckSong, type PlaybackOptions } from './group-sources.ts';
+import { GOLDEN_VERSES, parsePrePages, separateHome, type PrePagesConfig } from './pre-pages.ts';
 import { CORS_HEADERS, jsonResponse, randomHex, type ActiveSessionAuth, type SyncEnv } from './types.ts';
 
 export const SLIDE_DECK_TTL_MS = 30 * 24 * 3600 * 1000;
@@ -21,12 +23,10 @@ export const SLIDE_RATE_ANON_PER_HOUR = 10;
 export const SLIDE_RATE_AUTH_PER_HOUR = 60;
 const MAX_BODY_CHARS = 20000;
 const MAX_DECK_JSON_BYTES = 512 * 1024;
-
 // ── 分屏（同 lyrics.ts D-190/D-194）──
 export const MAX_LINES = 6;
 const LABEL =
   /^\s*[\[【(（]?\s*((?:前|预)?副歌|主歌|导歌|桥段|间奏|前奏|尾奏|尾声|结尾|重复|(?:pre-?)?chorus|verse|bridge|refrain|intro|outro|tag|interlude|ending|coda|후렴|절|サビ)\s*[0-9一二三四五六ⅠⅡⅢⅣ]*\s*[\]】)）]?\s*[:：]?\s*$/i;
-
 export function splitEven<T>(lines: T[]): T[][] {
   const k = Math.ceil(lines.length / MAX_LINES);
   if (k <= 1) return [lines];
@@ -40,16 +40,13 @@ export function splitEven<T>(lines: T[]): T[][] {
   }
   return out;
 }
-
 const isChorus = (l: string | null | undefined) =>
   !!l && /副歌|chorus|refrain|후렴|サビ/i.test(l) && !/^(前|预|pre)/i.test(l);
-
 export interface LyricStanza {
   label?: string;
   lines: string[];
   chorus: boolean;
 }
-
 /** 一段一屏、超 6 行平均切、段名不上屏（只留 chorus 标记） */
 export function lyricStanzas(body: string): LyricStanza[] {
   const out: LyricStanza[] = [];
@@ -72,18 +69,15 @@ export function lyricStanzas(body: string): LyricStanza[] {
   }
   return out.filter((s) => s.lines.length);
 }
-
 // ── 版权/词曲译署名：不占一页，抽成歌名屏底部小字（2026-12-27 JOSHUA：「版权那些，就要很小，不需要专门一页」）──
 const CREDIT_LINE =
   /^\s*(词曲|曲词|作词|作曲|词|曲|译词|译|翻译|编曲|主唱|演唱|原唱|制作人?|出品|版权|lyrics|music|words|written by|arranged by|ccli)\s*[^:：]{0,24}[:：]/i;
 const COPYRIGHT_LINE =
   /(版权(属|所有|归)|获准使用|public domain|all rights reserved|arrangement copyright|copyright\s*(©|\(c\)|\d{4})|©\s*\d{4})/i;
-
 export function isCreditLine(line: string): boolean {
   const l = String(line || '').trim();
   return CREDIT_LINE.test(l) || COPYRIGHT_LINE.test(l);
 }
-
 /** 把歌词段里的署名/版权行抽出来：整段都是署名的段整段抽走，混排的只抽署名行，正文不动 */
 export function splitCredits(stanzas: LyricStanza[]): { stanzas: LyricStanza[]; credits: string[] } {
   const credits: string[] = [];
@@ -211,9 +205,12 @@ export function seedPptBody(lyrics: string, lang: string): string {
 // ── deck 存储 ──
 export interface DeckSlide extends PptxSlide {
   songId?: string;
+  prePage?: string; // 聚会前页标记（D-545）：verses/quiet/phone/welcome，PPTX 不含
 }
 export interface SlideDeck {
   deckId: string;
+  groupSongs?: GroupDeckSong[]; playback?: PlaybackOptions; // 小组诗歌+看视频/重复（D-544）
+  prePages?: PrePagesConfig; // 聚会前页（D-545）默认金句+安静+关手机
   title: string;
   theme: string;
   slides: DeckSlide[];
@@ -352,13 +349,17 @@ function deckResult(deck: SlideDeck, extra: Record<string, unknown> = {}) {
     effect: deck.theme,
     effectLibrary: SLIDE_EFFECTS,
     ...deckUrls(deck.deckId),
-    totalSlides: normalizeDeckSlides(deck.slides, deck.theme).length,
+    totalSlides: normalizeDeckSlides(deck.slides, deck.theme).filter((x) => !x.prePage).length, // 只算诗歌屏，首页不计
+    prePages: deck.prePages ?? null,
     songs: deck.songs,
     missing: deck.missing,
     createdAt: new Date(deck.createdAt).toISOString(),
     expiresAt: new Date(deck.expiresAt).toISOString(),
-    nextStep:
-      '把 pptxUrl 交给用户下载，或把 projectorUrl 在电视/投影打开投屏（键盘方向键/点击翻页）。missing 里的歌没有可用歌词，已跳过，不要自己补写歌词。',
+    ...(deck.groupSongs?.length ? { groupMode: true, groupSongs: deck.groupSongs, ...(deck.playback ? { playback: deck.playback } : {}),
+      sourceWarnings: deck.groupSongs.filter((g) => g.source.warning).map((g) => ({ songId: g.songId, title: g.title, warning: g.source.warning })) } : {}),
+    nextStep: deck.groupSongs?.length
+      ? '小组诗歌模式：把 projectorUrl 在电视/投影打开——先是首页经文页（金句轮换+安静/关手机提醒，prePages 可关），按方向键/空格或点击画面进歌词大字投屏 + 播放控制，诗歌页可一键回首页（播放/暂停、上一首/下一首、进度条、YouTube/爱赞美音频源切换，翻页手动为主、可选按进度粗对齐自动翻）。组长一台设备控制即可。missing 里的歌已跳过，不要自己补写歌词；sourceWarnings 里的链接没解析出直链，请用户手填 audioUrl 直链后重建。'
+      : '把 pptxUrl 交给用户下载，或把 projectorUrl 在电视/投影打开投屏（先首页经文页，按方向键/空格或点击画面进诗歌，键盘方向键/点击翻页，可一键回首页）。missing 里的歌没有可用歌词，已跳过，不要自己补写歌词。',
     ...extra,
   });
 }
@@ -482,38 +483,21 @@ export interface SlidesCaller {
   creatorKey: string; // user:<id> 或 ip:<hash> 或 anon:unknown
 }
 
-function parseSongIds(args: Record<string, unknown>): string[] {
-  const raw: unknown[] = Array.isArray(args.songIds)
-    ? args.songIds
-    : Array.isArray(args.songs)
-      ? args.songs
-      : [];
-  const ids = raw
-    .map((x) => {
-      if (typeof x === 'string') return x.trim();
-      if (x && typeof x === 'object') {
-        const o = x as Record<string, unknown>;
-        return String(o.id || o.songId || '').trim();
-      }
-      return '';
-    })
-    .filter(Boolean);
-  return [...new Set(ids)];
-}
-
 export async function createWorshipSlides(
   env: SyncEnv,
   args: Record<string, unknown>,
   auth: ActiveSessionAuth | null,
   caller: SlidesCaller,
 ) {
-  if ('lyrics' in args || 'lyricBody' in args) {
+  const songsArg = Array.isArray(args.songs) ? args.songs : [];
+  if ('lyrics' in args || 'lyricBody' in args ||
+    songsArg.some((x) => x && typeof x === 'object' && ('lyrics' in (x as object) || 'lyricBody' in (x as object)))) {
     return toolResult(
       { error: { code: 'LYRICS_NOT_ACCEPTED', message: '歌词不接受 AI 传入，只从 TovCore PPT 版/歌词数据取。请只传 songIds。' } },
       true,
     );
   }
-  const songIds = parseSongIds(args);
+  const entries = parseSongEntries(args), songIds = entries.filter((e) => !e.linkOnly).map((e) => e.id);
   const scriptureRaw = args.scripture;
   const scripture =
     typeof scriptureRaw === 'string'
@@ -524,15 +508,15 @@ export async function createWorshipSlides(
             text: String((scriptureRaw as Record<string, unknown>).text || '').trim().slice(0, 1000),
           }
         : { reference: '', text: '' };
-  if (!songIds.length && !scripture.reference && !scripture.text) {
+  if (!entries.length && !scripture.reference && !scripture.text) {
     return toolResult(
       { error: { code: 'INVALID_ARGS', message: 'songIds (1..20) is required (or provide scripture). 先用 plan_worship_setlist 排歌单再传 songIds。' } },
       true,
     );
   }
-  if (songIds.length > SLIDE_MAX_SONGS) {
+  if (entries.length > SLIDE_MAX_SONGS) {
     return toolResult(
-      { error: { code: 'INVALID_ARGS', message: `songIds 最多 ${SLIDE_MAX_SONGS} 首，收到 ${songIds.length} 首。` } },
+      { error: { code: 'INVALID_ARGS', message: `歌单最多 ${SLIDE_MAX_SONGS} 首，收到 ${entries.length} 首。` } },
       true,
     );
   }
@@ -604,8 +588,10 @@ export async function createWorshipSlides(
     } catch { /* 兜底失败按未收录处理 */ }
   }
 
+  for (const e of entries) if (e.source.pageUrl && !e.source.audioUrl) e.source = await resolveGroupSource(e.source); // 爱赞美页面→直链，只解析不下载
   const candidates = songIds.length ? await lyricCandidates(env, songIds) : new Map();
   const quietTheme: SlideThemeId = theme === 'auto' ? 'pure-black' : theme;
+  const prePages = parsePrePages(args); // 聚会前=独立首页（D-545 追加三），不进诗歌屏序；prePages:false 全关直达诗歌
   const slides: DeckSlide[] = [{ kind: 'title', title, subtitle: scripture.reference || undefined, theme: quietTheme }];
   if (scripture.text) {
     const lines = scripture.text.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -616,10 +602,12 @@ export async function createWorshipSlides(
   const songs: Array<Record<string, unknown>> = [];
   const missing: Array<Record<string, unknown>> = [];
   const prevSongThemes: SlideThemeId[] = []; // auto 相邻必换风格；指定 theme 不轮换
-  for (const songId of songIds) {
-    const m = meta.get(songId);
-    const cand = pickCandidate(candidates.get(songId) || [], pref);
-    if (!cand) {
+  const groupSongs: GroupDeckSong[] = [];
+  for (const entry of entries) {
+    const songId = entry.id;
+    const m = meta.get(songId) || (entry.title ? { title: entry.title, artist: entry.artist || '' } : undefined);
+    const cand = entry.linkOnly ? null : pickCandidate(candidates.get(songId) || [], pref);
+    if (!cand && entry.source.kind === 'none') {
       missing.push({
         songId,
         title: m?.title,
@@ -628,9 +616,9 @@ export async function createWorshipSlides(
       });
       continue;
     }
-    const body = cand.source === 'ppt' ? cand.body : seedPptBody(cand.body, cand.lang);
-    const { stanzas, credits } = splitCredits(lyricStanzas(body));
-    if (!stanzas.length) {
+    const body = cand ? (cand.source === 'ppt' ? cand.body : seedPptBody(cand.body, cand.lang)) : '';
+    const { stanzas, credits } = cand ? splitCredits(lyricStanzas(body)) : { stanzas: [], credits: [] as string[] };
+    if (cand && !stanzas.length && entry.source.kind === 'none') {
       missing.push({ songId, title: m?.title, reason: 'no_lyrics', message: '歌词为空，已跳过' });
       continue;
     }
@@ -640,7 +628,7 @@ export async function createWorshipSlides(
         ? nextSongTheme(pickSongTheme({ tempo: m?.tempo, themes: m?.themes, title: songTitle }), prevSongThemes)
         : theme;
     prevSongThemes.push(songTheme);
-    slides.push({
+    const firstSlide = slides.length; slides.push({
       kind: 'title',
       title: songTitle,
       subtitle: m?.artist || undefined,
@@ -649,16 +637,21 @@ export async function createWorshipSlides(
       songId,
     });
     for (const z of stanzas) slides.push({ kind: 'lyrics', lines: z.lines, chorus: z.chorus, theme: songTheme, songId });
+    if (entry.source.kind !== 'none')
+      groupSongs.push({ songId, title: songTitle, artist: m?.artist || undefined, source: entry.source, firstSlide, slideCount: stanzas.length + 1, ...(entry.repeat ? { repeat: entry.repeat } : {}) });
     songs.push({
       songId,
       title: songTitle,
       artist: m?.artist || undefined,
-      lang: cand.lang,
-      source: cand.source,
-      authorName: cand.authorName || undefined,
+      lang: cand?.lang,
+      source: cand?.source ?? 'link-only',
+      ...(entry.source.kind !== 'none' ? { playSource: entry.source } : {}),
+      ...(cand ? {} : { noLyrics: true, message: '无库内歌词：只有歌名屏+播放；要投歌词请配库内歌曲 id' }),
+      authorName: cand?.authorName || undefined,
       credits: credits.length ? credits.join(' · ') : undefined,
       theme: songTheme,
       effect: songTheme,
+      effectNo: effectNo(songTheme),
       effectZh: themeOf(songTheme).zh,
       pace: themeOf(songTheme).pace,
       slideCount: stanzas.length + 1,
@@ -687,6 +680,8 @@ export async function createWorshipSlides(
     deckId: `d_${randomHex(16)}`,
     title,
     theme,
+    ...(groupSongs.length ? { groupSongs, ...(parsePlayback(args) ? { playback: parsePlayback(args) } : {}) } : {}),
+    prePages,
     slides,
     songs,
     missing,
@@ -720,7 +715,9 @@ export async function createWorshipSlides(
     }
     return toolResult({ error: { code: 'DECK_STORE_FAILED', message: '投影片保存失败，请稍后再试。' } }, true);
   }
+  const retired = retiredEffectOf(args.effect ?? args.theme);
   return deckResult(deck, {
+    ...(retired ? { effectNote: `指定效果 ${retired.from} 已撤下（太晃），已自动改用 ${effectNo(retired.to)} ${themeOf(retired.to).zh}（${retired.to}）` } : {}),
     authenticated: Boolean(auth),
     rateLimitPerHour: rateLimit,
     ...(idem ? { idempotency_key: idem } : {}),
@@ -742,6 +739,11 @@ export async function handleSlidesRoute(request: Request, env: SyncEnv, subPath:
   }
   const deck = JSON.parse(row.deck_json) as SlideDeck;
   deck.slides = normalizeDeckSlides(deck.slides, deck.theme);
+  const sep = separateHome(deck.slides, deck.prePages); deck.slides = sep.slides; deck.prePages = sep.prePages; // 旧 deck 剥离成首页
+  for (const g of deck.groupSongs || []) { // 归一化后重算歌词屏范围
+    const idx = deck.slides.findIndex((x) => x.songId === g.songId);
+    if (idx >= 0) { g.firstSlide = idx; g.slideCount = deck.slides.filter((x) => x.songId === g.songId).length; }
+  }
   for (const song of deck.songs) {
     if (typeof song.songId === 'string') {
       const own = deck.slides.filter((x) => x.songId === song.songId);
@@ -751,6 +753,7 @@ export async function handleSlidesRoute(request: Request, env: SyncEnv, subPath:
         // preview 反映实际分配（含旧 deck 映射+轮换）
         song.theme = own[0].theme;
         song.effect = own[0].theme;
+        song.effectNo = effectNo(own[0].theme);
         song.effectZh = themeOf(own[0].theme).zh;
         song.pace = themeOf(own[0].theme).pace;
       }
@@ -764,6 +767,8 @@ export async function handleSlidesRoute(request: Request, env: SyncEnv, subPath:
       effect: deck.theme,
       effectLibrary: SLIDE_EFFECTS,
       totalSlides: deck.slides.length,
+      prePages: deck.prePages ?? null,
+      ...(deck.groupSongs?.length ? { groupMode: true, groupSongs: deck.groupSongs, ...(deck.playback ? { playback: deck.playback } : {}) } : {}),
       songs: deck.songs,
       missing: deck.missing,
       slides: deck.slides,
@@ -772,7 +777,7 @@ export async function handleSlidesRoute(request: Request, env: SyncEnv, subPath:
     });
   }
   if (m[2] === '.pptx') {
-    const bytes = buildPptx(deck.slides, { theme: deck.theme, deckTitle: deck.title });
+    const bytes = buildPptx(deck.slides.filter((x) => !x.prePage), { theme: deck.theme, deckTitle: deck.title }); // 聚会前页只投屏不进 PPTX
     const fileName = `${deck.title.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'TovCore投影片'}.pptx`;
     return new Response(request.method === 'HEAD' ? null : (bytes as BodyInit), {
       headers: {

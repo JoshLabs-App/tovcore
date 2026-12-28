@@ -12,12 +12,20 @@ metadata, theology evaluations, and scripture mapping for 42,986 songs live
 on the server; the AI is the mouth and brain, TovCore is the worship
 foundation. Projection is just a link — open it on a TV and it plays.
 
+> **主仓地位 / Main repository**：本仓（JoshLabs-App/tovcore，原 tovcore-oss）自
+> 2026-12-27 起是 TovCore 的主仓，开发与 CI 都在这里；原私有仓（现 JoshLabs-App/tovcore-old）冻结为
+> 数据/密钥备份。线上 tovcore.com 由维护者 Mac 本机直传部署，密钥与
+> 账号标识永不进仓（配置中为 `YOUR_*` 占位，部署时本机注入）。
+> This repo is the main TovCore repository; production is deployed
+> directly from the maintainer's Mac, and secrets/account IDs never
+> enter the repo (see `docs/OPEN-SOURCE-SYNC.md`).
+
 ## 能做什么 / What it does
 
 - **MCP 工具（14 个）**：按经文/主题找歌、排歌单、神学体检、
   `create_worship_slides` 一句话生成投影片（PPTX 下载 + 电视投屏链接）
-- **效果库**：8 种大动态背景效果（几何、霓虹、光轨、彩绘玻璃、星尘、
-  水波、余烬、极光），相邻歌曲自动换风格，展示页 `/slides/effects/`
+- **效果库**：E01–E29 编号（E15 已撤，共 27 种 + 纯黑）大动态背景效果，
+  相邻歌曲自动换风格，展示页 `/slides/effects/`
 - **播放**：YouTube 官方嵌入播放，不托管音频
 - **TV 版 / 投屏 / 小组同屏**：电视浏览器打开即全屏歌词
 

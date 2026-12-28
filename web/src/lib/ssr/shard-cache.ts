@@ -16,7 +16,12 @@ export function cacheDir(): string | null {
 }
 
 export function inputFingerprint(extra: () => unknown): string {
-  const git = (...a: string[]) => execFileSync('git', ['-C', ROOT, ...a], { maxBuffer: 1 << 30 });
+  // Outside a git checkout (tarball/CI cache miss) fall back to empty:
+  // fingerprint then rests on extra() alone instead of crashing the build.
+  const git = (...a: string[]) => {
+    try { return execFileSync('git', ['-C', ROOT, ...a], { maxBuffer: 1 << 30 }); }
+    catch { return Buffer.alloc(0); }
+  };
   const h = createHash('sha256');
   h.update(git('ls-files', '-s', '--', ...PATHS)); // 已提交内容的 blob 哈希
   // 改过没提交的、不进 git 的（部署时从库里拉的 data/*.json）：按实际内容算

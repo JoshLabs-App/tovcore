@@ -135,6 +135,58 @@ function para(text: string, sizePt: number, color: string, bold = false, spaceAf
   );
 }
 
+
+// ── PPT 字号（2026-12-27 JOSHUA「好像还是太小，但是也要防长句撑爆屏幕」
+//    +「太长，就自动断行或者缩小它？」）：短句大字；长句先在标点/语义处断行，
+//    断行后仍超宽/超高再逐级缩小（下限 24pt），不撑爆不裁切。 ──
+function lineUnits(s: string): number {
+  let u = 0;
+  for (const ch of s) u += ch.charCodeAt(0) > 0x2e7f ? 1 : ch === ' ' ? 0.32 : 0.55;
+  return u;
+}
+function breakAtPpt(s: string): number {
+  const mid = s.length / 2;
+  let best = -1, bestScore = 1e9;
+  for (let k = 2; k < s.length - 1; k++) {
+    const c = s[k - 1];
+    let pen: number | null = null;
+    if ('，。；：、,.!?！？;:)）」』'.includes(c)) pen = 0;
+    else if (c === ' ') pen = 1;
+    else if ('的了是在和与之'.includes(c)) pen = 3;
+    if (pen === null) continue;
+    const score = Math.abs(k - mid) * 2 + pen * 4;
+    if (score < bestScore) { bestScore = score; best = k; }
+  }
+  return best;
+}
+function wrapPptLine(s: string, maxUnits: number, out: string[]): void {
+  if (lineUnits(s) <= maxUnits || s.length <= 4) { out.push(s); return; }
+  let k = breakAtPpt(s);
+  if (k < 0) {
+    k = Math.max(2, Math.floor(s.length / 2));
+    while (k > 2 && lineUnits(s.slice(0, k)) > maxUnits) k--;
+  }
+  wrapPptLine(s.slice(0, k).trimEnd(), maxUnits, out);
+  wrapPptLine(s.slice(k).trimStart(), maxUnits, out);
+}
+/** 按中间 75% 盒宽（10in=720pt，左右各留 12.5%）与约 78% 盒高（≈421pt）拟合：断行优先，仍超再缩字。 */
+export function fitPptText(lines: string[], basePt: number): { lines: string[]; sizePt: number } {
+  let size = basePt;
+  let wrapped = lines;
+  for (let it = 0; it < 10; it++) {
+    const maxUnits = 720 / size;
+    wrapped = [];
+    for (const l of lines) wrapPptLine(l, maxUnits, wrapped);
+    const widest = Math.max(1, ...wrapped.map(lineUnits));
+    const byW = 720 / widest;
+    const byH = 421 / (wrapped.length * 1.3);
+    const next = Math.min(size, byW, byH);
+    if (next >= size - 0.5 || size <= 24) break;
+    size = Math.max(24, next);
+  }
+  return { lines: wrapped, sizePt: Math.round(size * 2) / 2 };
+}
+
 function fxShape(
   id: number, fx: string, geom: string, x: number, y: number, cx: number, cy: number,
   color: string, alphaPct: number, rotDeg = 0, lineColor?: string,
@@ -188,7 +240,7 @@ function effectShapes(th: ReturnType<typeof themeOf>): string[] {
     add('ellipse', -3657600, EMU_H - 5486400, 12801600, 8229600, th.glow2, 54);
     add('ellipse', 4572000, EMU_H - 4572000, 10972800, 7315200, th.glow, 58);
     add('ellipse', 1828800, EMU_H - 3200400, 8229600, 5486400, th.accent, 30);
-  } else if (fx === 'aurora') {
+  } else if (fx.startsWith('aurora')) {
     // 紫绿大光幕色带：两幅超大光幕从上方垂落大半页
     add('ellipse', -2743200, -5486400, 12801600, 8229600, th.glow, 56);
     add('rect', -914400, -1828800, 6400800, 6400800, th.glow2, 34, 8);
@@ -238,22 +290,27 @@ function effectShapes(th: ReturnType<typeof themeOf>): string[] {
     add('ellipse', -2743200, EMU_H - 4572000, EMU_W + 5486400, 7315200, th.accent, 44);
     add('ellipse', -3657600, -3657600, 12801600, 7315200, th.glow, 56);
     add('ellipse', 3657600, -1828800, 10972800, 6400800, th.glow2, 42);
-  } else if (fx === 'tunnel') {
-    // 几何隧道：三层大框嵌套推进
-    add('rect', -914400, -914400, EMU_W + 1828800, EMU_H + 1828800, th.glow, 14, 0, th.glow2);
-    add('rect', 1828800, 914400, 8534400, 5029200, th.glow2, 12, 0, th.accent);
-    add('rect', 3657600, 1828800, 4876800, 3200400, th.accent, 16, 0, th.glow2);
   } else if (fx === 'prism') {
-    // 棱镜光：大三角 + 两条彩虹大光带斜切
-    add('triangle', 914400, 1371600, 4572000, 4114800, th.glow, 40, 0, th.accent);
-    add('rect', 4572000, 914400, 8229600, 914400, th.glow2, 44, 12);
-    add('rect', 4572000, 3657600, 8229600, 914400, th.accent, 38, -8);
+    // 棱镜光（追加八细节修正）：入射白光带接到三角左面，七色光谱带从右面出射，
+    // 三角压在接点上无断口；七色用一条七段渐变大带（红橙黄绿青蓝紫），形状数不膨胀
+    add('rect', 0, 3200400, 5029200, 502920, th.accent, 72); // 入射白光：左缘→左面并延入三角内作内部光路，接上七色带
+    const stops = ['EF4444', 'F97316', 'FACC15', '22C55E', '06B6D4', '3B82F6', '8B5CF6']
+      .map((c, k) => `<a:gs pos="${Math.round((k / 6) * 100000)}"><a:srgbClr val="${c}"><a:alpha val="62000"/></a:srgbClr></a:gs>`)
+      .join('');
+    S.push(
+      `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Fx-prism-spectrum"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>` +
+        `<p:spPr><a:xfrm rot="${12 * 60000}"><a:off x="3931920" y="2926080"/><a:ext cx="8686800" cy="2011680"/></a:xfrm>` +
+        `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>` +
+        `<a:gradFill rotWithShape="1"><a:gsLst>${stops}</a:gsLst><a:lin ang="${90 * 60000}" scaled="1"/></a:gradFill>` +
+        `<a:ln><a:noFill/></a:ln></p:spPr></p:sp>`,
+    ); // 七色带左端压进三角右面内，出射无断口
+    add('triangle', 914400, 1371600, 4572000, 4114800, th.glow, 34, 0, th.accent);
   } else if (fx === 'golden-wave') {
     // 金波：三层金色大波浪带铺满下半页
     add('wave', -1828800, 1371600, EMU_W + 3657600, 4572000, th.glow, 48);
     add('wave', -1828800, 3200400, EMU_W + 3657600, 4114800, th.glow2, 40);
     add('wave', -1828800, 5029200, EMU_W + 3657600, 3200400, th.accent, 30);
-  } else if (fx === 'painted') {
+  } else if (['painted', 'watercolor', 'impasto', 'ink-wash', 'sunset-painted', 'ocean-painted'].includes(fx)) {
     // 彩绘笔触：三道超大笔触色块斜抹整页
     add('roundRect', -1828800, 457200, EMU_W + 3657600, 1828800, th.glow, 46, -6);
     add('roundRect', -1828800, 2743200, EMU_W + 3657600, 1828800, th.glow2, 42, 4);
@@ -280,16 +337,18 @@ function slideXml(slide: PptxSlide, deckTheme: string): string {
   const sub = th.sub;
   const shapes: string[] = effectShapes(th);
   if (slide.kind === 'title') {
-    const paras = [para(slide.title || '', 48, fg, true, 18)];
-    if (slide.subtitle) paras.push(para(slide.subtitle, 22, sub));
-    shapes.push(textBox(2, 'Title', 457200, 2286000, EMU_W - 914400, 2286000, paras.join('')));
+    const t = fitPptText([slide.title || ''], 54);
+    const paras = t.lines.map((l) => para(l, t.sizePt, fg, true, 18));
+    if (slide.subtitle) paras.push(para(slide.subtitle, 24, sub));
+    shapes.push(textBox(2, 'Title', 1524000, 2286000, 9144000, 2286000, paras.join(''))); // 中间 75% 宽
   } else {
     const lines = slide.lines || [];
-    const size = lines.length <= 4 ? 40 : 36;
-    const paras = lines.map((l) => para(l, size, fg)).join('');
-    shapes.push(textBox(2, 'Lyrics', 457200, 365760, EMU_W - 914400, EMU_H - 731520, paras));
+    const base = lines.length <= 2 ? 48 : lines.length <= 4 ? 44 : lines.length <= 6 ? 38 : 33;
+    const fit = fitPptText(lines, base);
+    const paras = fit.lines.map((l) => para(l, fit.sizePt, fg)).join('');
+    shapes.push(textBox(2, 'Lyrics', 1524000, 754380, 9144000, 5349240, paras)); // 中间 75% 宽 × 约 78% 高
     if (slide.subtitle) {
-      shapes.push(textBox(3, 'Ref', 457200, EMU_H - 640080, EMU_W - 914400, 457200, para(slide.subtitle, 18, sub)));
+      shapes.push(textBox(3, 'Ref', 1524000, EMU_H - 640080, 9144000, 457200, para(slide.subtitle, 18, sub)));
     }
   }
   if (slide.footer) {
