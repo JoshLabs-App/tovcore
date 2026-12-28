@@ -44,7 +44,7 @@ const extArrowSvg = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none"
     :global(body:has(.desktop-tools) #player) { width: min(100%,820px); left: 50%; right: auto; transform: translateX(-50%); bottom: 56px; }
     :global(body:has(.desktop-tools) .mini) { margin: 0; padding: 12px 18px; border-radius: 0; }
     :global(body:has(.desktop-tools) .tabbar) { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); position: fixed; width: min(100%,820px); left: 50%; transform: translateX(-50%); bottom: 0; z-index: 30; min-height: 56px; background: var(--surface); border-top: 1px solid var(--border); }
-    :global(body:has(.desktop-tools) .tabbar a) { display: flex; justify-content: center; align-items: center; color: var(--text-secondary); text-decoration: none; }
+    :global(body:has(.desktop-tools) .tabbar a) { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; padding: 4px 0; color: var(--text-secondary); text-decoration: none; }
     :global(body:has(.desktop-tools) .tabbar a.on) { color: var(--link); }
     :global(body:has(.desktop-tools[data-radio]) main) { max-width: 420px; }
   }
@@ -64,7 +64,9 @@ const extArrowSvg = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none"
     .desktop-bottom { display: grid; gap: 10px; margin-top: auto; padding: 32px 12px 0; }
     :global(body:has(.desktop-tools:not([data-radio])) main) { width: calc(100% - 224px); margin: 0 0 0 224px; max-width: none; min-height: 100dvh; padding-top: 10px; padding-bottom: 150px; }
     :global(body:has(.desktop-tools:not([data-radio])) main .wrap) { max-width: 1120px; padding-inline: 32px; }
-    :global(body:has(.desktop-tools:not([data-radio])) .tabbar) { display: none; }
+    /* 宽屏已有带标签侧栏，底部图标栏重复，去掉（用户体验 P1 去重）；播放器贴底 */
+    :global(body:has(.desktop-tools) .tabbar) { display: none !important; }
+    :global(body:has(.desktop-tools) #player) { bottom: 0; }
     :global(body:has(.desktop-tools:not([data-radio])) #player) { left: 224px; right: 0; bottom: 0; width: auto; transform: none; }
     :global(body:has(.desktop-tools:not([data-radio])) .mini) { max-width: none; border-radius: 0; border-inline: 0; padding: 14px 32px; }
     :global(body:has(.desktop-tools:not([data-radio])) .mini .m-open) { max-width: 55%; }
