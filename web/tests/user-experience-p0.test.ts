@@ -38,3 +38,12 @@ test('fullscreen always shows play/pause and back-to-list, Esc exits', () => {
   assert.match(mini, /小窗播放/);
   assert.ok(!mini.includes('悬浮'));
 });
+
+test('desktop first screen shows list; back-to-list not covered by gesture layer', () => {
+  const radio = read('../src/components/RadioScreen.astro');
+  assert.match(radio, /@media \(min-width: 641px\) \{[^}]*--radio-stage-h: max\(360px, min\(56dvh/, 'desktop stage not full height');
+  const full = read('../src/components/FullLayer.astro');
+  assert.match(full, /html\.a-full\.fz-audio-lyrics\) \.fz-fg \{ pointer-events: none; \}/, 'gesture layer does not cover audio-fullscreen buttons');
+  const player = read('../src/scripts/player.ts');
+  assert.match(player, /querySelector<HTMLElement>\('\.rd-home-song'\)/, 'exit scrolls to first list item');
+});
