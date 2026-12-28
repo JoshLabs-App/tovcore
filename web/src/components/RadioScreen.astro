@@ -306,7 +306,7 @@ const homeSongs = pool7.filter((s) => s.hasMp3).slice().sort((a, b) => (b.theo ?
     :global(body:has([data-page='radio']:not([data-training])) .mini) { margin: 0; padding: 8px 10px; gap: 2px; border-radius: 0; }
     :global(body:has([data-page='radio']:not([data-training])) .mini .ib) { width: 40px; }
     :global(body:has([data-page='radio']:not([data-training])) .tabbar) { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); position: fixed; width: 420px; left: 50%; transform: translateX(-50%); bottom: 0; z-index: 30; min-height: 56px; background: var(--surface); border-top: 1px solid var(--border); }
-    :global(body:has([data-page='radio']:not([data-training])) .tabbar a) { display: flex; justify-content: center; align-items: center; color: var(--text-secondary); text-decoration: none; }
+    :global(body:has([data-page='radio']:not([data-training])) .tabbar a) { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; padding: 4px 0; color: var(--text-secondary); text-decoration: none; }
     :global(body:has([data-page='radio']:not([data-training])) .tabbar a.on) { color: var(--link); }
   }
   .rd-sv > .rd-dt, .rd-sv-two, .rd-sv-empty { display: none; }
