@@ -594,9 +594,8 @@ import SeasonTag from './SeasonTag.astro';
   /* 电台页电脑上播放条居中用了 transform（RadioScreen），fixed 的全屏页会被困在播放条里；全屏时去掉，层级抬到字幕 / 模糊层（FullLayer 61，在后面）之下、页面之上 */
   :global(html.a-full) .pl { transform: none !important; z-index: 61; }
   :global(html.a-full) .afull { display: flex; position: fixed; inset: 0; z-index: 61; align-items: center; gap: 5vw; padding: 24px 6vw calc(24px + env(safe-area-inset-bottom)); background: #15131d; color: #fff; }
-  :global(html.fz-audio-lyrics) .af-cv, :global(html.fz-audio-lyrics) .af-k,
-  :global(html.fz-audio-lyrics) .af-seek, :global(html.fz-audio-lyrics) .af-ctl,
-  :global(html.fz-audio-lyrics) .af-info { position: absolute; top: 16px; left: 24px; right: 120px; }
+  :global(html.fz-audio-lyrics) .af-cv, :global(html.fz-audio-lyrics) .af-k { display: none; }
+  :global(html.fz-audio-lyrics) .af-info { position: absolute; top: calc(72px + env(safe-area-inset-top)); left: 24px; right: 120px; }
   :global(html.fz-audio-lyrics) .af-t { font-size: 18px; }
   :global(html.fz-audio-lyrics) .af-a { font-size: 13px; }
   :global(html.a-full) .afull.radio { background: linear-gradient(135deg, #2b1a5c, #5b3fd0 55%, #8e5be8); }
