@@ -1,13 +1,15 @@
 name: CI
 
-# Public main repo: free GitHub Actions on every push/PR to main.
-# Gate first (secrets / full lyrics / B-class paths must never land),
-# then web + worker tests.
+# 分层检查体系（docs/CHECK-SYSTEM.md）：没修改不重复检查。
+# push/PR = 开源门禁 + 快检（按 diff 映射层）；夜间 = 只查当天变更层；
+# 手动触发 = 发布前全检（六层 + 全部测试）。开源门禁每次都跑，不跳过。
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: '17 7 * * *' # 每晚约 02:17 多伦多（UTC 07:17）
   workflow_dispatch:
 
 concurrency:
@@ -16,12 +18,14 @@ concurrency:
 
 jobs:
   verify:
-    name: 开源门禁扫描 + Web/Worker 测试
+    name: 开源门禁 + 分层检查
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: 检出源码
+      - name: 检出源码（带历史，供 diff 映射）
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
 
       - name: 安装 Node.js 22
         uses: actions/setup-node@v4
@@ -33,13 +37,20 @@ jobs:
       - name: 开源门禁扫描（密钥/歌词全文/B类路径）
         run: node scripts/check-open-source-gate.mjs
 
-      - name: Worker 测试（tovcore-sync + reco + tv-relay）
-        run: |
-          npm --prefix workers/tovcore-sync test
-          npm --prefix workers/tv-relay test
-
-      - name: 安装 web 依赖
+      - name: 安装 web 依赖（层内测试需要）
         run: npm --prefix web ci
 
-      - name: Web 测试
-        run: npm --prefix web test
+      - name: 分层检查（快检/夜间/全检按触发方式）
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            node scripts/check-layers.mjs --full
+            npm --prefix workers/tovcore-sync test
+            npm --prefix workers/tv-relay test
+            npm --prefix web test
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            node scripts/check-layers.mjs --nightly
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            node scripts/check-layers.mjs --fast --base "${{ github.event.pull_request.base.sha }}"
+          else
+            node scripts/check-layers.mjs --fast --base "${{ github.event.before }}"
+          fi
