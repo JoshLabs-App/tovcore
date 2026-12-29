@@ -24,6 +24,9 @@
     "test:flows": "node scripts/flow-tests/with-server.mjs",
     "check:upgrade": "node scripts/check-sw-upgrade.mjs --sw web/public/sw.js --nav /web/ --nav /app/ --probe /web/app.js --probe /web/styles.css --nav /playlists/ --probe /web/pack-manifest.json --max-stale 1",
     "postdeploy:verify": "npm run check:pack && npm run check:upgrade && node scripts/perf-gate.mjs --base=https://tovcore.com",
-    "check": "node scripts/check-boundaries.mjs && node scripts/check-shared-ui.mjs && npm run verify:v2 && npm run verify:web && npm run verify:workers"
+    "check": "node scripts/check-boundaries.mjs && node scripts/check-shared-ui.mjs && npm run verify:v2 && npm run verify:web && npm run verify:workers",
+    "check:fast": "node scripts/check-layers.mjs --fast",
+    "check:full": "node scripts/check-layers.mjs --full",
+    "check:nightly": "node scripts/check-layers.mjs --nightly"
   }
 }
