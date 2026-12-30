@@ -171,21 +171,17 @@ function onTurn() {
   // 不自动进全屏（用户体验 P0）：横屏也先留在列表，用户点全屏键才进。
 }
 landMq.addEventListener('change', onTurn);
-// 电脑横屏小窗（会议共享，D-492 恢复并收窄，JOSHUA 2026-12-29「视频会议开网页共享，窗口拉小要变成横屏小框展示诗歌，像 PPT 一样共享」）：
-// 窗口拉成横屏小框（横向且高 ≤ 640px）时，正在放的歌自动铺满窗口成横屏舞台：视频 = 横屏全屏层（歌词叠在画面上、模糊层、手势 / 方向键），
-// 音频 = 电台全屏页；小框里只展示诗歌画面，不带导航 / 列表。窗口放大回正常尺寸（或拉成竖屏）自动退出、恢复正常布局。
-// 只在小窗触发：正常大窗口 / 冷启动不自动进（用户体验 P0 定版不回退），没在放歌不进；不调浏览器全屏，只在窗口里铺满；
-// Esc / 退出后这次不再自动进，窗口放大再缩小才又自动（原 D-492：JOSHUA 2026-10-27「网页拉这样横屏就自动像手机横屏一样，可以启动中间放歌词」）。
+// 电脑横屏小窗（会议共享，D-492 恢复并收窄，JOSHUA 2026-12-29）：窗口拉成横屏小框（横向且高 ≤ 640px）时，正在放的歌自动铺满窗口成横屏舞台
+// （视频 = 横屏全屏层歌词叠画面，音频 = 电台全屏页；小框只展示诗歌画面，像 PPT 一样共享）；放大回正常尺寸 / 拉竖自动退出。只在小窗触发，
+// 正常大窗口 / 冷启动不自动进（P0 定版不回退），没在放歌不进，不调浏览器全屏；Esc / 退出后这次不再自动进，放大再缩小才又自动。
 const wideMq = matchMedia('(orientation: landscape) and (max-height: 640px) and (pointer: fine)');
 let wideAuto = false, wideDismissed = false;
 function autoWide() {
   const root = document.documentElement;
   if (!wideMq.matches) { wideDismissed = false; if (wideAuto) { wideAuto = false; ytFull(false); emit(); } return; }
-  if (wideDismissed || root.classList.contains('yt-full') || root.classList.contains('a-full')) return;
-  if (!document.querySelector('[data-page="radio"]:not([data-training])')) return;
+  if (wideDismissed || root.classList.contains('yt-full') || root.classList.contains('a-full') || !document.querySelector('[data-page="radio"]:not([data-training])')) return;
   if (!current()) return;
-  wideAuto = true;
-  root.classList.add('yt-full'); root.classList.remove('a-full');
+  wideAuto = true; root.classList.add('yt-full'); root.classList.remove('a-full');
   emit(); // paintYt 按当前音源定格：视频留 yt-full 横屏层，音频转 a-full 电台全屏页
 }
 wideMq.addEventListener('change', autoWide);
