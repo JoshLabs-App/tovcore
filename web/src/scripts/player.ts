@@ -159,7 +159,7 @@ function ytFull(on: boolean) {
   if (on) { root.requestFullscreen?.().then(() => so.lock?.('landscape')).catch(() => {}); }
   else { so.unlock?.(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
 }
-// 手机横过来自动全屏、竖回去自动退（D-328）：只在正在播放页 / 电台页视频槽里放视频时；横着点了退出就不再弹，竖回去再横才又自动
+// 手机横过来自动进横屏舞台、竖回去自动退（D-328 恢复，JOSHUA 2026-12-29「要跟手机横屏的那种感觉」）：与电脑小窗 autoWide 同一个舞台、同一画面构成（视频 = yt-full 歌词叠画面，音频经 emit 转 a-full 电台全屏页）；只在正在放歌且在电台页 / 正在播放页 / 视频槽时进，冷启动 / 没在放不进（守 P0）；横着点了退出就不再弹，竖回去再横才又自动
 let ytAuto = false, ytAutoDismissed = false;
 const landMq = matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
 let wasLand = landMq.matches;
@@ -167,13 +167,13 @@ function onTurn() {
   if (landMq.matches === wasLand) return;
   wasLand = landMq.matches;
   const root = document.documentElement;
-  if (!landMq.matches) { ytAutoDismissed = false; if (ytAuto) { ytAuto = false; ytFull(false); } return; }
-  // 不自动进全屏（用户体验 P0）：横屏也先留在列表，用户点全屏键才进。
+  if (!landMq.matches) { ytAutoDismissed = false; if (ytAuto) { ytAuto = false; ytFull(false); emit(); } return; }
+  if (ytAutoDismissed || root.classList.contains('yt-full') || root.classList.contains('a-full') || !current() || !isPlaying() || (!root.classList.contains('pl-open') && !root.classList.contains('yt-slot') && !document.querySelector('[data-page="radio"]:not([data-training])'))) return;
+  ytAuto = true;
+  if (!ytBox.hidden) ytFull(true); else { root.classList.add('yt-full'); emit(); }
 }
 landMq.addEventListener('change', onTurn);
-// 电脑横屏小窗（会议共享，D-492 恢复并收窄，JOSHUA 2026-12-29）：窗口拉成横屏小框（横向且高 ≤ 640px）时，正在放的歌自动铺满窗口成横屏舞台
-// （视频 = 横屏全屏层歌词叠画面，音频 = 电台全屏页；小框只展示诗歌画面，像 PPT 一样共享）；放大回正常尺寸 / 拉竖自动退出。只在小窗触发，
-// 正常大窗口 / 冷启动不自动进（P0 定版不回退），没在放歌不进，不调浏览器全屏；Esc / 退出后这次不再自动进，放大再缩小才又自动。
+// 电脑横屏小窗（会议共享，D-492 恢复并收窄，JOSHUA 2026-12-29）：横向且高 ≤ 640px 的小框里正在放歌 → 自动铺满成与手机横屏同一个舞台（只展示诗歌画面，像 PPT 一样共享）；放大 / 拉竖自动退出；正常大窗口 / 冷启动 / 没在放不进（守 P0），不调浏览器全屏；Esc / 退出后这次不再自动进，放大再缩小才又自动
 const wideMq = matchMedia('(orientation: landscape) and (max-height: 640px) and (pointer: fine)');
 let wideAuto = false, wideDismissed = false;
 function autoWide() {
