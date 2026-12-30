@@ -10,7 +10,9 @@ test('cold start does not autoplay or auto-enter fullscreen; home shows list + b
   assert.ok(!base.includes('playRadio(radio().lane)'), 'no cold-start autoplay');
   assert.ok(!base.includes("[data-pl-open]')?.click()"), 'no cold-start player open');
   const player = read('../src/scripts/player.ts');
-  assert.ok(!player.includes("ytAuto = true; ytFull(true)"), 'landscape does not auto fullscreen');
+  // 手机横屏例外（D-328 恢复，JOSHUA 2026-12-29「要跟手机横屏的那种感觉」）：粗指针 + 横向 + 高 ≤ 500px、正在放歌且在电台页 / 正在播放页才自动进同一舞台；冷启动 / 没在放不进
+  assert.match(player, /landMq = matchMedia\('\(orientation: landscape\) and \(max-height: 500px\) and \(pointer: coarse\)'\)/, 'phone landscape stage is coarse-pointer small-height only');
+  assert.match(player, /!current\(\) \|\| !isPlaying\(\)/, 'phone landscape stage needs a playing song');
   // 横屏小窗（会议共享）例外：只在横向 + 高 ≤ 640px 的小窗、且正在放歌时才自动铺满（D-492 恢复，JOSHUA 2026-12-29）；正常大窗口仍不自动进
   assert.match(player, /wideMq = matchMedia\('\(orientation: landscape\) and \(max-height: 640px\) and \(pointer: fine\)'\)/, 'small landscape window only');
   assert.match(player, /if \(!current\(\)\) return;\s*\n\s*wideAuto = true;/, 'mini stage needs a playing song');
