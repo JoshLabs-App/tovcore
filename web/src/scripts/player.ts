@@ -161,16 +161,14 @@ function ytFull(on: boolean) {
 }
 // 手机横过来自动进横屏舞台、竖回去自动退（D-328 恢复，JOSHUA 2026-12-29「要跟手机横屏的那种感觉」）：与电脑小窗 autoWide 同一个舞台、同一画面构成（视频 = yt-full 歌词叠画面，音频经 emit 转 a-full 电台全屏页）；只在正在放歌且在电台页 / 正在播放页 / 视频槽时进，冷启动 / 没在放不进（守 P0）；横着点了退出就不再弹，竖回去再横才又自动
 let ytAuto = false, ytAutoDismissed = false;
-const landMq = matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
-let wasLand = landMq.matches;
+const landMq = matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)'); let wasLand = landMq.matches;
 function onTurn() {
   if (landMq.matches === wasLand) return;
   wasLand = landMq.matches;
   const root = document.documentElement;
   if (!landMq.matches) { ytAutoDismissed = false; if (ytAuto) { ytAuto = false; ytFull(false); emit(); } return; }
   if (ytAutoDismissed || root.classList.contains('yt-full') || root.classList.contains('a-full') || !current() || !isPlaying() || (!root.classList.contains('pl-open') && !root.classList.contains('yt-slot') && !document.querySelector('[data-page="radio"]:not([data-training])'))) return;
-  ytAuto = true;
-  if (!ytBox.hidden) ytFull(true); else { root.classList.add('yt-full'); emit(); }
+  ytAuto = true; if (!ytBox.hidden) ytFull(true); else { root.classList.add('yt-full'); emit(); }
 }
 landMq.addEventListener('change', onTurn);
 // 电脑横屏小窗（会议共享，D-492 恢复并收窄，JOSHUA 2026-12-29）：横向且高 ≤ 640px 的小框里正在放歌 → 自动铺满成与手机横屏同一个舞台（只展示诗歌画面，像 PPT 一样共享）；放大 / 拉竖自动退出；正常大窗口 / 冷启动 / 没在放不进（守 P0），不调浏览器全屏；Esc / 退出后这次不再自动进，放大再缩小才又自动
