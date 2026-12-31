@@ -8,13 +8,35 @@
 | 层 | 查什么 | 触发路径（示例） | 测试 + 契约 |
 |---|---|---|---|
 | projection 敬拜投影 | 首页经文轮换无备注无框无按钮、75% 文字区、效果编号 | slide-projector / slide-themes / pre-pages / effects 页 | effects-fullscreen、lyric-visibility、mcp-slides + 3 契约 |
-| lyrics-source 歌词来源 | 只走 TovCore 数据、AI 传歌词拒绝、missing 不编造 | mcp-slides / mcp-execute / lyrics / lrc | mcp-slides、mcp、lrc、bilingual-lyrics + 1 契约 |
+| lyrics-source 歌词来源 | 只走 TovCore 数据、AI 传歌词拒绝、missing 不编造、歌词双源判定（见下节） | mcp-slides / mcp-execute / lyrics / lrc / staticlyrics | mcp-slides、mcp、lrc、bilingual-lyrics、lyrics-dual-source + 3 契约 |
 | playback 播放组合 | YouTube/爱赞美混合、重复/随机、源切换、音频回退 | player / audio-srcs / group-* | audio-srcs、group-live、audiocache + 1 契约 |
 | fullscreen 全屏退出 | 各面退出键可见可点、返回列表定位 | FullLayer / effects 页 / show 页 | fullscreen-exit、effects-fullscreen + 2 契约 |
 | page-contract 页面契约 | 首屏列表露出、主导航无 MCP、导航标签、品牌统一 | Base 布局 / DesktopApp / RadioScreen | user-experience-p0、open-web、no-ui-emoji + 3 契约 |
 | tv-mobile TV与手机宽度 | TV 模式、390/1920 宽度 | tvdetect / tv / radio / global.css | tvdetect、tv-scripture、tv-pin、radio-background |
 
 契约断言查定版规矩防回潮（如 75% 文字区、页脚大白话入口、退出全屏键常在）。
+
+## 歌词双源规则（2026-12-31 补，源起 18348 误报）
+
+歌词有两套存放，判断一首歌「有没有歌词」必须两源都查，任一源有就算有：
+
+- 源 A：D1 歌词库 `tovcore_lyrics`（用户发布与采集入库；歌曲页走 RPC `tovcore_song_lyrics_v2`）
+- 源 B：R2 静态歌词包 `lyrics/v1/s/<分片>.json`（D-475：采集歌词与时间轴歌词 LRC，播放端用这套）
+
+教训：《抬起我的头》（18348）被误报「没歌词、要先补」——查的人只看了一个口子。
+实查：该歌 D1 有 2 份（id 10、5357），静态包有 2 份（id 5357 与 D1 逐字相同 + 英文译本 id 76232），
+歌曲页本来就能显示（页面歌词区是浏览器端双源合并加载，服务端 HTML 里的「这首歌还没有歌词」
+只是加载前占位，拿网页文本抓取下结论必然误判）。真正为空的是 PPT 版歌词
+（`tovcore_ppt_revs`，全库仅 1 首有版本记录），但 PPT 版空 ≠ 没歌词：投影片从歌词种子生成。
+
+全库对账（2026-12-31 实测，目录 42,986 首）：静态包有歌词 34,242 首、D1 有歌词 32,323 首、
+两源都有 32,273 首、只有静态包有 1,969 首、只有 D1 有 50 首、任一源有 34,292 首。
+只查 D1 一个口子，就会把 1,969 首误判成没歌词。
+
+对账工具：`node scripts/check-lyrics-consistency.mjs <歌号...>` 或 `--sample 20`
+（双源 + PPT 版逐首列明，只读线上公开接口）。契约测试 `web/tests/lyrics-dual-source.test.ts`
+守住网页端与投影片端的双源合并实现，改回单源查询会被本层抓红。
+
 
 ## 三种跑法
 
