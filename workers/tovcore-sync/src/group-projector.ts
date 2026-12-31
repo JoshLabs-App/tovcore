@@ -19,14 +19,13 @@ flex-wrap:wrap;padding:10px 14px;background:rgba(0,0,0,.55);backdrop-filter:none
 border-radius:12px;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.5);background:#000}
 #ytbox iframe{width:100%;height:100%;border:0}
 #ytbox[hidden]{display:none}
-/* 看视频模式（D-544 追加）：视频主画面铺满，歌词下三分之一叠加，可切侧栏/关 */
+/* 看视频模式（D-544 追加）：视频主画面铺满，歌词下三分之一叠加，可切下叠加/关（竖屏整屏一页不分屏，2026-12-31 用户定，无侧栏） */
 body.video-mode #ytbox{inset:0;right:0;bottom:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0;z-index:1}
 body.video-mode #bg{display:none}
 body.video-mode #stage{z-index:3;justify-content:flex-end;padding:0 8vw 19vh;pointer-events:none}
 body.video-mode #main{font-size:clamp(28px,6.2vmin,72px);background:rgba(0,0,0,.45);border-radius:16px;padding:12px 28px}
 body.video-mode #main.title{font-size:clamp(34px,7.5vmin,88px)}
 body.video-mode #sub{margin-top:1vh}
-body.video-mode.lyr-side #stage{align-items:flex-end;justify-content:center;padding:0 3vw 16vh 55vw;text-align:right}
 body.video-mode.lyr-off #stage,body.video-mode.lyr-off #credit{display:none}
 body.home-mode.video-mode #bg{display:block} /* 首页经文页：极光背景可见，视频主画面等进诗歌后 */
 body.video-mode #bar{z-index:4;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.8)}
@@ -61,6 +60,7 @@ export function groupControlsJs(groupSongs: GroupDeckSong[], playback?: Playback
 var gsongs=${data},gPb=${pb},gRepeat=gPb.repeat||'off',gShuffle=!!gPb.shuffle,gLyric='lower',gRepeatLeft=0,gIdx=gsongs.length?0:-1,gMode=gsongs.length?(gsongs[0].source.youtubeId?'youtube':(gsongs[0].source.audioUrl?'audio':null)):null,gPlaying=false,gLoaded=false,ytPlayer=null,ytReady=false,ytPending=null,gSeekTo=0;
 var gEl=function(id){return document.getElementById(id);};
 var gAudio=gEl('gaudio'),gBar=gEl('gbar');
+document.body.classList.remove('lyr-side'); // 旧 deck 若带侧栏状态，打开自动落回下叠加
 gBar.addEventListener('click',function(e){e.stopPropagation();});
 gEl('ytbox').addEventListener('click',function(e){e.stopPropagation();});
 function gFmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);}
@@ -86,7 +86,7 @@ function gUpdateBar(){
   gEl('grepeat').textContent='重复：'+(gRepeat==='one'?'单曲':gRepeat==='all'?'整单':'关');
   gEl('grepeat').className=gRepeat==='off'?'':'on';
   gEl('gshuffle').className=gShuffle?'on':'';
-  gEl('glyric').textContent='歌词：'+(gLyric==='lower'?'下':gLyric==='side'?'侧':'关');
+  gEl('glyric').textContent='歌词：'+(gLyric==='lower'?'下':'关');
   var d=gDur(),t=gCurTime();
   gEl('gtime').textContent=gFmt(t)+' / '+gFmt(d);
   if(d>0&&document.activeElement!==gEl('gprog'))gEl('gprog').value=Math.round(t/d*1000);
@@ -168,8 +168,8 @@ gEl('grepeat').addEventListener('click',function(){
   gRepeat=gRepeat==='off'?'all':gRepeat==='all'?'one':'off';gUpdateBar();});
 gEl('gshuffle').addEventListener('click',function(){gShuffle=!gShuffle;gUpdateBar();});
 gEl('glyric').addEventListener('click',function(){
-  gLyric=gLyric==='lower'?'side':gLyric==='side'?'off':'lower';
-  document.body.classList.toggle('lyr-side',gLyric==='side');
+  gLyric=gLyric==='lower'?'off':'lower';
+  document.body.classList.remove('lyr-side');
   document.body.classList.toggle('lyr-off',gLyric==='off');
   gUpdateBar();});
 gAudio.addEventListener('error',function(){
