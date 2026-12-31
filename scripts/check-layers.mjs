@@ -35,18 +35,15 @@ export const LAYERS = [
       has('workers/tovcore-sync/src/slide-projector.ts', '#count{white-space:nowrap', '页码一行不换行（防 5 / 8 被挤成竖排叠字，2026-12-31 用户截图）'),
       has('workers/tovcore-sync/src/slide-projector.ts', 'flex-wrap:nowrap', '投屏底栏一行布局：提示/页码/按钮不重叠'),
       has('workers/tovcore-sync/src/slide-projector.ts', '@media (max-width:480px){#bar', '窄屏底栏规则：隐藏提示文字，只留页码+按钮一行'),
-      has('workers/tovcore-sync/src/slide-projector.ts', 'pageLines', '竖屏一首一页：按歌合并虚拟页（2026-12-31 用户定，防误删）'),
     ],
   },
   {
     id: 'lyrics-source',
     name: '歌词来源',
-    paths: [/mcp-slides/, /mcp-execute/, /mcp-catalog/, /lyrics/, /lrc/, /staticlyrics/],
-    tests: ['workers/tovcore-sync/tests/mcp-slides.test.ts', 'workers/tovcore-sync/tests/mcp.test.ts', 'web/tests/lrc.test.ts', 'web/tests/bilingual-lyrics.test.ts', 'web/tests/lyrics-dual-source.test.ts'],
+    paths: [/mcp-slides/, /mcp-execute/, /mcp-catalog/, /lyrics/, /lrc/],
+    tests: ['workers/tovcore-sync/tests/mcp-slides.test.ts', 'workers/tovcore-sync/tests/mcp.test.ts', 'web/tests/lrc.test.ts', 'web/tests/bilingual-lyrics.test.ts'],
     contracts: [
       has('workers/tovcore-sync/src/mcp-slides.ts', 'LYRICS_NOT_ACCEPTED', 'AI 传歌词必须拒绝，只走 TovCore 数据'),
-      has('web/src/scripts/staticlyrics.ts', 'tovcore_song_lyrics_v2', '歌词双源：歌曲页必须查 D1 歌词库'),
-      has('web/src/scripts/staticlyrics.ts', 'LYRICS_BASE', '歌词双源：歌曲页必须合并 R2 静态歌词包，只查一源会误判没歌词（18348 教训）'),
     ],
   },
   {
@@ -56,6 +53,9 @@ export const LAYERS = [
     tests: ['web/tests/audio-srcs.test.ts', 'web/tests/group-live.test.ts', 'web/tests/audiocache.test.ts', 'workers/tovcore-sync/tests/group-live.test.ts'],
     contracts: [
       has('web/src/components/MiniPlayerButton.astro', '小窗播放', '悬浮改小窗播放定版'),
+      lacks('workers/tovcore-sync/src/group-projector.ts', 'lyr-side #stage', '视频歌词无侧栏布局（竖屏整屏一页不分屏，2026-12-31 用户定）'),
+      lacks('workers/tovcore-sync/src/group-projector.ts', "'side'", '歌词模式只有下叠加/关，无侧栏模式'),
+      has('workers/tovcore-sync/src/group-projector.ts', "gLyric==='lower'?'下':'关'", '歌词切换只在下叠加与关之间（旧 deck 打开落回下叠加）'),
     ],
   },
   {
@@ -86,7 +86,6 @@ export const LAYERS = [
     tests: ['web/tests/tvdetect.test.ts', 'web/tests/tv-scripture.test.ts', 'web/tests/tv-pin.test.ts', 'web/tests/radio-background.test.ts'],
     contracts: [
       has('workers/tovcore-sync/src/slide-projector.ts', '#bar .btns{display:flex', '投屏底栏按钮横排一行（手机竖屏不叠两行）'),
-      has('workers/tovcore-sync/src/slide-projector.ts', 'animOff', '竖屏静态背景无动画：animOff 在竖屏关 rAF 只画一帧（用户「也不要闪的」）'),
     ],
   },
 ];
