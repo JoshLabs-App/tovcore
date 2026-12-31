@@ -56,6 +56,7 @@ text-shadow:0 2px 18px rgba(0,0,0,.55),0 1px 4px rgba(0,0,0,.6)}
 #main.title{font-size:clamp(48px,11.5vmin,155px);font-weight:700}
 #sub{margin-top:3vh;font-size:clamp(18px,3.2vmin,40px);opacity:.65;text-shadow:0 1px 8px rgba(0,0,0,.5)}
 #card{display:contents}
+#stage.scroll{justify-content:flex-start;overflow-y:auto}
 /* 首页经文页（D-545 追加三，JOSHUA「聚会提醒页与诗歌页是混在一起的」）：独立首页模式，
    不是诗歌屏序的一页。金句居中卡片收束不占满屏（卡片约屏宽 62%、高约 50%，文字区 55% 宽，
    背景极光大面积可见）；安静/关手机/欢迎与经文分开整屏轮换；按键/点击才进诗歌 */
@@ -104,6 +105,28 @@ button{background:none;border:1px solid currentColor;color:inherit;border-radius
 ${group ? groupControlsHtml() : ''}
 <script>
 var slides=${data},themes=${themes},i=0;
+// ── 竖屏一首一页（2026-12-31 JOSHUA「竖屏通常就是手机看，整屏来看更好，不需要分屏，一首歌通常一页就好，像这个是一屏，也不要闪的」）──
+// 竖屏窄屏（手机看）自动把同一首合并成一页：歌名+副标题在顶、全篇歌词段间空行，翻页按首走；
+// 背景只画一帧静态图不闪。横屏/桌面/TV 保持一段一屏 + 动态效果；小组视频版 deck 不合并。
+var hasGroup=${group ? 'true' : 'false'};
+var groups=[],gi=0,portraitMode=false;
+function buildGroups(){groups=[];var cur=null;
+  for(var k=0;k<slides.length;k++){var s=slides[k];
+    if(s.kind==='title'||!cur){cur={start:k,title:s.kind==='title'?(s.title||''):'',subtitle:s.kind==='title'?(s.subtitle||''):'',theme:s.theme,footer:s.footer||'',stanzas:[]};groups.push(cur);}
+    if(s.kind!=='title'){var ls=(s.lines&&s.lines.length)?s.lines:(s.title?[s.title]:[]);if(ls.length)cur.stanzas.push(ls);if(!cur.footer&&s.footer)cur.footer=s.footer;}
+  }
+}
+function isPortraitNarrow(){return !hasGroup&&window.innerHeight>window.innerWidth&&window.innerWidth<=640;}
+function pageLines(g){var out=[];if(g.title)out.push(g.title);
+  for(var a=0;a<g.stanzas.length;a++){if(out.length)out.push('');for(var b=0;b<g.stanzas[a].length;b++)out.push(g.stanzas[a][b]);}
+  return out;}
+function syncMode(){var p=isPortraitNarrow();
+  if(p===portraitMode)return;
+  if(p){gi=0;for(var k=0;k<groups.length;k++){if(i>=groups[k].start)gi=k;}portraitMode=true;render();}
+  else{portraitMode=false;if(groups[gi])i=groups[gi].start;render();if(!animOff())requestAnimationFrame(frame);}
+}
+buildGroups();portraitMode=isPortraitNarrow();
+function animOff(){return reduced||portraitMode;}
 var main=document.getElementById('main'),sub=document.getElementById('sub'),count=document.getElementById('count'),credit=document.getElementById('credit'),stage=document.getElementById('stage');
 // ── 效果库大动态：形态分发绘制，中央压暗保歌词可读 ──
 var cv=document.getElementById('bg'),ctx=cv.getContext('2d');
@@ -115,7 +138,7 @@ function hexRgb(h){return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),p
 function rgba(h,a){var c=hexRgb(h);return 'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
 function lerpColor(a,b,t){var x=hexRgb(a),y=hexRgb(b);return 'rgb('+x.map(function(v,k){return Math.round(v+(y[k]-v)*t);}).join(',')+')';}
 function resize(){var dpr=Math.min(window.devicePixelRatio||1,1.5);W=window.innerWidth;H=window.innerHeight;
-cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);if(reduced)draw(14000);}
+cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);if(animOff())draw(14000);}
 function seedDust(n){dust=[];for(var k=0;k<n;k++){var big=Math.random()<.18;
 dust.push({x:Math.random(),y:Math.random(),r:big?2.6+Math.random()*3.4:.7+Math.random()*2.2,
 v:.00001+Math.random()*.00003,ph:Math.random()*6.28,big:big,sw:.5+Math.random()});}}
@@ -457,18 +480,18 @@ function frame(t){
   if(mix<1){mix=Math.min(1,mix+.0055);if(mix>=1){cur=target;prevFx=null;}} // 约 3 秒渐变（60fps），换歌风格变化可感但不闪
   boost+=(boostTarget-boost)*.025;
   draw(t||0);
-  if(!reduced&&!document.hidden)requestAnimationFrame(frame);
+  if(!animOff()&&!document.hidden)requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange',function(){if(!document.hidden&&!reduced)requestAnimationFrame(frame);});
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&!animOff())requestAnimationFrame(frame);});
 window.addEventListener('resize',resize);
 function setTheme(id){
   var th=themes[id]||themes['stardust'];
-  if(!cur){cur=th;target=th;mix=1;seedDust(Math.round(th.particles*Q));resize();if(!reduced)requestAnimationFrame(frame);else draw(14000);return;}
+  if(!cur){cur=th;target=th;mix=1;seedDust(Math.round(th.particles*Q));resize();if(!animOff())requestAnimationFrame(frame);else draw(14000);return;}
   if(target&&target.id===th.id)return;
   prevFx=target;cur={base:cur.base};target=th;mix=0;
   seedDust(Math.round(th.particles*Q));
   document.body.style.background='#'+th.base;document.body.style.color='#'+th.fg;
-  if(reduced){cur=th;prevFx=null;mix=1;draw(14000);}
+  if(animOff()){cur=th;prevFx=null;mix=1;draw(14000);}
 }
 // ── 投影字号（2026-12-27 JOSHUA「全屏幕这样，中间的文字是投影的，太小了」
 //    +「好像还是太小，但是也要防长句撑爆屏幕」+「太长，就自动断行或者缩小它？」）──
@@ -502,6 +525,27 @@ function wrapLine(str,fs,maxW,out){
   wrapLine(str.slice(k).replace(/^\\s+/,''),fs,maxW,out);
 }
 function fitMain(){
+  stage.classList.remove('scroll');
+  if(portraitMode&&groups[gi]){ // 竖屏一首一页：断行优先、逐级缩字，下限 16px（手机自看，非投影）
+    var pl=pageLines(groups[gi]);
+    var fs2=Math.min(7.4*(Math.min(window.innerWidth,window.innerHeight)/100),100),wrapped2=pl,maxW2=window.innerWidth*.88;
+    for(var it2=0;it2<10;it2++){
+      wrapped2=[];
+      for(var k2=0;k2<pl.length;k2++){if(pl[k2]===''){wrapped2.push('');continue;}wrapLine(pl[k2],fs2,maxW2,wrapped2);}
+      var widest2=0;
+      for(var r2=0;r2<wrapped2.length;r2++)widest2=Math.max(widest2,textW(wrapped2[r2],fs2));
+      var byH2=window.innerHeight*.8/Math.max(1,wrapped2.length*1.5);
+      var byW2=fs2*maxW2/Math.max(1,widest2);
+      var next2=Math.min(fs2,byH2,byW2);
+      if(next2>=fs2-.5||fs2<=16)break;
+      fs2=Math.max(16,next2);
+    }
+    main.textContent=wrapped2.join('\n');
+    main.style.fontSize=Math.round(fs2)+'px';
+    // 缩到下限仍放不下的超长歌：歌词区页内滚动，不裁歌词
+    if(fs2<=16.5&&wrapped2.length*fs2*1.5>window.innerHeight*.86)stage.classList.add('scroll');
+    return;
+  }
   var s=slides[i];if(!s)return;
   var vmin=Math.min(window.innerWidth,window.innerHeight)/100;
   var lines=(s.kind==='title'||(s.prePage&&s.title))?[s.title||'']:(s.lines||[]); // 聚会前页标题不被 fitMain 用 lines 覆盖
@@ -527,9 +571,21 @@ function fitMain(){
   main.style.fontSize=Math.round(fs)+'px';
 }
 window.addEventListener('resize',fitMain);
+window.addEventListener('resize',syncMode);
 // ── 翻页：文字淡入淡出，背景不动 ──
 var fading=false;
 function render(){
+  if(portraitMode&&groups[gi]){
+    var g=groups[gi];
+    boostTarget=1;
+    setTheme(g.theme||'stardust');
+    main.className='';main.textContent=pageLines(g).join('\n');sub.textContent=g.subtitle||'';
+    updateHomeBtn();
+    fitMain();
+    credit.textContent=g.footer||'';
+    count.textContent=(gi+1)+' / '+groups.length;
+    return;
+  }
   var s=slides[i];
   boostTarget=s.kind==='title'?1.3:1;
   setTheme(s.theme||'stardust');
@@ -541,22 +597,22 @@ function render(){
   count.textContent=(i+1)+' / '+slides.length;
 }
 function show(){
-  if(reduced){render();return;}
+  if(animOff()){render();return;}
   if(fading)return;fading=true;
   stage.classList.add('fade');
   setTimeout(function(){render();stage.classList.remove('fade');fading=false;},200);
 }
-function next(){if(homeMode){startWorship();return;}if(i<slides.length-1){i++;show();}}
-function prev(){if(homeMode)return;if(i>0){i--;show();}else if(homeCfg.enabled)goHome();}
+function next(){if(homeMode){startWorship();return;}if(portraitMode){if(gi<groups.length-1){gi++;show();}return;}if(i<slides.length-1){i++;show();}}
+function prev(){if(homeMode)return;if(portraitMode){if(gi>0){gi--;show();}else if(homeCfg.enabled)goHome();return;}if(i>0){i--;show();}else if(homeCfg.enabled)goHome();}
 document.getElementById('stage').addEventListener('click',function(e){
   if(e.clientX<window.innerWidth*0.25)prev();else next();
 });
 document.addEventListener('keydown',function(e){
   if(e.key==='ArrowRight'||e.key===' '||e.key==='PageDown')next();
   else if(e.key==='ArrowLeft'||e.key==='PageUp')prev();
-  else if(e.key==='Home'){if(homeCfg.enabled&&!homeMode)goHome();else{i=0;show();}}
+  else if(e.key==='Home'){if(homeCfg.enabled&&!homeMode)goHome();else{i=0;gi=0;show();}}
   else if(e.key==='Enter'&&homeMode)startWorship();
-  else if(e.key==='End'){i=slides.length-1;show();}
+  else if(e.key==='End'){i=slides.length-1;gi=Math.max(0,groups.length-1);show();}
 });
 var tx=null;
 document.addEventListener('touchstart',function(e){tx=e.touches[0].clientX;});
@@ -640,7 +696,7 @@ function updateHomeBtn(){ if(homeBtn)homeBtn.hidden=!homeCfg.enabled||homeMode; 
 function startWorship(){
   if(!homeMode)return;
   homeMode=false;clearTimeout(homeTimer);document.body.classList.remove('home-mode');
-  i=0;render();
+  i=0;gi=0;render();
 }
 function goHome(){
   if(!homeCfg.enabled||homeMode)return;
