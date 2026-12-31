@@ -83,8 +83,13 @@ min-height:44px;padding:8px 16px;border-radius:999px;background:rgba(0,0,0,.55);
 opacity:0;pointer-events:none;transition:opacity .3s ease}
 #fs-exit.on{opacity:1;pointer-events:auto}
 #credit{position:fixed;left:0;right:0;bottom:46px;text-align:center;font-size:12px;opacity:.45;padding:0 5vw}
-#bar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center;
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:center;gap:12px;
 padding:10px 16px;font-size:14px;opacity:.55}
+#bar .hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#count{white-space:nowrap;flex:0 0 auto}
+#bar .btns{display:flex;flex-wrap:nowrap;gap:8px;flex:0 0 auto}
+#bar .btns button{white-space:nowrap}
+@media (max-width:480px){#bar{padding:8px 10px;gap:8px;font-size:13px}#bar .hint{display:none}#bar .btns button{padding:5px 10px;font-size:13px}}
 button{background:none;border:1px solid currentColor;color:inherit;border-radius:8px;padding:6px 14px;font-size:14px;cursor:pointer}
 @media (prefers-reduced-motion: reduce){#stage{transition:none}}${group ? GROUP_CONTROLS_CSS : ''}
 </style></head><body${deck.playback?.mode === 'video' && group ? ' class="video-mode"' : ''}>
@@ -93,8 +98,8 @@ button{background:none;border:1px solid currentColor;color:inherit;border-radius
 <div id="home"><div id="home-card"><div id="home-verse"></div><div id="home-ref"></div></div>
 <div id="home-remind"></div></div>
 <div id="credit"></div>
-<div id="bar"><span>${group ? 'TovCore 小组诗歌 · 歌词投屏+播放控制（P 播放/暂停）' : 'TovCore 投影片 · 方向键/点击翻页'}</span><span id="count"></span>
-<span><button id="homebtn" type="button" hidden>回首页</button> <button id="fs" type="button">全屏</button></span></div>
+<div id="bar"><span class="hint">${group ? 'TovCore 小组诗歌 · 歌词投屏+播放控制（P 播放/暂停）' : 'TovCore 投影片 · 方向键/点击翻页'}</span><span id="count"></span>
+<span class="btns"><button id="homebtn" type="button" hidden>回首页</button> <button id="fs" type="button">全屏</button></span></div>
 <button id="fs-exit" type="button" hidden>✕ 退出全屏</button>
 ${group ? groupControlsHtml() : ''}
 <script>
