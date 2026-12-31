@@ -34,7 +34,7 @@ test('两端静态分片算法必须一致（FNV-1a 32 位 % 1024）', () => {
 });
 
 test('歌曲页歌词区必须走双源合并的 songLyrics，不许直查单源', () => {
-  const src = readFileSync(new URL('../components/UserLyrics.astro', import.meta.url), 'utf8');
+  const src = web('components/UserLyrics.astro');
   assert.ok(src.includes('songLyrics('), '歌词区必须用双源合并入口');
   assert.ok(!src.includes('tovcore_song_lyrics_v2'), '不许绕过合并层直查 D1 单源');
 });
