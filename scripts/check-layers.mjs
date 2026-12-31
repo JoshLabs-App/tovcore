@@ -41,10 +41,12 @@ export const LAYERS = [
   {
     id: 'lyrics-source',
     name: '歌词来源',
-    paths: [/mcp-slides/, /mcp-execute/, /mcp-catalog/, /lyrics/, /lrc/],
-    tests: ['workers/tovcore-sync/tests/mcp-slides.test.ts', 'workers/tovcore-sync/tests/mcp.test.ts', 'web/tests/lrc.test.ts', 'web/tests/bilingual-lyrics.test.ts'],
+    paths: [/mcp-slides/, /mcp-execute/, /mcp-catalog/, /lyrics/, /lrc/, /staticlyrics/],
+    tests: ['workers/tovcore-sync/tests/mcp-slides.test.ts', 'workers/tovcore-sync/tests/mcp.test.ts', 'web/tests/lrc.test.ts', 'web/tests/bilingual-lyrics.test.ts', 'web/tests/lyrics-dual-source.test.ts'],
     contracts: [
       has('workers/tovcore-sync/src/mcp-slides.ts', 'LYRICS_NOT_ACCEPTED', 'AI 传歌词必须拒绝，只走 TovCore 数据'),
+      has('web/src/scripts/staticlyrics.ts', 'tovcore_song_lyrics_v2', '歌词双源：歌曲页必须查 D1 歌词库'),
+      has('web/src/scripts/staticlyrics.ts', 'LYRICS_BASE', '歌词双源：歌曲页必须合并 R2 静态歌词包，只查一源会误判没歌词（18348 教训）'),
     ],
   },
   {
