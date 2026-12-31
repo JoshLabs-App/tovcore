@@ -32,6 +32,9 @@ export const LAYERS = [
       has('workers/tovcore-sync/src/slide-projector.ts', '75%', '歌词文字区中间 75% 宽定版'),
       lacks('workers/tovcore-sync/src/slide-projector.ts', '开始敬拜', '首页不出现开始按钮'),
       lacks('workers/tovcore-sync/src/slide-projector.ts', '>聚会前<', '首页无备注语（注释提及不算渲染文本）'),
+      has('workers/tovcore-sync/src/slide-projector.ts', '#count{white-space:nowrap', '页码一行不换行（防 5 / 8 被挤成竖排叠字，2026-12-31 用户截图）'),
+      has('workers/tovcore-sync/src/slide-projector.ts', 'flex-wrap:nowrap', '投屏底栏一行布局：提示/页码/按钮不重叠'),
+      has('workers/tovcore-sync/src/slide-projector.ts', '@media (max-width:480px){#bar', '窄屏底栏规则：隐藏提示文字，只留页码+按钮一行'),
     ],
   },
   {
@@ -76,9 +79,11 @@ export const LAYERS = [
   {
     id: 'tv-mobile',
     name: 'TV与手机宽度',
-    paths: [/tvdetect/, /tv\.ts/, /tvlyrics/, /radio/, /global\.css/],
+    paths: [/tvdetect/, /tv\.ts/, /tvlyrics/, /radio/, /global\.css/, /slide-projector/],
     tests: ['web/tests/tvdetect.test.ts', 'web/tests/tv-scripture.test.ts', 'web/tests/tv-pin.test.ts', 'web/tests/radio-background.test.ts'],
-    contracts: [],
+    contracts: [
+      has('workers/tovcore-sync/src/slide-projector.ts', '#bar .btns{display:flex', '投屏底栏按钮横排一行（手机竖屏不叠两行）'),
+    ],
   },
 ];
 
