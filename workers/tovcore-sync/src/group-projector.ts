@@ -91,6 +91,12 @@ function gUpdateBar(){
   gEl('gtime').textContent=gFmt(t)+' / '+gFmt(d);
   if(d>0&&document.activeElement!==gEl('gprog'))gEl('gprog').value=Math.round(t/d*1000);
 }
+function gFit(){ // 视频模式：舞台底部留白按控制条实际高度，避免竖屏多行控制条盖住标题/歌词
+  if(!document.body.classList.contains('video-mode'))return;
+  var st=document.getElementById('stage');if(!st)return;
+  st.style.paddingBottom=(gBar.offsetHeight+58)+'px';
+}
+window.addEventListener('resize',gFit);
 function gStopAll(){try{if(ytPlayer&&ytPlayer.pauseVideo)ytPlayer.pauseVideo();}catch(e){}
   try{gAudio.pause();}catch(e){}gPlaying=false;}
 function gLoadSource(autoplay,seekSec){
@@ -200,7 +206,8 @@ var gRender0=render;
 render=function(){gRender0();var k=gSongOfSlide(i);
   if(k>=0&&k!==gIdx){var was=gPlaying;gIdx=k;gMode=gDefaultMode(gsongs[k]);
     if(!was)gLoaded=false;}
-  gUpdateBar();};
+  gUpdateBar();gFit();};
+gFit();
 document.addEventListener('keydown',function(e){
   if(document.body.classList.contains('home-mode'))return; // 首页模式不播，等进诗歌
   if(e.key==='p'||e.key==='P')gToggle();
