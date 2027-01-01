@@ -526,7 +526,7 @@ function wrapLine(str,fs,maxW,out){
 }
 function fitMain(){
   stage.classList.remove('scroll');
-  if(portraitMode&&groups[gi]){ // 竖屏一首一页：断行优先、逐级缩字，下限 16px（手机自看，非投影）
+  if(portraitMode&&groups[gi]){ // 竖屏一首一页：断行优先、逐级缩字，下限 15px（手机自看，非投影）
     var pl=pageLines(groups[gi]);
     main.style.lineHeight='1.42';stage.style.paddingTop='5vh';stage.style.paddingBottom='5vh';
     var fs2=Math.min(7.4*(Math.min(window.innerWidth,window.innerHeight)/100),100),wrapped2=pl,maxW2=window.innerWidth*.88;
@@ -535,16 +535,16 @@ function fitMain(){
       for(var k2=0;k2<pl.length;k2++){if(pl[k2]===''){wrapped2.push('');continue;}wrapLine(pl[k2],fs2,maxW2,wrapped2);}
       var widest2=0;
       for(var r2=0;r2<wrapped2.length;r2++)widest2=Math.max(widest2,textW(wrapped2[r2],fs2));
-      var byH2=window.innerHeight*.86/Math.max(1,wrapped2.length*1.42);
+      var byH2=window.innerHeight*.8/Math.max(1,wrapped2.length*1.42);
       var byW2=fs2*maxW2/Math.max(1,widest2);
       var next2=Math.min(fs2,byH2,byW2);
-      if(next2>=fs2-.5||fs2<=16)break;
-      fs2=Math.max(16,next2);
+      if(next2>=fs2-.5||fs2<=15)break;
+      fs2=Math.max(15,next2);
     }
     main.textContent=wrapped2.join('\\n');
     main.style.fontSize=Math.round(fs2)+'px';
     // 缩到下限仍放不下的超长歌：歌词区页内滚动，不裁歌词
-    if(fs2<=16.5&&wrapped2.length*fs2*1.42>window.innerHeight*.88)stage.classList.add('scroll');
+    if(fs2<=15.5&&wrapped2.length*fs2*1.42>window.innerHeight*.9)stage.classList.add('scroll');
     return;
   }
   main.style.lineHeight='';stage.style.paddingTop='';stage.style.paddingBottom='';
