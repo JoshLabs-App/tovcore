@@ -543,6 +543,17 @@ test('slides 路由: 投屏页、PPTX 下载、JSON 预览、过期 410', async 
   assert.equal(decks.length, 0); // 过期即删
 });
 
+test('投屏页内联脚本必须能解析（防模板转义把 \\n 写成真换行导致整页脚本失效）', async () => {
+  const { env } = makeEnv();
+  const res = await createWorshipSlides(env, { title: '主日敬拜', songIds: ['t01'] }, null, anon);
+  const deckId = (res.structuredContent as any).deckId as string;
+  const page = await handleSlidesRoute(new Request(`https://tovcore.com/api/mcp/slides/${deckId}`), env, `/${deckId}`);
+  const html = await page.text();
+  const m = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(m, '投屏页应有内联经典脚本');
+  assert.doesNotThrow(() => new Function(m[1]), '内联脚本语法必须有效（2027-01-01 实测 PR #16 转义事故）');
+});
+
 test('MCP tools/call create_worship_slides 走完整 JSON-RPC', async () => {
   const { env } = makeEnv();
   const req = new Request('https://tovcore.com/api/mcp', {
