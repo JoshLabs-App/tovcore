@@ -540,7 +540,7 @@ function fitMain(){
       if(next2>=fs2-.5||fs2<=16)break;
       fs2=Math.max(16,next2);
     }
-    main.textContent=wrapped2.join('\n');
+    main.textContent=wrapped2.join('\\n');
     main.style.fontSize=Math.round(fs2)+'px';
     // 缩到下限仍放不下的超长歌：歌词区页内滚动，不裁歌词
     if(fs2<=16.5&&wrapped2.length*fs2*1.5>window.innerHeight*.86)stage.classList.add('scroll');
@@ -579,7 +579,7 @@ function render(){
     var g=groups[gi];
     boostTarget=1;
     setTheme(g.theme||'stardust');
-    main.className='';main.textContent=pageLines(g).join('\n');sub.textContent=g.subtitle||'';
+    main.className='';main.textContent=pageLines(g).join('\\n');sub.textContent=g.subtitle||'';
     updateHomeBtn();
     fitMain();
     credit.textContent=g.footer||'';
