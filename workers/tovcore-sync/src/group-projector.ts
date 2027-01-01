@@ -95,6 +95,7 @@ function gFit(){ // 视频模式：舞台底部留白按控制条实际高度，
   if(!document.body.classList.contains('video-mode'))return;
   var st=document.getElementById('stage');if(!st)return;
   st.style.paddingBottom=(gBar.offsetHeight+58)+'px';
+  if(typeof fitMain==='function')fitMain(); // 留白变了重算字号，防歌词被顶出画面
 }
 window.addEventListener('resize',gFit);
 function gStopAll(){try{if(ytPlayer&&ytPlayer.pauseVideo)ytPlayer.pauseVideo();}catch(e){}
